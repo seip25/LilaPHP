@@ -1,28 +1,32 @@
 <!DOCTYPE html>
 <html lang="en" data-theme="dark">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= \Core\View::escape($title ?? 'LilaPHP') ?></title>
     <?php if (!empty($description)): ?>
-    <meta name="description" content="<?= \Core\View::escape($description) ?>">
+        <meta name="description" content="<?= \Core\View::escape($description) ?>">
     <?php endif; ?>
     <?php if (!empty($keywords)): ?>
-    <meta name="keywords" content="<?= \Core\View::escape($keywords) ?>">
+        <meta name="keywords" content="<?= \Core\View::escape($keywords) ?>">
     <?php endif; ?>
     <?php if (!empty($canonical)): ?>
-    <link rel="canonical" href="<?= \Core\View::escape($canonical) ?>">
+        <link rel="canonical" href="<?= \Core\View::escape($canonical) ?>">
     <?php endif; ?>
     <?php if (!empty($manifest)): ?>
-    <link rel="manifest" href="<?= \Core\View::escape($manifest) ?>">
+        <link rel="manifest" href="<?= \Core\View::escape($manifest) ?>">
     <?php endif; ?>
     <?= $csrf_meta ?? '' ?>
     <link rel="icon" href="<?= \Core\View::asset('/favicon.ico') ?>" type="image/x-icon">
     <link rel="stylesheet" href="<?= \Core\View::asset('/css/bluebird.css') ?>">
     <?php if (!empty($jsonLD)): ?>
-    <script type="application/ld+json"><?= is_array($jsonLD) ? json_encode($jsonLD, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) : $jsonLD ?></script>
+        <script type="application/ld+json">
+            <?= is_array($jsonLD) ? json_encode($jsonLD, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) : $jsonLD ?>
+        </script>
     <?php endif; ?>
 </head>
+
 <body>
     <header class="navbar" style="border-bottom: 1px solid var(--border-color, #334155); padding: 1rem 2rem; display: flex; justify-content: space-between; align-items: center;">
         <div style="display: flex; align-items: center; gap: 1rem;">
@@ -35,7 +39,7 @@
             <a href="/" style="text-decoration: none; color: inherit;">Home</a>
             <a href="/about" style="text-decoration: none; color: inherit;">About</a>
             <a href="/api" target="_blank" style="text-decoration: none; color: inherit;">REST API</a>
-            <a href="/docs/index.html" target="_blank" style="text-decoration: none; color: inherit;">Docs</a>
+            <a href="https://seip25.github.io/LilaPHP/" target="_blank" style="text-decoration: none; color: inherit;">Docs</a>
         </nav>
     </header>
 
@@ -49,4 +53,5 @@
 
     <script src="<?= \Core\View::asset('/js/bluebird.js') ?>"></script>
 </body>
+
 </html>
