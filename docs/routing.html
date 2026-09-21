@@ -98,8 +98,8 @@
                     Inside endpoint scripts, handle specific HTTP methods using static methods on
                     <code>Core\Request</code>:
                 </p>
-                <div class="bg-slate-900 rounded-xl overflow-hidden shadow-lg mb-6">
-                    <pre class="p-6 text-sm font-mono text-slate-300 overflow-x-auto"><code class="language-php">&lt;?php
+
+                <pre class="bg-slate-900 text-slate-300 p-4 rounded-lg overflow-x-auto"><code class="language-php">&lt;?php
 use Core\Request;
 use Core\Response;
 use Core\View;
@@ -117,7 +117,7 @@ Request::POST(function () {
     return Response::json(['status' => 'received', 'email' => $email]);
 });
 </code></pre>
-                </div>
+
             </section>
 
             <section id="automatic-405" class="mb-14 scroll-mt-24">
@@ -139,7 +139,8 @@ Request::POST(function () {
                         <li>An <code>Allow: GET, HEAD</code> header is emitted automatically.</li>
                         <li>For web requests, <code>app/views/405.php</code> is rendered.</li>
                         <li>For REST API requests, JSON is returned:
-                            <code>{"error": "Method Not Allowed", "allowed": ["GET", "HEAD"]}</code>.</li>
+                            <code>{"error": "Method Not Allowed", "allowed": ["GET", "HEAD"]}</code>.
+                        </li>
                     </ul>
                 </div>
             </section>
