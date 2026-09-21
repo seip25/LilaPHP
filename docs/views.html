@@ -71,11 +71,13 @@
                         <li><strong>Layout Inheritance:</strong> Wrap templates in a common outer layout
                             (<code>app/views/layout.php</code>) or specify custom layouts per route.</li>
                         <li><strong>Embeddable Views:</strong> Render partials or embed views without outer layouts via
-                            <code>['layout' => false]</code>.</li>
+                            <code>['layout' => false]</code>.
+                        </li>
                         <li><strong>Tiered Caching:</strong> Fast multi-level view caching across APCu, Redis, and
                             filesystem storage.</li>
                         <li><strong>Built-in Security:</strong> Automatic injection of <code>$csrf_token</code> and
-                            <code>$csrf_input</code> in all template scopes.</li>
+                            <code>$csrf_input</code> in all template scopes.
+                        </li>
                     </ul>
                 </div>
             </section>
@@ -271,7 +273,8 @@ HTML;
                 </p>
                 <ul class="list-disc pl-5 space-y-2 text-sm text-slate-600 dark:text-slate-400 mb-4">
                     <li><code>$csrf_input</code>: Renders
-                        <code>&lt;input type="hidden" id="_csrf" name="_csrf" value="..."&gt;</code>.</li>
+                        <code>&lt;input type="hidden" id="_csrf" name="_csrf" value="..."&gt;</code>.
+                    </li>
                     <li><code>$csrf_token</code>: Raw CSRF token string for JavaScript fetch/axios headers.</li>
                     <li><code>$csrf_meta</code>: Renders <code>&lt;meta name="csrf-token" content="..."&gt;</code> for
                         the document head.</li>
@@ -355,6 +358,25 @@ HTML;
 </code></pre>
                 </div>
             </section>
+            <div
+                class="mt-16 pt-8 border-t border-gray-200 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4">
+                <a href="security.html"
+                    class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-gray-50 dark:hover:bg-slate-700/50 text-slate-700 dark:text-slate-200 text-sm font-medium transition-all shadow-sm">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24"
+                        stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+                    </svg>
+                    <span>Previous: <strong>Security, CSRF, File Uploads</strong></span>
+                </a>
+                <a href="ai.html"
+                    class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-primary-600 hover:bg-primary-700 text-white text-sm font-semibold transition-all shadow-md hover:shadow-lg hover:-translate-y-0.5">
+                    <span>Next: <strong>AI & LLM (DeepSeek, Gemini, OpenAI)</strong></span>
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24"
+                        stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+                    </svg>
+                </a>
+            </div>
         </main>
     </div>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
