@@ -17,6 +17,8 @@ class Upload
     private static array $defaultAllowedMimes = [
         'image/jpeg'      => 'jpg',
         'image/png'       => 'png',
+        'image/jpg'       => 'jpg',
+        'image/gif'       => 'gif',
         'image/webp'      => 'webp',
         'application/pdf' => 'pdf'
     ];
