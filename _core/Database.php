@@ -86,12 +86,16 @@ class Database
             ];
 
             if ($this->driver === 'sqlite') {
-                $dir = dirname($this->dbFile);
-                if (!is_dir($dir) && $this->dbFile !== ':memory:') {
+                $dbFile = $this->dbFile;
+                if ($dbFile !== ':memory:' && !str_starts_with($dbFile, '/') && !preg_match('/^[a-zA-Z]:[\\\\\/]/', $dbFile)) {
+                    $dbFile = Config::$DIR_PROJECT . '/' . ltrim($dbFile, '/');
+                }
+                $dir = dirname($dbFile);
+                if (!is_dir($dir) && $dbFile !== ':memory:') {
                     @mkdir($dir, 0755, true);
                 }
 
-                $pdo = new PDO("sqlite:{$this->dbFile}", null, null, $options);
+                $pdo = new PDO("sqlite:{$dbFile}", null, null, $options);
                 $pdo->exec('PRAGMA journal_mode = WAL;');
                 $pdo->exec('PRAGMA foreign_keys = ON;');
                 return $pdo;
@@ -208,7 +212,7 @@ class Database
                 };
 
                 $nullPart = ($def['nullable'] ?? true) ? 'NULL' : 'NOT NULL';
-                $defaultPart = isset($def['default']) 
+                $defaultPart = isset($def['default'])
                     ? ($def['default'] === 'CURRENT_TIMESTAMP' ? 'DEFAULT CURRENT_TIMESTAMP' : ($def['default'] === null ? 'DEFAULT NULL' : "DEFAULT '" . addslashes((string)$def['default']) . "'"))
                     : '';
 
