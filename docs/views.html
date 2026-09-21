@@ -10,7 +10,9 @@
     <link rel="icon" type="image/png" href="https://seip25.github.io/LilaPHP/favicon.ico" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+    <link
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
+        rel="stylesheet" />
     <link rel="stylesheet"
         href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/tokyo-night-dark.min.css" />
     <link rel="stylesheet" href="css/index.css" />
@@ -47,30 +49,43 @@
                     Native View Engine &amp; Bluebird CSS
                 </h1>
                 <p class="text-lg text-slate-600 dark:text-slate-400 mt-3 leading-relaxed">
-                    LilaPHP includes a high-performance native PHP View Engine in <code>_core/View.php</code>. It eliminates template compiler latency, provides seamless layout inheritance, partial includes, heredoc execution, tiered multi-driver caching (APCu, Redis, File), automatic asset versioning, SEO metadata generation, PWA manifests, CSRF context, and live development hot reload.
+                    LilaPHP includes a high-performance native PHP View Engine in <code>_core/View.php</code>. It
+                    eliminates template compiler latency, provides seamless layout inheritance, partial includes,
+                    heredoc execution, tiered multi-driver caching (APCu, Redis, File), automatic asset versioning, SEO
+                    metadata generation, PWA manifests, CSRF context, and live development hot reload.
                 </p>
             </header>
 
             <section id="philosophy" class="mb-14 scroll-mt-24">
                 <h2 class="text-2xl font-bold text-slate-900 dark:text-white mb-4">1. Architectural Philosophy</h2>
-                <div class="bg-white dark:bg-slate-800 p-6 rounded-xl border border-gray-200 dark:border-slate-700 shadow-sm mb-6">
+                <div
+                    class="bg-white dark:bg-slate-800 p-6 rounded-xl border border-gray-200 dark:border-slate-700 shadow-sm mb-6">
                     <p class="text-slate-600 dark:text-slate-400 leading-relaxed mb-4">
-                        Instead of compiling third-party template languages into PHP at runtime, LilaPHP views are native PHP scripts located in <code>app/views/</code>. They execute at C-speed, are compiled directly by OPcache, and have zero external dependencies.
+                        Instead of compiling third-party template languages into PHP at runtime, LilaPHP views are
+                        native PHP scripts located in <code>app/views/</code>. They execute at C-speed, are compiled
+                        directly by OPcache, and have zero external dependencies.
                     </p>
                     <ul class="list-disc pl-5 space-y-2 text-sm text-slate-600 dark:text-slate-400 mb-4">
-                        <li><strong>Zero Compiler Overhead:</strong> Native PHP template rendering with output buffering.</li>
-                        <li><strong>Layout Inheritance:</strong> Wrap templates in a common outer layout (<code>app/views/layout.php</code>) or specify custom layouts per route.</li>
-                        <li><strong>Embeddable Views:</strong> Render partials or embed views without outer layouts via <code>['layout' => false]</code>.</li>
-                        <li><strong>Tiered Caching:</strong> Fast multi-level view caching across APCu, Redis, and filesystem storage.</li>
-                        <li><strong>Built-in Security:</strong> Automatic injection of <code>$csrf_token</code> and <code>$csrf_input</code> in all template scopes.</li>
+                        <li><strong>Zero Compiler Overhead:</strong> Native PHP template rendering with output
+                            buffering.</li>
+                        <li><strong>Layout Inheritance:</strong> Wrap templates in a common outer layout
+                            (<code>app/views/layout.php</code>) or specify custom layouts per route.</li>
+                        <li><strong>Embeddable Views:</strong> Render partials or embed views without outer layouts via
+                            <code>['layout' => false]</code>.</li>
+                        <li><strong>Tiered Caching:</strong> Fast multi-level view caching across APCu, Redis, and
+                            filesystem storage.</li>
+                        <li><strong>Built-in Security:</strong> Automatic injection of <code>$csrf_token</code> and
+                            <code>$csrf_input</code> in all template scopes.</li>
                     </ul>
                 </div>
             </section>
 
             <section id="rendering" class="mb-14 scroll-mt-24">
-                <h2 class="text-2xl font-bold text-slate-900 dark:text-white mb-4">2. Rendering Views (`View::render`)</h2>
+                <h2 class="text-2xl font-bold text-slate-900 dark:text-white mb-4">2. Rendering Views (`View::render`)
+                </h2>
                 <p class="text-slate-600 dark:text-slate-400 mb-4">
-                    Invoke <code>View::render()</code> or the global helper <code>view()</code> inside your web route files located in <code>app/routes/*.php</code>:
+                    Invoke <code>View::render()</code> or the global helper <code>view()</code> inside your web route
+                    files located in <code>app/routes/*.php</code>:
                 </p>
                 <div class="bg-slate-900 rounded-xl overflow-hidden shadow-lg mb-6">
                     <pre class="p-6 text-sm font-mono text-slate-300 overflow-x-auto"><code class="language-php">&lt;?php
@@ -97,14 +112,17 @@ Request::GET(function () {
 </code></pre>
                 </div>
                 <p class="text-slate-600 dark:text-slate-400 mb-4">
-                    The view template file is resolved from <code>app/views/products.php</code> or <code>app/views/products/index.php</code>. Variables passed in the data array are automatically extracted into local scope.
+                    The view template file is resolved from <code>app/views/products.php</code> or
+                    <code>app/views/products/index.php</code>. Variables passed in the data array are automatically
+                    extracted into local scope.
                 </p>
             </section>
 
             <section id="layouts" class="mb-14 scroll-mt-24">
                 <h2 class="text-2xl font-bold text-slate-900 dark:text-white mb-4">3. Layouts &amp; Slots</h2>
                 <p class="text-slate-600 dark:text-slate-400 mb-4">
-                    By default, <code>View::render()</code> wraps the view inside <code>app/views/layout.php</code>. The rendered view content is passed into the layout as <code>$content</code>.
+                    By default, <code>View::render()</code> wraps the view inside <code>app/views/layout.php</code>. The
+                    rendered view content is passed into the layout as <code>$content</code>.
                 </p>
                 <div class="bg-slate-900 rounded-xl overflow-hidden shadow-lg mb-6">
                     <pre class="p-6 text-sm font-mono text-slate-300 overflow-x-auto"><code class="language-php">&lt;!doctype html&gt;
@@ -150,9 +168,12 @@ View::render('components/table', $data, ['layout' => false]);
             </section>
 
             <section id="heredocs" class="mb-14 scroll-mt-24">
-                <h2 class="text-2xl font-bold text-slate-900 dark:text-white mb-4">4. Heredoc View Execution (`View::html`)</h2>
+                <h2 class="text-2xl font-bold text-slate-900 dark:text-white mb-4">4. Heredoc View Execution
+                    (`View::html`)</h2>
                 <p class="text-slate-600 dark:text-slate-400 mb-4">
-                    Inside template files (such as <code>app/views/about.php</code>), you can render standard PHP templates or use <code>View::html()</code> with closures or heredoc syntax for structured string templates:
+                    Inside template files (such as <code>app/views/about.php</code>), you can render standard PHP
+                    templates or use <code>View::html()</code> with closures or heredoc syntax for structured string
+                    templates:
                 </p>
                 <div class="bg-slate-900 rounded-xl overflow-hidden shadow-lg mb-6">
                     <pre class="p-6 text-sm font-mono text-slate-300 overflow-x-auto"><code class="language-php">&lt;?php
@@ -174,9 +195,11 @@ HTML;
             </section>
 
             <section id="partials" class="mb-14 scroll-mt-24">
-                <h2 class="text-2xl font-bold text-slate-900 dark:text-white mb-4">5. Component Partials (`View::partial`)</h2>
+                <h2 class="text-2xl font-bold text-slate-900 dark:text-white mb-4">5. Component Partials
+                    (`View::partial`)</h2>
                 <p class="text-slate-600 dark:text-slate-400 mb-4">
-                    Break complex pages into reusable components using <code>View::partial()</code>. Partials are loaded from <code>app/views/partials/{name}.php</code> or <code>app/views/{name}.php</code>:
+                    Break complex pages into reusable components using <code>View::partial()</code>. Partials are loaded
+                    from <code>app/views/partials/{name}.php</code> or <code>app/views/{name}.php</code>:
                 </p>
                 <div class="bg-slate-900 rounded-xl overflow-hidden shadow-lg mb-6">
                     <pre class="p-6 text-sm font-mono text-slate-300 overflow-x-auto"><code class="language-php">&lt;div class="catalog"&gt;
@@ -189,9 +212,12 @@ HTML;
             </section>
 
             <section id="assets" class="mb-14 scroll-mt-24">
-                <h2 class="text-2xl font-bold text-slate-900 dark:text-white mb-4">6. Asset Fingerprinting &amp; Versioning (`View::asset`)</h2>
+                <h2 class="text-2xl font-bold text-slate-900 dark:text-white mb-4">6. Asset Fingerprinting &amp;
+                    Versioning (`View::asset`)</h2>
                 <p class="text-slate-600 dark:text-slate-400 mb-4">
-                    Prevent stale browser caching using <code>View::asset()</code> or the global helper <code>asset()</code>. LilaPHP automatically appends a timestamp hash of the physical file in <code>public/</code>:
+                    Prevent stale browser caching using <code>View::asset()</code> or the global helper
+                    <code>asset()</code>. LilaPHP automatically appends a timestamp hash of the physical file in
+                    <code>public/</code>:
                 </p>
                 <div class="bg-slate-900 rounded-xl overflow-hidden shadow-lg mb-6">
                     <pre class="p-6 text-sm font-mono text-slate-300 overflow-x-auto"><code class="language-php">&lt;link rel="stylesheet" href="&lt;?= asset('/css/bluebird.css') ?&gt;"&gt;
@@ -209,9 +235,11 @@ HTML;
             </section>
 
             <section id="seo-pwa" class="mb-14 scroll-mt-24">
-                <h2 class="text-2xl font-bold text-slate-900 dark:text-white mb-4">7. SEO Metadata &amp; Progressive Web App (PWA)</h2>
+                <h2 class="text-2xl font-bold text-slate-900 dark:text-white mb-4">7. SEO Metadata &amp; Progressive Web
+                    App (PWA)</h2>
                 <p class="text-slate-600 dark:text-slate-400 mb-4">
-                    Pass metadata directly into <code>View::render()</code> options to automatically generate canonical links, meta tags, and structured JSON-LD data:
+                    Pass metadata directly into <code>View::render()</code> options to automatically generate canonical
+                    links, meta tags, and structured JSON-LD data:
                 </p>
                 <div class="bg-slate-900 rounded-xl overflow-hidden shadow-lg mb-6">
                     <pre class="p-6 text-sm font-mono text-slate-300 overflow-x-auto"><code class="language-php">View::render('article', ['post' => $post], [
@@ -231,7 +259,8 @@ HTML;
 </code></pre>
                 </div>
                 <p class="text-slate-600 dark:text-slate-400 mb-4">
-                    When <code>pwa => true</code> is specified, the view automatically links <code>public/manifest.json</code> and injects the client-side install banner handler.
+                    When <code>pwa => true</code> is specified, the view automatically links
+                    <code>public/manifest.json</code> and injects the client-side install banner handler.
                 </p>
             </section>
 
@@ -241,9 +270,11 @@ HTML;
                     Every view and layout automatically receives CSRF helper variables in its scope:
                 </p>
                 <ul class="list-disc pl-5 space-y-2 text-sm text-slate-600 dark:text-slate-400 mb-4">
-                    <li><code>$csrf_input</code>: Renders <code>&lt;input type="hidden" id="_csrf" name="_csrf" value="..."&gt;</code>.</li>
+                    <li><code>$csrf_input</code>: Renders
+                        <code>&lt;input type="hidden" id="_csrf" name="_csrf" value="..."&gt;</code>.</li>
                     <li><code>$csrf_token</code>: Raw CSRF token string for JavaScript fetch/axios headers.</li>
-                    <li><code>$csrf_meta</code>: Renders <code>&lt;meta name="csrf-token" content="..."&gt;</code> for the document head.</li>
+                    <li><code>$csrf_meta</code>: Renders <code>&lt;meta name="csrf-token" content="..."&gt;</code> for
+                        the document head.</li>
                 </ul>
                 <div class="bg-slate-900 rounded-xl overflow-hidden shadow-lg mb-6">
                     <pre class="p-6 text-sm font-mono text-slate-300 overflow-x-auto"><code class="language-php">&lt;form method="POST" action="/contact"&gt;
@@ -261,7 +292,8 @@ HTML;
             <section id="caching" class="mb-14 scroll-mt-24">
                 <h2 class="text-2xl font-bold text-slate-900 dark:text-white mb-4">9. Tiered View Caching</h2>
                 <p class="text-slate-600 dark:text-slate-400 mb-4">
-                    Pass the <code>cache</code> option with a TTL in seconds to enable automated multi-driver view caching:
+                    Pass the <code>cache</code> option with a TTL in seconds to enable automated multi-driver view
+                    caching:
                 </p>
                 <div class="bg-slate-900 rounded-xl overflow-hidden shadow-lg mb-6">
                     <pre class="p-6 text-sm font-mono text-slate-300 overflow-x-auto"><code class="language-php">View::render('home', $data, [
@@ -270,19 +302,26 @@ HTML;
 </code></pre>
                 </div>
                 <p class="text-slate-600 dark:text-slate-400 mb-4">
-                    The engine computes an SHA-256 fingerprint of the view name, route, language, and serialized dataset. It attempts resolution in order:
+                    The engine computes an SHA-256 fingerprint of the view name, route, language, and serialized
+                    dataset. It attempts resolution in order:
                 </p>
                 <ol class="list-decimal pl-5 space-y-2 text-sm text-slate-600 dark:text-slate-400 mb-4">
-                    <li><strong>APCu Shared Memory:</strong> Sub-millisecond RAM retrieval with zero network latency.</li>
-                    <li><strong>Redis Memory Cluster:</strong> Shared distributed cache across multiple web workers.</li>
-                    <li><strong>File System Cache:</strong> Atomic disk storage under <code>_core/cache/views/</code>.</li>
+                    <li><strong>APCu Shared Memory:</strong> Sub-millisecond RAM retrieval with zero network latency.
+                    </li>
+                    <li><strong>Redis Memory Cluster:</strong> Shared distributed cache across multiple web workers.
+                    </li>
+                    <li><strong>File System Cache:</strong> Atomic disk storage under <code>_core/cache/views/</code>.
+                    </li>
                 </ol>
             </section>
 
             <section id="hotreload" class="mb-14 scroll-mt-24">
                 <h2 class="text-2xl font-bold text-slate-900 dark:text-white mb-4">10. Development Hot Reload</h2>
                 <p class="text-slate-600 dark:text-slate-400 mb-4">
-                    When <code>APP_DEBUG=true</code> is set in <code>.env</code>, LilaPHP automatically injects a lightweight background poll client in views. It monitors file modifications across <code>app/views/</code> and <code>public/css/</code>, automatically reloading the browser when files change.
+                    When <code>APP_DEBUG=true</code> is set in <code>.env</code>, LilaPHP automatically injects a
+                    lightweight background poll client in views. It monitors file modifications across
+                    <code>app/views/</code> and <code>public/css/</code>, automatically reloading the browser when files
+                    change.
                 </p>
                 <div class="bg-slate-900 rounded-xl overflow-hidden shadow-lg mb-6">
                     <pre class="p-6 text-sm font-mono text-slate-300 overflow-x-auto"><code class="language-bash">php cli.php dev 8080
@@ -293,7 +332,9 @@ HTML;
             <section id="bluebird" class="mb-14 scroll-mt-24">
                 <h2 class="text-2xl font-bold text-slate-900 dark:text-white mb-4">11. Bluebird CSS Micro-Framework</h2>
                 <p class="text-slate-600 dark:text-slate-400 mb-4">
-                    LilaPHP includes <code>public/css/bluebird.css</code>, a semantic zero-dependency CSS micro-framework providing responsive layouts, dark/light theme switching, cards, forms, tables, modals, and toasts:
+                    LilaPHP includes <code>public/css/bluebird.css</code>, a semantic zero-dependency CSS
+                    micro-framework providing responsive layouts, dark/light theme switching, cards, forms, tables,
+                    modals, and toasts:
                 </p>
                 <div class="bg-slate-900 rounded-xl overflow-hidden shadow-lg mb-6">
                     <pre class="p-6 text-sm font-mono text-slate-300 overflow-x-auto"><code class="language-html">&lt;div class="grid grid-cols-2 gap-4"&gt;
@@ -306,7 +347,8 @@ HTML;
 </code></pre>
                 </div>
                 <p class="text-slate-600 dark:text-slate-400 mb-4">
-                    Toggle themes by setting the <code>data-theme</code> attribute on the <code>&lt;html&gt;</code> element:
+                    Toggle themes by setting the <code>data-theme</code> attribute on the <code>&lt;html&gt;</code>
+                    element:
                 </p>
                 <div class="bg-slate-900 rounded-xl overflow-hidden shadow-lg mb-6">
                     <pre class="p-6 text-sm font-mono text-slate-300 overflow-x-auto"><code class="language-javascript">document.documentElement.setAttribute('data-theme', 'dark');
@@ -315,5 +357,33 @@ HTML;
             </section>
         </main>
     </div>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+    <script>
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ["Inter", "sans-serif"],
+                    },
+                    colors: {
+                        primary: {
+                            50: "#eef2ff",
+                            100: "#e0e7ff",
+                            200: "#c7d2fe",
+                            300: "#a5b4fc",
+                            400: "#818cf8",
+                            500: "#6366f1",
+                            600: "#4f46e5",
+                            700: "#4338ca",
+                            800: "#3730a3",
+                            900: "#312e81",
+                        },
+                    },
+                },
+            },
+        };
+    </script>
 </body>
+
 </html>
