@@ -37,7 +37,7 @@
   "autoload": {
     "psr-4": {
       "Core\\": "_core/",
-      "Models\\": "backend/models/",
+      "Models\\": "app/models/",
       "Cli\\": "_core/cli/"
     },
     "files": [
@@ -56,7 +56,6 @@
     "ext-curl": "Required for Core\\Http client and Core\\AI LLM requests."
   },
   "scripts": {
-    "test": "php tests/Runner.php",
     "doctor": "php cli.php doctor",
     "health": "php cli.php health"
   },
