@@ -94,7 +94,8 @@
                         </li>
                         <li>
                             <strong>Nginx C-Level Direct Routing & JSON 404</strong> - Direct physical file execution
-                            (`app/routes/` and `app/routes/api/`) with native C-level JSON `404` error responses (`@json_404`),
+                            (`app/routes/` and `app/routes/api/`) with native C-level JSON `404` error responses
+                            (`@json_404`),
                             eliminating PHP worker startup overhead for invalid routes.
                         </li>
                     </ul>
@@ -113,6 +114,12 @@
                     <div class="flex items-center justify-between px-4 py-3 bg-slate-800 border-b border-slate-700">
                         <span class="text-xs text-slate-400 font-mono">Terminal</span>
                     </div>
+                    <pre class="bg-slate-900 text-slate-300 p-4 rounded-lg overflow-x-auto text-sm">
+                <code class="language-bash" id="permission"># Set web server as owner
+sudo chown -R www-data:www-data <span data-nginx-path>/var/www/your-project</span>
+
+# Set correct permissions
+sudo chmod -R 755 <span data-nginx-path>/var/www/your-project</span></code></pre>
                     <pre class="p-6 text-sm font-mono text-slate-300 overflow-x-auto"><code class="language-bash"># Build and launch optimized production Docker stack (PHP-FPM + Nginx + MySQL + Redis)
 php cli.php docker prod</code></pre>
                 </div>
@@ -158,7 +165,8 @@ php cli.php docker prod</code></pre>
                     <div class="space-y-6 mb-12">
                         <!-- Step 1: MySQL Stack -->
                         <div class="p-6 bg-slate-900 rounded-xl overflow-hidden shadow-lg border border-slate-700">
-                            <h4 class="font-bold text-sm text-primary-400 mb-2">1a. MySQL Stack (Default — Recommended for VPS)</h4>
+                            <h4 class="font-bold text-sm text-primary-400 mb-2">1a. MySQL Stack (Default — Recommended
+                                for VPS)</h4>
                             <p class="text-xs text-slate-400 mb-3">
                                 Boots Nginx + PHP 8.4-FPM (OPcache preload active) + MySQL 8 + Redis 7 in isolated
                                 containers. Automatically detected when <code>DB_TYPE=mysql</code> is set in
@@ -179,7 +187,8 @@ php cli.php docker stop</code></pre>
 
                         <!-- Step 1b: SQLite Stack -->
                         <div class="p-6 bg-slate-900 rounded-xl overflow-hidden shadow-lg border border-slate-700">
-                            <h4 class="font-bold text-sm text-emerald-400 mb-2">1b. SQLite Standalone Stack (Desktop / Lightweight VPS)</h4>
+                            <h4 class="font-bold text-sm text-emerald-400 mb-2">1b. SQLite Standalone Stack (Desktop /
+                                Lightweight VPS)</h4>
                             <p class="text-xs text-slate-400 mb-3">
                                 When <code>DB_TYPE=sqlite</code> is set in <code>.env</code> (or after running
                                 <code>php cli.php db:switch sqlite</code>), the Docker orchestration
@@ -444,16 +453,21 @@ sudo chmod -R 755 <span data-nginx-path>/var/www/your-project</span></code></pre
             </section>
 
             <!-- Bottom Navigation -->
-            <div class="mt-16 pt-8 border-t border-gray-200 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4">
-                <a href="cli.html" class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-gray-50 dark:hover:bg-slate-700/50 text-slate-700 dark:text-slate-200 text-sm font-medium transition-all shadow-sm">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <div
+                class="mt-16 pt-8 border-t border-gray-200 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4">
+                <a href="cli.html"
+                    class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-gray-50 dark:hover:bg-slate-700/50 text-slate-700 dark:text-slate-200 text-sm font-medium transition-all shadow-sm">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24"
+                        stroke="currentColor" stroke-width="2">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
                     </svg>
                     <span>Previous: <strong>CLI Engine &amp; Doctor Diagnostics</strong></span>
                 </a>
-                <a href="index.html" class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold transition-all shadow-md hover:shadow-lg hover:-translate-y-0.5">
+                <a href="index.html"
+                    class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold transition-all shadow-md hover:shadow-lg hover:-translate-y-0.5">
                     <span>🎉 Tour Complete — <strong>Back to Overview</strong></span>
-                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24"
+                        stroke="currentColor" stroke-width="2">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
                     </svg>
                 </a>
