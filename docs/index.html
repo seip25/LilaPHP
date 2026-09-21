@@ -281,7 +281,8 @@
                             Dual Routing &amp; Views
                         </h3>
                         <p class="text-slate-600 dark:text-slate-400">
-                            Direct physical file-based execution in `app/routes/` for web views and `app/routes/api/` for REST APIs. Zero regex routing loops or complex middleware overhead.
+                            Direct physical file-based execution in `app/routes/` for web views and `app/routes/api/`
+                            for REST APIs. Zero regex routing loops or complex middleware overhead.
                         </p>
                     </div>
                     <div
@@ -320,7 +321,8 @@
                             CLI
                         </h3>
                         <p class="text-slate-600 dark:text-slate-400">
-                            Orchestrate Docker clusters (`php cli.php docker dev`), run dev hot reload (`php cli.php dev`), and manage database migrations directly from the console.
+                            Orchestrate Docker clusters (`php cli.php docker dev`), run dev hot reload (`php cli.php
+                            dev`), and manage database migrations directly from the console.
                         </p>
                     </div>
                 </div>
@@ -345,7 +347,8 @@
                                 Native Docker & Nginx
                             </h3>
                             <p class="text-sm text-slate-600 dark:text-slate-400">
-                                Pre-configured Docker Compose cluster (`nginx:alpine` + `php:8.4-fpm` + `mysql:8.0` / `sqlite` +
+                                Pre-configured Docker Compose cluster (`nginx:alpine` + `php:8.4-fpm` + `mysql:8.0` /
+                                `sqlite` +
                                 `redis:7`) optimized for production.
                             </p>
                         </div>
@@ -354,7 +357,8 @@
                                 Dual Routing Architecture
                             </h3>
                             <p class="text-sm text-slate-600 dark:text-slate-400">
-                                Unified architecture serving pure JSON APIs from `app/routes/api/`, native server views from `app/routes/`, and static assets from `public/`.
+                                Unified architecture serving pure JSON APIs from `app/routes/api/`, native server views
+                                from `app/routes/`, and static assets from `public/`.
                             </p>
                         </div>
                         <div>
@@ -402,14 +406,16 @@
                         <strong>No heavy middleware overhead</strong>—just pure API and view execution.
                     </p>
                     <p class="mb-4">
-                        All core classes (`Database`, `Cache`, `Response`, `Http`, `Upload`, `Task`, `View`) are pinned directly
+                        All core classes (`Database`, `Cache`, `Response`, `Http`, `Upload`, `Task`, `View`) are pinned
+                        directly
                         into RAM via OPcache preloading (`preload.php`).
                         When an API worker boots up under PHP-FPM, memory allocation is near-zero and cold starts are
                         eliminated.
                     </p>
                     <p class="mb-6">
                         <strong>Docker & Cloud Native:</strong> Pre-scaffolded with Docker Compose (`nginx:alpine`,
-                        `php:8.4-fpm`, `mysql:8.0` / `sqlite`, `redis:7-alpine`) and fully manageable via our master console tool
+                        `php:8.4-fpm`, `mysql:8.0` / `sqlite`, `redis:7-alpine`) and fully manageable via our master
+                        console tool
                         (`php cli.php`).
                     </p>
 
@@ -462,7 +468,8 @@ Request::GET(function () {
                             </h3>
                         </div>
                         <p class="text-slate-600 dark:text-slate-400 mb-4 text-sm">
-                            Scaffold the official LilaPHP project skeleton with its clean `_core/`, `app/`, `docker/`, and
+                            Scaffold the official LilaPHP project skeleton with its clean `_core/`, `app/`, `docker/`,
+                            and
                             `public/` directories:
                         </p>
                         <pre class="bg-slate-900 text-slate-300 p-4 rounded-lg overflow-x-auto"><code class="language-bash">composer create-project seip25/lila-php LilaPHP
@@ -494,13 +501,20 @@ php cli.php key:generate</code></pre>
                                 class="flex items-center justify-center w-8 h-8 rounded-full bg-primary-600 text-white font-bold text-sm">3</span>
                             <h3 class="text-xl font-semibold text-slate-900 dark:text-white">Boot Docker Cluster
                                 (`docker dev`)</h3>
+                            <small class="text-slate-600 dark:text-slate-400"> Or use php cli.php dev 8080</small>
                         </div>
                         <p class="text-slate-600 dark:text-slate-400 mb-4 text-sm">
                             Use the master CLI command to build and launch your container orchestration
                             (Nginx + PHP 8.4-FPM + MySQL + Redis):
                         </p>
-                        <pre
-                            class="bg-slate-900 text-slate-300 p-4 rounded-lg overflow-x-auto mb-4"><code class="language-bash">php cli.php docker dev</code></pre>
+                        <pre class="bg-slate-900 text-slate-300 p-4 rounded-lg overflow-x-auto mb-4">
+                            <code class="language-bash">php cli.php docker dev</code>
+                        </pre>
+                        <p class="text-slate-600 dark:text-slate-400 mb-4 text-sm">Or use this command for hot reload:
+                        </p>
+                        <pre class="bg-slate-900 text-slate-300 p-4 rounded-lg overflow-x-auto mb-4">
+                            <code class="language-bash">php cli.php dev 8080</code>
+                        </pre>
                         <p class="text-slate-600 dark:text-slate-400 text-sm">
                             Once started, visit <code class="text-primary-500">http://localhost:8080/api/test</code> to
                             inspect real-time APCu, Redis, and MySQL latency!
@@ -527,9 +541,11 @@ php cli.php key:generate</code></pre>
             </section>
 
             <div class="mt-16 pt-8 border-t border-gray-200 dark:border-slate-800 flex justify-end">
-                <a href="core.html" class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-primary-600 hover:bg-primary-700 text-white text-sm font-semibold transition-all shadow-md hover:shadow-lg hover:-translate-y-0.5">
+                <a href="core.html"
+                    class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-primary-600 hover:bg-primary-700 text-white text-sm font-semibold transition-all shadow-md hover:shadow-lg hover:-translate-y-0.5">
                     <span>Next: <strong>Core Architecture &amp; Engine</strong></span>
-                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24"
+                        stroke="currentColor" stroke-width="2">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
                     </svg>
                 </a>
