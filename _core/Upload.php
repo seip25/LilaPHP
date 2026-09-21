@@ -27,7 +27,7 @@ class Upload
      * Safely processes and saves an uploaded file (`$_FILES['key']`).
      * 
      * @param array $file $_FILES['input_name'] associative array
-     * @param string|null $destinationDir Absolute storage directory (defaults to `backend/uploads/`)
+     * @param string|null $destinationDir Absolute storage directory (defaults to `app/uploads/`)
      * @param array|null $allowedMimes Map of allowed MIME types => extension
      * @param int $maxSizeMax Max allowed bytes (default: 10MB)
      * @return string|false Saved filename or false on error/security failure
@@ -76,7 +76,7 @@ class Upload
             return false;
         }
 
-        $destDir = rtrim($destinationDir ?? (Config::$DIR_BACKEND . '/uploads'), '/');
+        $destDir = rtrim($destinationDir ?? (Config::$DIR_APP . '/uploads'), '/');
         if (!is_dir($destDir)) {
             @mkdir($destDir, 0755, true);
         }
@@ -95,13 +95,13 @@ class Upload
      * Deletes a previously uploaded file from the storage directory.
      * 
      * @param string $filename Filename to delete
-     * @param string|null $directory Storage directory (defaults to `backend/uploads/`)
+     * @param string|null $directory Storage directory (defaults to `app/uploads/`)
      * @return bool
      */
     public static function delete(string $filename, ?string $directory = null): bool
     {
         $cleanName = basename($filename);
-        $dir = rtrim($directory ?? (Config::$DIR_BACKEND . '/uploads'), '/');
+        $dir = rtrim($directory ?? (Config::$DIR_APP . '/uploads'), '/');
         $path = "{$dir}/{$cleanName}";
 
         if (file_exists($path) && is_file($path)) {

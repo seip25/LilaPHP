@@ -9,7 +9,7 @@ use ReflectionClass;
 /**
  * High-performance Automated Schema Migrations (`php cli.php migrate [--refresh]`).
  * 
- * Inspects all API Models (`backend/models/*.php`) and synchronizes MySQL schema tables
+ * Inspects all API Models (`app/models/*.php`) and synchronizes MySQL schema tables
  * directly without writing tedious boilerplate migration files.
  * 
  * @package Cli

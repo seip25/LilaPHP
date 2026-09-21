@@ -218,7 +218,7 @@ class Debug
 
         // Docker Container Stats (Nginx, PHP, Redis, MySQL)
         $containers = [];
-        $envFile = Config::$DIR_BACKEND . '/.env';
+        $envFile = Config::$DIR_PROJECT . '/.env';
         if (file_exists($envFile)) {
             $nullDev = PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null';
             $dockerPs = @shell_exec('docker compose --env-file ' . escapeshellarg($envFile) . " ps -q 2>{$nullDev}");
@@ -267,7 +267,7 @@ class Debug
     }
 
     /**
-     * Recursively scans `backend/routes/` and `frontend/` to list all testable API routes and pages.
+     * Recursively scans `app/routes/` and `public/` to list all testable API routes and pages.
      * 
      * @return array<int, array<string, string>>
      */
@@ -275,7 +275,7 @@ class Debug
     {
         $routes = [];
 
-        $routesDir = Config::$DIR_BACKEND . '/routes';
+        $routesDir = Config::$DIR_APP . '/routes';
         if (is_dir($routesDir)) {
             $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($routesDir));
             foreach ($iterator as $file) {
@@ -306,7 +306,7 @@ class Debug
             }
         }
 
-        $frontendDir = Config::$DIR_FRONTEND;
+        $frontendDir = Config::$DIR_PUBLIC;
         if (is_dir($frontendDir)) {
             $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($frontendDir));
             foreach ($iterator as $file) {
@@ -414,7 +414,7 @@ class Debug
         );
 
         $cliPath = Config::$DIR_PROJECT . '/cli.php';
-        $envFile = Config::$DIR_BACKEND . '/.env';
+        $envFile = Config::$DIR_PROJECT . '/.env';
 
         $nullDev = PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null';
         $nullRedir = PHP_OS_FAMILY === 'Windows' ? '> NUL 2>&1' : '> /dev/null 2>&1 &';

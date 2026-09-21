@@ -65,7 +65,7 @@ class Ws
         if (!extension_loaded('pcntl') && DIRECTORY_SEPARATOR !== '\\') {
             echo "\n [ERROR] PHP `pcntl` extension is not enabled in this container/system.\n";
             echo "To install and enable `pcntl` instantly in the running Docker container, run:\n";
-            echo "   docker compose --env-file ./backend/.env exec php docker-php-ext-install pcntl posix\n";
+            echo "   docker compose --env-file ./.env exec php docker-php-ext-install pcntl posix\n";
             echo "Or rebuild your containers (`docker compose build`) as `pcntl` and `posix` are now pre-configured in our Dockerfiles.\n\n";
             return;
         }

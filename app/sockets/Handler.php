@@ -3,7 +3,7 @@
 namespace Sockets;
 
 /**
- * Real-Time WebSocket Logic & Authentication Handler (`backend/sockets/Handler.php`).
+ * Real-Time WebSocket Logic & Authentication Handler (`app/sockets/Handler.php`).
  * 
  * Intercepts connection events, room join attempts (e.g. password/token verification),
  * and custom incoming messages right before they are processed by `_core/Ws.php`.

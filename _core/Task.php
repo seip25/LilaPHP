@@ -111,7 +111,7 @@ class Task
     }
 
     /**
-     * Internal executor resolving jobs from `backend/jobs/` or handler class.
+     * Internal executor resolving jobs from `app/jobs/` or handler class.
      * 
      * @param string $jobName Name of job script or class
      * @param array $payload Data payload
@@ -121,7 +121,7 @@ class Task
     {
         Logger::info("Executing task `{$jobName}`...", ['payload' => $payload]);
 
-        $jobScript = Config::$DIR_BACKEND . "/jobs/{$jobName}.php";
+        $jobScript = Config::$DIR_APP . "/jobs/{$jobName}.php";
         if (file_exists($jobScript)) {
             try {
                 require $jobScript;

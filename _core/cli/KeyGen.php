@@ -7,14 +7,14 @@ use Core\Config;
 /**
  * Security Key Generation Command (`php cli.php key:generate`).
  * 
- * Generates and saves a cryptographic 256-bit base64 key into `backend/.env`.
+ * Generates and saves a cryptographic 256-bit base64 key into `.env`.
  * 
  * @package Cli
  */
 class KeyGen extends Command
 {
     /**
-     * Generates secure encryption key and modifies `backend/.env`.
+     * Generates secure encryption key and modifies `.env`.
      * 
      * @param array $args Command arguments
      * @return int

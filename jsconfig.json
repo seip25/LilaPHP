@@ -1,4 +1,4 @@
-﻿{
+{
   "compilerOptions": {
     "checkJs": true,
     "strict": false,
@@ -11,9 +11,9 @@
     "types": []
   },
   "include": [
-    "frontend/**/*.js",
-    "frontend/**/*.ts",
-    "frontend/**/*.html"
+    "public/**/*.js",
+    "public/**/*.ts",
+    "public/**/*.html"
   ],
   "exclude": [
     "node_modules",

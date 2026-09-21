@@ -50,7 +50,7 @@ class Seed extends Command
         }
 
         if ($executed === 0) {
-            $this->warning("No seeders found in backend/seed/, backend/seeds/, or backend/seeders/.");
+            $this->warning("No seeders found in app/seed/, app/seeds/, or app/seeders/.");
         } else {
             $this->success("Seeding completed successfully ({$executed} seeder(s) executed).");
         }
