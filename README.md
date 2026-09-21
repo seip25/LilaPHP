@@ -128,10 +128,14 @@ Open [http://localhost:8080](http://localhost:8080) in your browser.
 ### Option B: Docker Orchestration (Production Ready)
 
 ```bash
-# 1. Build and start full stack (Nginx + PHP 8.4-FPM + MySQL + Redis)
+# 1. Build and start full MySQL stack (Nginx + PHP 8.4-FPM + MySQL + Redis)
 php cli.php docker dev
 
-# Or start standalone SQLite mode (excludes MySQL container):
+# Or start standalone SQLite mode (auto-detected when DB_TYPE=sqlite in .env):
+php cli.php db:switch sqlite
+php cli.php docker dev      # Only starts: nginx, php-fpm, redis (no MySQL)
+
+# Explicit SQLite alias:
 php cli.php docker sqlite
 
 # 2. Check cluster status

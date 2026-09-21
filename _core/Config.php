@@ -163,10 +163,13 @@ class Config
     private static function parseEnvFile(string $path): array
     {
         $parsed = [];
-        $lines = file($path, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
-        if ($lines === false) {
+        $raw = file_get_contents($path);
+        if ($raw === false) {
             return [];
         }
+
+        $normalized = str_replace(["\r\n", "\r"], "\n", $raw);
+        $lines = array_filter(explode("\n", $normalized), static fn (string $l): bool => $l !== '');
 
         foreach ($lines as $line) {
             $line = trim($line);

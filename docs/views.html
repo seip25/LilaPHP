@@ -296,27 +296,64 @@ HTML;
                 <h2 class="text-2xl font-bold text-slate-900 dark:text-white mb-4">9. Tiered View Caching</h2>
                 <p class="text-slate-600 dark:text-slate-400 mb-4">
                     Pass the <code>cache</code> option with a TTL in seconds to enable automated multi-driver view
-                    caching:
+                    caching. The cache driver is read from <code>CACHE_DRIVER</code> in <code>.env</code> by default
+                    and can be overridden per call:
                 </p>
                 <div class="bg-slate-900 rounded-xl overflow-hidden shadow-lg mb-6">
-                    <pre class="p-6 text-sm font-mono text-slate-300 overflow-x-auto"><code class="language-php">View::render('home', $data, [
-    'cache' => 600
+                    <pre class="p-6 text-sm font-mono text-slate-300 overflow-x-auto"><code class="language-php">// Public page — safe to cache globally (no user-specific content)
+View::render('home', $data, [
+    'cache'    => true,
+    'cacheTtl' => 600,           // 10 minutes
+    'driver'   => 'apcu',        // Override .env CACHE_DRIVER for this view
 ]);
-</code></pre>
+
+// Per-user personalised cache (scoped to user ID to prevent data leaks)
+View::render('dashboard', $data, [
+    'cache'    => true,
+    'cacheTtl' => 60,
+    'userKey'  => (string) ($_SESSION['user_id'] ?? ''),
+]);</code></pre>
                 </div>
                 <p class="text-slate-600 dark:text-slate-400 mb-4">
-                    The engine computes an SHA-256 fingerprint of the view name, route, language, and serialized
-                    dataset. It attempts resolution in order:
+                    The engine resolves cached HTML in order:
                 </p>
-                <ol class="list-decimal pl-5 space-y-2 text-sm text-slate-600 dark:text-slate-400 mb-4">
+                <ol class="list-decimal pl-5 space-y-2 text-sm text-slate-600 dark:text-slate-400 mb-6">
                     <li><strong>APCu Shared Memory:</strong> Sub-millisecond RAM retrieval with zero network latency.
                     </li>
                     <li><strong>Redis Memory Cluster:</strong> Shared distributed cache across multiple web workers.
                     </li>
-                    <li><strong>File System Cache:</strong> Atomic disk storage under <code>_core/cache/views/</code>.
+                    <li><strong>File System Cache:</strong> Atomic disk storage under <code>_core/cache/data/</code>.
                     </li>
                 </ol>
+
+                <div class="bg-red-50 dark:bg-red-900/20 p-6 rounded-xl border border-red-200 dark:border-red-800 mb-6">
+                    <h3 class="text-base font-bold text-red-800 dark:text-red-300 mb-3">
+                        ⚠️ Session &amp; User Data Safety
+                    </h3>
+                    <p class="text-sm text-red-700 dark:text-red-400 mb-3">
+                        View caching stores the <strong>fully rendered HTML string</strong> — including any
+                        user-specific content interpolated from <code>$data</code> or <code>$_SESSION</code>. If two
+                        users request the same route while caching is active, the first rendered HTML is returned to
+                        all subsequent callers until the TTL expires, potentially <strong>exposing private
+                        data</strong>.
+                    </p>
+                    <ul class="list-disc pl-5 space-y-2 text-sm text-red-700 dark:text-red-400">
+                        <li>
+                            <strong>Never enable <code>'cache' =&gt; true</code></strong> for pages that render
+                            user-specific data (dashboards, profile pages, authenticated views, shopping carts, etc.)
+                        </li>
+                        <li>
+                            If you need per-user caching (e.g. personalised but cacheable content), always supply
+                            <code>'userKey' =&gt; $userId</code> to namespace the cache key per user.
+                        </li>
+                        <li>
+                            For purely public pages with no session-dependent content (landing pages, blog posts,
+                            product listings) view caching is safe and recommended.
+                        </li>
+                    </ul>
+                </div>
             </section>
+
 
             <section id="hotreload" class="mb-14 scroll-mt-24">
                 <h2 class="text-2xl font-bold text-slate-900 dark:text-white mb-4">10. Development Hot Reload</h2>

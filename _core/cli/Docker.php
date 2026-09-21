@@ -27,28 +27,44 @@ class Docker extends Command
     {
         $action = strtolower($args[0] ?? 'ps');
         $this->banner("LilaPHP Docker Cluster Orchestration ({$action})");
+        $cf = $this->composeFiles();
 
         return match ($action) {
-            'dev' => $this->launchCluster('development'),
+            'dev'    => $this->launchCluster('development'),
             'sqlite' => $this->launchCluster('development', true),
             'prod', 'production' => $this->launchCluster('production'),
-            'stop', 'down' => $this->execShell("docker compose --env-file {$this->envFile} down"),
+            'stop', 'down' => $this->execShell("docker compose --env-file {$this->envFile} {$cf} down"),
             'ps', 'status' => $this->showStatus(),
-            'stats' => $this->showStats(),
-            'logs' => $this->execShell("docker compose --env-file {$this->envFile} logs -f --tail=100"),
-            'exec-php' => $this->execShell("docker compose --env-file {$this->envFile} exec php bash"),
+            'stats'   => $this->showStats(),
+            'logs'    => $this->execShell("docker compose --env-file {$this->envFile} {$cf} logs -f --tail=100"),
+            'exec-php'   => $this->execShell("docker compose --env-file {$this->envFile} {$cf} exec php bash"),
             'exec-mysql' => $this->execMysql($args),
             'exec-redis', 'redis-cli' => $this->execRedis($args),
-            'mysql' => $this->smartMysql($args),
-            'redis' => $this->smartRedis($args),
-            'clean' => $this->cleanCluster(),
-            default => $this->printUsage()
+            'mysql'  => $this->smartMysql($args),
+            'redis'  => $this->smartRedis($args),
+            'clean'  => $this->cleanCluster(),
+            default  => $this->printUsage()
         };
     }
 
     /**
+     * Returns the correct set of Compose overlay files for the active database driver.
+     *
+     * MySQL: base + docker-compose.mysql.yml
+     * SQLite: base + docker-compose.sqlite.yml
+     *
+     * @return string
+     */
+    private function composeFiles(): string
+    {
+        return Config::$DB_TYPE === 'sqlite'
+            ? "-f docker-compose.yml -f docker-compose.sqlite.yml"
+            : "-f docker-compose.yml -f docker-compose.mysql.yml";
+    }
+
+    /**
      * Returns the TTY flag for Docker exec commands based on terminal detection.
-     * 
+     *
      * @return string
      */
     private function ttyFlag(): string
@@ -379,13 +395,15 @@ class Docker extends Command
         }
 
         $useSqlite = $sqlite || Config::$DB_TYPE === 'sqlite';
-        $composeFiles = $useSqlite ? "-f docker-compose.yml -f docker-compose.sqlite.yml" : "-f docker-compose.yml";
+        $composeFiles = $useSqlite
+            ? "-f docker-compose.yml -f docker-compose.sqlite.yml"
+            : "-f docker-compose.yml -f docker-compose.mysql.yml";
 
         $this->info("Starting cluster in `{$env}` mode" . ($useSqlite ? " (SQLite Standalone)" : " (MySQL Cluster)") . "...");
         $this->info("Dynamic Ports Assigned: HTTP=" . Config::$HTTP_PORT . ($useSqlite ? "" : " | MySQL=" . Config::$DB_PORT) . " | Redis=" . Config::$REDIS_PORT);
 
         $nullDev = PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null';
-        $runningContainers = trim((string) @shell_exec("docker compose --env-file {$this->envFile} ps -q 2>{$nullDev}"));
+        $runningContainers = trim((string) @shell_exec("docker compose --env-file {$this->envFile} {$composeFiles} ps -q 2>{$nullDev}"));
         if ($runningContainers === '') {
             $ports = [
                 'HTTP Web' => Config::$HTTP_PORT,
@@ -421,8 +439,9 @@ class Docker extends Command
      */
     private function showStatus(): int
     {
+        $cf = $this->composeFiles();
         $this->info("Current Cluster Status (`docker compose ps`):");
-        $status = $this->execShell("docker compose --env-file {$this->envFile} ps");
+        $status = $this->execShell("docker compose --env-file {$this->envFile} {$cf} ps");
 
         echo PHP_EOL;
         $this->info("🌐 Live Endpoints:");
@@ -442,9 +461,10 @@ class Docker extends Command
     {
         $appName = strtolower(Config::$APP_NAME);
         $this->info("Streaming real-time Docker resource consumption filtered for `{$appName}` containers...");
-        
+
+        $cf = $this->composeFiles();
         $nullDev = PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null';
-        $containerIdsRaw = trim((string) @shell_exec("docker compose --env-file {$this->envFile} ps -q 2>{$nullDev}"));
+        $containerIdsRaw = trim((string) @shell_exec("docker compose --env-file {$this->envFile} {$cf} ps -q 2>{$nullDev}"));
 
         if ($containerIdsRaw === '') {
             $this->warning("No running containers found for LilaPHP. Start the cluster first with `php cli.php docker dev` or `php cli.php docker prod`.");
@@ -463,8 +483,9 @@ class Docker extends Command
      */
     private function cleanCluster(): int
     {
+        $cf = $this->composeFiles();
         $this->warning("Stopping and cleaning all cluster containers and volumes...");
-        return $this->execShell("docker compose --env-file {$this->envFile} down -v --remove-orphans");
+        return $this->execShell("docker compose --env-file {$this->envFile} {$cf} down -v --remove-orphans");
     }
 
     /**

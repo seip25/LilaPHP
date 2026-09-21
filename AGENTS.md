@@ -30,6 +30,13 @@ This document provides a comprehensive operational guide for AI agents and human
    - Alternative: **SQLite** (`DB_TYPE=sqlite`, `DB_FILE=app/database/app.sqlite`) with WAL mode.
    - Dynamic CLI switching: `php cli.php db:switch sqlite` and `php cli.php db:switch mysql`.
    - Docker SQLite profile: `docker compose -f docker-compose.yml -f docker-compose.sqlite.yml up -d`.
+   - Docker compose overlay architecture (three files):
+     - `docker-compose.yml` — base services (nginx, php, redis — no mysql dependency on php)
+     - `docker-compose.mysql.yml` — MySQL overlay: adds mysql service + `depends_on: mysql: healthy` to php
+     - `docker-compose.sqlite.yml` — SQLite overlay: sets sqlite env vars on php (no mysql service)
+   - SQLite mode auto-detected: when `DB_TYPE=sqlite` in `.env`, `php cli.php docker dev/prod` uses base + sqlite overlay (only nginx, php-fpm, redis start).
+   - MySQL mode: uses base + mysql overlay (adds mysql + waits for healthy check).
+   - Dockerfiles: `docker/php/Dockerfile.dev` (development) and `docker/php/Dockerfile.prod` (production). No duplicate variants.
 5. **Frontend Suite (`Bluebird CSS` + `Bluebird JS`):**
    - **`public/css/bluebird.css`:** Modern semantic CSS framework with native dark/light mode support (`[data-theme="dark"]`).
    - **`public/js/bluebird.js`:** Lightweight client utility library with toasts, dialogs, HTTP client, and responsive DataTables.
@@ -109,6 +116,7 @@ LilaPHP/
    - Use `View::html(function() use ($data) { return <<<HTML ... HTML; })` for XSS-safe scoped template output.
    - Reference static assets using `View::asset('/css/file.css')` or helper `asset('/css/file.css')` for automatic cache busting.
    - Include CSRF fields in forms using `<?= csrf_field() ?>` or the injected `$csrf_input`.
+   - View cache uses `Config::$CACHE_DRIVER` as default driver (from `.env`). Always pass `'userKey' => $userId` when caching user-specific pages to prevent cross-user HTML leaks.
 3. **Database Queries:**
    - Use `DB::fetchAll("SELECT * FROM table WHERE col = :val", ['val' => $val])`.
    - Use `DB::insert('table', ['name' => $name])` which returns the created record ID.

@@ -18,10 +18,41 @@ class View
 
     /**
      * Renders a view template with context variables and options.
-     * 
-     * @param string $viewName View name relative to app/views (e.g. 'home', 'about', 'admin/dashboard')
-     * @param array<string, mixed> $data Variables exposed to the view
-     * @param array<string, mixed> $options Rendering, caching, SEO, and layout options
+     *
+     * @param string             $viewName  View name relative to app/views
+     * @param array<string,mixed> $data      Variables exposed to the view
+     * @param array<string,mixed> $options   Rendering, caching, SEO, and layout options:
+     *   - cache      (bool)         Enable HTML output caching (disabled in dev mode automatically)
+     *   - cacheTtl   (int)          Cache TTL in seconds (default: 3600)
+     *   - driver     (string)       Cache driver override: 'apcu', 'redis', 'file', 'auto'
+     *                               Defaults to Config::$CACHE_DRIVER from .env
+     *   - userKey    (string|null)  Scope the cache key per user/session to prevent cross-user
+     *                               HTML leaks. Pass a unique per-user identifier such as the
+     *                               user ID or a session token fragment.
+     *                               Example: 'userKey' => (string)($_SESSION['user_id'] ?? '')
+     *   - layout     (string|false) Layout name or false to disable layout wrapping
+     *   - title      (string)       HTML <title> tag content
+     *   - description (string)      Meta description
+     *   - keywords   (string)       Meta keywords
+     *   - canonical  (string)       Canonical URL
+     *   - jsonLD     (array|null)   JSON-LD structured data array
+     *   - pwa        (bool)         Inject PWA install handler and manifest link
+     *   - stream     (bool)         Stream the output in chunks instead of buffering
+     *
+     * @warning SESSION / USER DATA SAFETY
+     *   View caching stores the fully rendered HTML string — including any user-specific
+     *   content interpolated from $data or $_SESSION. If two users request the same route
+     *   while caching is active, the first rendered HTML is returned to all subsequent
+     *   callers until the TTL expires, potentially exposing private data.
+     *
+     *   Rules of thumb:
+     *   - Never enable 'cache' => true for pages that render user-specific data
+     *     (dashboards, profile pages, authenticated views, shopping carts, etc.)
+     *   - If you need per-user caching (e.g. personalised but cacheable fragments),
+     *     always supply 'userKey' => $userId to namespace the cache key per user.
+     *   - For purely public pages with no session-dependent content (landing pages,
+     *     blog posts, product listings) view caching is safe and recommended.
+     *
      * @return void
      */
     public static function render(string $viewName, array $data = [], array $options = []): void
@@ -30,9 +61,10 @@ class View
         $isDev = Config::$DEBUG && in_array(strtolower($appEnv), ['dev', 'development', 'local'], true);
         $useCache = !$isDev && !empty($options['cache']);
         $cacheTtl = (int)($options['cacheTtl'] ?? $options['ttl'] ?? 3600);
-        $cacheDriver = (string)($options['driver'] ?? 'auto');
+        $cacheDriver = (string)($options['driver'] ?? Config::$CACHE_DRIVER);
+        $userKey = (string)($options['userKey'] ?? '');
 
-        $cacheKey = 'lila_view_' . md5($viewName . serialize($data) . serialize($options));
+        $cacheKey = 'lila_view_' . md5($viewName . $userKey . serialize($options));
 
         if ($useCache) {
             $cached = Cache::get($cacheKey, null, $cacheDriver);

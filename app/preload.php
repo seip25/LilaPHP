@@ -3,14 +3,17 @@
 declare(strict_types=1);
 
 /**
- * OPcache Preload Script for LilaPHP Production Mode (`Performance First`).
- * 
- * Pre-compiles core framework classes and models directly into OPcache shared memory
- * across all PHP-FPM workers for zero-disk-lookup execution.
+ * OPcache Preload Script for LilaPHP Production Mode.
+ *
+ * Pre-compiles framework core, models, and view templates directly into OPcache
+ * shared memory across all PHP-FPM workers, eliminating disk I/O and parse
+ * overhead on every request.
  */
 
-$coreDir = dirname(__DIR__) . '/_core';
-$modelsDir = __DIR__ . '/models';
+$coreDir   = dirname(__DIR__) . '/_core';
+$appDir    = __DIR__;
+$modelsDir = $appDir . '/models';
+$viewsDir  = $appDir . '/views';
 
 $coreFiles = [
     "{$coreDir}/Config.php",
@@ -55,6 +58,17 @@ if (is_array($locales)) {
     foreach ($locales as $localeFile) {
         if (file_exists($localeFile)) {
             opcache_compile_file($localeFile);
+        }
+    }
+}
+
+if (is_dir($viewsDir)) {
+    $viewFiles = new RecursiveIteratorIterator(
+        new RecursiveDirectoryIterator($viewsDir, RecursiveDirectoryIterator::SKIP_DOTS)
+    );
+    foreach ($viewFiles as $viewFile) {
+        if ($viewFile->isFile() && $viewFile->getExtension() === 'php') {
+            opcache_compile_file($viewFile->getRealPath());
         }
     }
 }

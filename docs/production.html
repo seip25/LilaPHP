@@ -156,22 +156,45 @@ php cli.php docker prod</code></pre>
                     </p>
 
                     <div class="space-y-6 mb-12">
-                        <!-- Step 1: Run stack -->
+                        <!-- Step 1: MySQL Stack -->
                         <div class="p-6 bg-slate-900 rounded-xl overflow-hidden shadow-lg border border-slate-700">
-                            <h4 class="font-bold text-sm text-primary-400 mb-2">1. Spin up the Production Stack</h4>
+                            <h4 class="font-bold text-sm text-primary-400 mb-2">1a. MySQL Stack (Default — Recommended for VPS)</h4>
                             <p class="text-xs text-slate-400 mb-3">
-                                Run the production environment directly from the root CLI using our unified command
-                                (`php cli.php docker`). This boots Nginx, PHP 8.4-FPM (with OPcache preload active),
-                                MySQL, and Redis in isolated containers:
+                                Boots Nginx + PHP 8.4-FPM (OPcache preload active) + MySQL 8 + Redis 7 in isolated
+                                containers. Automatically detected when <code>DB_TYPE=mysql</code> is set in
+                                <code>.env</code>:
                             </p>
-                            <pre class="text-xs text-slate-300 font-mono overflow-x-auto"><code class="language-bash"># Build and start optimized production containers (Nginx + PHP 8.4-FPM + MySQL + Redis)
+                            <pre class="text-xs text-slate-300 font-mono overflow-x-auto"><code class="language-bash"># Production MySQL stack
 php cli.php docker prod
 
-# Check container status & active ports
+# Development MySQL stack
+php cli.php docker dev
+
+# Check container status &amp; active ports
 php cli.php docker ps
 
-# Stop production containers when not needed
+# Stop containers when not needed
 php cli.php docker stop</code></pre>
+                        </div>
+
+                        <!-- Step 1b: SQLite Stack -->
+                        <div class="p-6 bg-slate-900 rounded-xl overflow-hidden shadow-lg border border-slate-700">
+                            <h4 class="font-bold text-sm text-emerald-400 mb-2">1b. SQLite Standalone Stack (Desktop / Lightweight VPS)</h4>
+                            <p class="text-xs text-slate-400 mb-3">
+                                When <code>DB_TYPE=sqlite</code> is set in <code>.env</code> (or after running
+                                <code>php cli.php db:switch sqlite</code>), the Docker orchestration
+                                <strong>automatically</strong> uses the SQLite override profile — MySQL container is
+                                excluded, only Nginx + PHP-FPM + Redis start:
+                            </p>
+                            <pre class="text-xs text-slate-300 font-mono overflow-x-auto"><code class="language-bash"># Switch to SQLite and launch (auto-detected)
+php cli.php db:switch sqlite
+php cli.php docker dev    # or: docker prod
+
+# Or use the explicit sqlite alias
+php cli.php docker sqlite
+
+# Containers started: nginx, php-fpm, redis (NO mysql)
+# SQLite database: app/database/app.sqlite (volume-mounted)</code></pre>
                         </div>
 
                         <!-- Step 2: Nginx Host reverse proxy -->
@@ -292,8 +315,14 @@ apc.shm_size=64M</code></pre>
                             Optimize <code>/etc/php/8.4/fpm/pool.d/www.conf</code> process
                             management:
                         </p>
-                        <pre class="bg-slate-900 text-slate-300 p-4 rounded-lg overflow-x-auto text-sm"><code class="language-ini">pm = static
-pm.max_children = 60
+                        <pre class="bg-slate-900 text-slate-300 p-4 rounded-lg overflow-x-auto text-sm"><code class="language-ini"># RAM sizing guide (LilaPHP baseline: ~24MB RSS per worker at idle)
+# VPS  512MB  → pm=dynamic,  max_children=8
+# VPS  1GB    → pm=dynamic,  max_children=15
+# VPS  2GB    → pm=static,   max_children=30
+# VPS  4GB    → pm=static,   max_children=60
+# Dedicated 8GB+ → pm=static, max_children=100 (peak ~80k RPS)
+pm = static
+pm.max_children = 30
 pm.max_requests = 1000
 listen.backlog = 1024</code></pre>
                     </div>
@@ -344,7 +373,7 @@ server {
     }
 
     location / {
-        try_files $uri $uri/ @php;
+        try_files $uri @php;
     }
 
     location @php {
