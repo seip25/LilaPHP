@@ -169,7 +169,7 @@ class AI
 
     /**
      * Google Gemini API Integration (`generativelanguage.googleapis.com`).
-     * Supports Gemini 3.7 Flash, Gemini 3.6 Flash, Gemini 3.5 Flash, Gemini 3.1 Pro,
+     * Supports Gemini 3.*, 3.7 Flash, Gemini 3.6 Flash, Gemini 3.5 Flash, Gemini 3.1 Pro,
      * Gemini 2.0 Flash/Pro with automated fallback.
      * 
      * @param string|array $prompt String prompt or messages list
