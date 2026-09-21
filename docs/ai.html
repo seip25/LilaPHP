@@ -6,11 +6,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Universal AI Engine — LilaPHP Documentation</title>
     <meta name="description"
-        content="Zero-dependency universal AI and LLM engine for LilaPHP supporting DeepSeek, Gemini 3.7/3.6/3.5 Flash, Gemini 3.1 Pro, OpenAI, Anthropic Claude 3.7 Sonnet, and local Ollama." />
+        content="Zero-dependency universal AI and LLM engine for LilaPHP supporting DeepSeek, Gemini 3.8/3.7/3.6/3.5 Flash, Gemini 3.1 Pro, OpenAI, Anthropic Claude 3.7 Sonnet, and local Ollama." />
     <link rel="icon" type="image/png" href="https://seip25.github.io/LilaPHP/favicon.ico" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap"
+        rel="stylesheet" />
     <link rel="stylesheet"
         href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/tokyo-night-dark.min.css" />
     <link rel="stylesheet" href="css/index.css" />
@@ -50,13 +51,17 @@
                     Universal AI &amp; LLM Engine (`Core\AI`)
                 </h1>
                 <p class="text-lg text-slate-600 dark:text-slate-400 mt-3 leading-relaxed">
-                    Zero-dependency, multi-provider AI client built into <code>_core/AI.php</code> supporting <strong>DeepSeek</strong> (with automated model fallback), <strong>Google Gemini</strong> (3.7 Flash, 3.6 Flash, 3.5 Flash, 3.1 Pro), <strong>OpenAI</strong> (GPT-4o, o3-mini), <strong>Anthropic Claude</strong> (3.7 Sonnet, 3.5 Sonnet), and local <strong>Ollama</strong>.
+                    Zero-dependency, multi-provider AI client built into <code>_core/AI.php</code> supporting
+                    <strong>DeepSeek</strong> (with automated model fallback), <strong>Google Gemini</strong> (3.8
+                    flash, 3.7 Flash, 3.6 Flash, 3.5 Flash, 3.1 Pro), <strong>OpenAI</strong> (GPT-4o, o3-mini),
+                    <strong>Anthropic Claude</strong> (3.7 Sonnet, 3.5 Sonnet), and local <strong>Ollama</strong>.
                 </p>
             </header>
 
             <!-- Quick Start Prompting -->
             <section id="prompting" class="mb-12 scroll-mt-24">
-                <h2 class="text-2xl font-bold text-slate-900 dark:text-white mb-4">1. Quick Text &amp; Structured JSON Generation</h2>
+                <h2 class="text-2xl font-bold text-slate-900 dark:text-white mb-4">1. Quick Text &amp; Structured JSON
+                    Generation</h2>
                 <div class="bg-slate-900 rounded-xl overflow-hidden shadow-lg mb-6">
                     <pre class="p-6 text-sm font-mono text-slate-300 overflow-x-auto"><code class="language-php">&lt;?php
 use Core\AI;
@@ -79,16 +84,20 @@ $code = AI::text("Write a regex to match E.164 phone numbers", [
 
             <!-- Supported Providers -->
             <section id="providers" class="mb-12 scroll-mt-24">
-                <h2 class="text-2xl font-bold text-slate-900 dark:text-white mb-4">2. Supported AI Providers &amp; Modern Models</h2>
+                <h2 class="text-2xl font-bold text-slate-900 dark:text-white mb-4">2. Supported AI Providers &amp;
+                    Modern Models</h2>
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <!-- Google Gemini -->
-                    <div class="p-5 bg-white dark:bg-slate-800 rounded-xl border border-gray-200 dark:border-slate-700 shadow-sm">
+                    <div
+                        class="p-5 bg-white dark:bg-slate-800 rounded-xl border border-gray-200 dark:border-slate-700 shadow-sm">
                         <div class="flex items-center gap-2 mb-2">
                             <span class="text-xl">✨</span>
                             <h3 class="font-bold text-lg text-slate-900 dark:text-white">Google Gemini</h3>
                         </div>
                         <p class="text-sm text-slate-600 dark:text-slate-400 mb-3">
-                            Direct integration with Google Generative Language API. Supports <code>gemini-3.7-flash</code>, <code>gemini-3.6-flash</code>, <code>gemini-3.5-flash</code>, <code>gemini-3.1-pro</code>, and <code>gemini-2.0-flash</code>.
+                            Direct integration with Google Generative Language API. Supports
+                            <code>gemini-3.7-flash</code>, <code>gemini-3.6-flash</code>, <code>gemini-3.5-flash</code>,
+                            <code>gemini-3.1-pro</code>, and <code>gemini-2.0-flash</code>.
                         </p>
                         <div class="bg-slate-900 rounded-lg overflow-hidden shadow-inner">
                             <pre class="p-4 text-xs font-mono text-slate-300 overflow-x-auto"><code class="language-php">$res = AI::gemini("Analyze quarterly sales trends", [
@@ -100,13 +109,16 @@ $code = AI::text("Write a regex to match E.164 phone numbers", [
                     </div>
 
                     <!-- DeepSeek -->
-                    <div class="p-5 bg-white dark:bg-slate-800 rounded-xl border border-gray-200 dark:border-slate-700 shadow-sm">
+                    <div
+                        class="p-5 bg-white dark:bg-slate-800 rounded-xl border border-gray-200 dark:border-slate-700 shadow-sm">
                         <div class="flex items-center gap-2 mb-2">
                             <span class="text-xl">🚀</span>
                             <h3 class="font-bold text-lg text-slate-900 dark:text-white">DeepSeek AI</h3>
                         </div>
                         <p class="text-sm text-slate-600 dark:text-slate-400 mb-3">
-                            Direct integration with <code>api.deepseek.com</code>. Supports <code>deepseek-v4-flash</code>, <code>deepseek-chat</code>, and <code>deepseek-reasoner</code> with reasoning token metrics.
+                            Direct integration with <code>api.deepseek.com</code>. Supports
+                            <code>deepseek-v4-flash</code>, <code>deepseek-chat</code>, and
+                            <code>deepseek-reasoner</code> with reasoning token metrics.
                         </p>
                         <div class="bg-slate-900 rounded-lg overflow-hidden shadow-inner">
                             <pre class="p-4 text-xs font-mono text-slate-300 overflow-x-auto"><code class="language-php">$res = AI::deepseek($prompt, [
@@ -118,13 +130,15 @@ $code = AI::text("Write a regex to match E.164 phone numbers", [
                     </div>
 
                     <!-- Anthropic Claude -->
-                    <div class="p-5 bg-white dark:bg-slate-800 rounded-xl border border-gray-200 dark:border-slate-700 shadow-sm">
+                    <div
+                        class="p-5 bg-white dark:bg-slate-800 rounded-xl border border-gray-200 dark:border-slate-700 shadow-sm">
                         <div class="flex items-center gap-2 mb-2">
                             <span class="text-xl">🎭</span>
                             <h3 class="font-bold text-lg text-slate-900 dark:text-white">Anthropic Claude</h3>
                         </div>
                         <p class="text-sm text-slate-600 dark:text-slate-400 mb-3">
-                            Supports <code>claude-3-7-sonnet-20250219</code>, <code>claude-3-5-sonnet-20241022</code>, and <code>claude-3-5-haiku-20241022</code> with direct system prompt mapping.
+                            Supports <code>claude-3-7-sonnet-20250219</code>, <code>claude-3-5-sonnet-20241022</code>,
+                            and <code>claude-3-5-haiku-20241022</code> with direct system prompt mapping.
                         </p>
                         <div class="bg-slate-900 rounded-lg overflow-hidden shadow-inner">
                             <pre class="p-4 text-xs font-mono text-slate-300 overflow-x-auto"><code class="language-php">$res = AI::anthropic($prompt, [
@@ -135,13 +149,15 @@ $code = AI::text("Write a regex to match E.164 phone numbers", [
                     </div>
 
                     <!-- OpenAI -->
-                    <div class="p-5 bg-white dark:bg-slate-800 rounded-xl border border-gray-200 dark:border-slate-700 shadow-sm">
+                    <div
+                        class="p-5 bg-white dark:bg-slate-800 rounded-xl border border-gray-200 dark:border-slate-700 shadow-sm">
                         <div class="flex items-center gap-2 mb-2">
                             <span class="text-xl">🧠</span>
                             <h3 class="font-bold text-lg text-slate-900 dark:text-white">OpenAI</h3>
                         </div>
                         <p class="text-sm text-slate-600 dark:text-slate-400 mb-3">
-                            Supports <code>gpt-4o</code>, <code>gpt-4o-mini</code>, <code>o1</code>, and <code>o3-mini</code> with standard response format schemas.
+                            Supports <code>gpt-4o</code>, <code>gpt-4o-mini</code>, <code>o1</code>, and
+                            <code>o3-mini</code> with standard response format schemas.
                         </p>
                         <div class="bg-slate-900 rounded-lg overflow-hidden shadow-inner">
                             <pre class="p-4 text-xs font-mono text-slate-300 overflow-x-auto"><code class="language-php">$res = AI::openai($prompt, [
@@ -152,13 +168,17 @@ $code = AI::text("Write a regex to match E.164 phone numbers", [
                     </div>
 
                     <!-- Ollama -->
-                    <div class="p-5 bg-white dark:bg-slate-800 rounded-xl border border-gray-200 dark:border-slate-700 shadow-sm md:col-span-2">
+                    <div
+                        class="p-5 bg-white dark:bg-slate-800 rounded-xl border border-gray-200 dark:border-slate-700 shadow-sm md:col-span-2">
                         <div class="flex items-center gap-2 mb-2">
                             <span class="text-xl">🦙</span>
-                            <h3 class="font-bold text-lg text-slate-900 dark:text-white">Local Ollama &amp; Private Models</h3>
+                            <h3 class="font-bold text-lg text-slate-900 dark:text-white">Local Ollama &amp; Private
+                                Models</h3>
                         </div>
                         <p class="text-sm text-slate-600 dark:text-slate-400 mb-3">
-                            Zero external API key required. Connects directly to local or self-hosted Ollama instances running <strong>DeepSeek-R1</strong>, <strong>Llama 3.3</strong>, <strong>Qwen 2.5</strong>, or <strong>Mistral</strong>.
+                            Zero external API key required. Connects directly to local or self-hosted Ollama instances
+                            running <strong>DeepSeek-R1</strong>, <strong>Llama 3.3</strong>, <strong>Qwen 2.5</strong>,
+                            or <strong>Mistral</strong>.
                         </p>
                         <div class="bg-slate-900 rounded-lg overflow-hidden shadow-inner">
                             <pre class="p-4 text-xs font-mono text-slate-300 overflow-x-auto"><code class="language-php">$res = AI::ollama($prompt, [
@@ -172,9 +192,11 @@ $code = AI::text("Write a regex to match E.164 phone numbers", [
 
             <!-- Rate Limiting -->
             <section id="rate-limiting" class="mb-12 scroll-mt-24">
-                <h2 class="text-2xl font-bold text-slate-900 dark:text-white mb-4">3. Built-in AI Rate Limiter &amp; Quota Guard</h2>
+                <h2 class="text-2xl font-bold text-slate-900 dark:text-white mb-4">3. Built-in AI Rate Limiter &amp;
+                    Quota Guard</h2>
                 <p class="text-slate-600 dark:text-slate-400 mb-4">
-                    Protect your public AI chat endpoints against quota exhaustion and DDoS abuse with dual per-minute and per-day rate limits powered by Redis:
+                    Protect your public AI chat endpoints against quota exhaustion and DDoS abuse with dual per-minute
+                    and per-day rate limits powered by Redis:
                 </p>
                 <div class="bg-slate-900 rounded-xl overflow-hidden shadow-lg mb-6">
                     <pre class="p-6 text-sm font-mono text-slate-300 overflow-x-auto"><code class="language-php">&lt;?php
@@ -208,16 +230,21 @@ Request::POST(function() {
             </section>
 
             <!-- Bottom Navigation -->
-            <div class="mt-16 pt-8 border-t border-gray-200 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4">
-                <a href="views.html" class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-gray-50 dark:hover:bg-slate-700/50 text-slate-700 dark:text-slate-200 text-sm font-medium transition-all shadow-sm">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <div
+                class="mt-16 pt-8 border-t border-gray-200 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4">
+                <a href="views.html"
+                    class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-gray-50 dark:hover:bg-slate-700/50 text-slate-700 dark:text-slate-200 text-sm font-medium transition-all shadow-sm">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24"
+                        stroke="currentColor" stroke-width="2">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
                     </svg>
                     <span>Previous: <strong>Native View Engine &amp; Bluebird</strong></span>
                 </a>
-                <a href="features.html" class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-primary-600 hover:bg-primary-700 text-white text-sm font-semibold transition-all shadow-md hover:shadow-lg hover:-translate-y-0.5">
+                <a href="features.html"
+                    class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-primary-600 hover:bg-primary-700 text-white text-sm font-semibold transition-all shadow-md hover:shadow-lg hover:-translate-y-0.5">
                     <span>Next: <strong>Advanced Engine &amp; Features</strong></span>
-                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24"
+                        stroke="currentColor" stroke-width="2">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
                     </svg>
                 </a>
