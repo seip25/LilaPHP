@@ -189,9 +189,11 @@ php cli.php health
                     <li>PHP 8.2+ binary version and required extensions (PDO, OpenSSL, mbstring, cURL, etc.).</li>
                     <li>Presence and permissions of root <code>.env</code>.</li>
                     <li>Validity of public directory (<code>public/css/bluebird.css</code>,
-                        <code>public/manifest.json</code>).</li>
+                        <code>public/manifest.json</code>).
+                    </li>
                     <li>Verification that all views referenced in <code>app/routes/*.php</code> exist in
-                        <code>app/views/</code>.</li>
+                        <code>app/views/</code>.
+                    </li>
                     <li>Database connectivity (MySQL or SQLite).</li>
                 </ul>
             </section>
@@ -254,6 +256,7 @@ php cli.php optimize
             </div>
         </main>
     </div>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
     <script>
         tailwind.config = {
             darkMode: "class",
@@ -280,6 +283,7 @@ php cli.php optimize
             },
         };
     </script>
+
 </body>
 
 </html>
