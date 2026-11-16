@@ -130,7 +130,7 @@ Core\Security::verifyPassword($password, $hash);
 </textarea></div>
 <div class="callout warn"><strong>APP_KEY</strong><p>Generala con <code>php cli.php key:generate</code>. Si la cambiás, los datos cifrados y los JWT anteriores dejan de ser válidos (las sesiones no dependen de ella).</p></div>
 
-<div class="callout danger"><strong>Versiones de PHP seguras (PHP2Shell)</strong><p>Las versiones anteriores a <strong>8.3.36</strong>, <strong>8.4.27</strong> y <strong>8.5.12</strong> son vulnerables a PHP2Shell (CVE-2026-109618 y CVE-2026-109619). Usá esas versiones o superiores, también en el PHP que trae FrankenPHP y en el PHP estático del escritorio. <code>php cli.php doctor</code> y <code>deploy:setup</code> lo verifican.</p></div>
+<div class="callout danger"><strong>Versiones de PHP seguras (PHP2Shell)</strong><p>Las versiones anteriores a <strong>8.3.36</strong>, <strong>8.4.27</strong> y <strong>8.5.12</strong> son vulnerables a PHP2Shell (CVE-2026-109618 y CVE-2026-109619), salvo que tu distribución haya aplicado el parche: Ubuntu y Debian lo hacen sin cambiar el número de versión (por ejemplo <code>8.5.4-0ubuntu1.5</code>). <code>php cli.php doctor</code> y <code>deploy:setup</code> lo verifican leyendo el changelog del paquete. Revisá también el PHP que trae FrankenPHP (<code>frankenphp version</code>) y el PHP estático del escritorio.</p></div>
 
 <h2>Lo que hace el framework por vos</h2>
 <table>

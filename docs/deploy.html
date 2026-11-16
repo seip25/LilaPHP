@@ -105,7 +105,7 @@ Resumen
 </table>
 <p>Opciones: <code>--dry-run</code> genera los archivos en <code>deploy/</code> y muestra los comandos sin ejecutarlos (también pasa si no sos root). <code>--yes</code> acepta todo por defecto (requiere <code>APP_URL</code> con dominio real).</p>
 
-<div class="callout danger"><strong>Versiones de PHP seguras (PHP2Shell)</strong><p>Las versiones anteriores a <strong>8.3.36</strong>, <strong>8.4.27</strong> y <strong>8.5.12</strong> son vulnerables a PHP2Shell (CVE-2026-109618 y CVE-2026-109619). Usá esas versiones o superiores, también en el PHP que trae FrankenPHP y en el PHP estático del escritorio. <code>php cli.php doctor</code> y <code>deploy:setup</code> lo verifican.</p></div>
+<div class="callout danger"><strong>Versiones de PHP seguras (PHP2Shell)</strong><p>Las versiones anteriores a <strong>8.3.36</strong>, <strong>8.4.27</strong> y <strong>8.5.12</strong> son vulnerables a PHP2Shell (CVE-2026-109618 y CVE-2026-109619), salvo que tu distribución haya aplicado el parche: Ubuntu y Debian lo hacen sin cambiar el número de versión (por ejemplo <code>8.5.4-0ubuntu1.5</code>). <code>php cli.php doctor</code> y <code>deploy:setup</code> lo verifican leyendo el changelog del paquete. Revisá también el PHP que trae FrankenPHP (<code>frankenphp version</code>) y el PHP estático del escritorio.</p></div>
 <p>Si el PHP elegido (el del sistema para <code>php -S</code>, o el que trae FrankenPHP según <code>frankenphp version</code>) es vulnerable, el asistente lo avisa y por defecto no sigue. Para actualizar FrankenPHP volvé a correr <code>curl https://frankenphp.dev/install.sh | sh</code> y reemplazá <code>/usr/local/bin/frankenphp</code>; para PHP del sistema, <code>apt upgrade</code> (o el PPA de Ondřej Surý en Ubuntu).</p>
 
 <h2>Actualizar</h2>
@@ -130,6 +130,19 @@ sudo systemctl daemon-reload && sudo systemctl reload nginx
   <tr><td>Recomendado para</td><td>Producción en general</td><td>Apps internas chicas, entornos sin permisos para instalar</td></tr>
 </table>
 <p>El servicio de FrankenPHP usa un <code>Caddyfile</code> propio por app (<code>deploy/Caddyfile</code>) con la API admin desactivada y escuchando solo en <code>127.0.0.1</code>, para que muchas apps convivan sin chocar.</p>
+
+<h3 id="frankenphp-extensiones">Extensiones de FrankenPHP</h3>
+<p>FrankenPHP trae <strong>su propio PHP</strong>: las extensiones que instalaste para el PHP del sistema (<code>php8.x-sqlite3</code>, etc.) no cuentan. Si ves <code>Class "PDO" not found</code>, revisá qué tiene:</p>
+<div class="code" data-lang="bash"><textarea>
+frankenphp php-cli -m          # módulos del PHP de FrankenPHP
+php cli.php doctor              # lista las que faltan
+</textarea></div>
+<p>Según cómo lo instalaste:</p>
+<ul>
+  <li><strong>Paquete apt/dnf de FrankenPHP</strong> (<code>/usr/bin/frankenphp</code>): las extensiones son paquetes aparte con prefijo <code>php-zts-</code>. Buscalas con <code>apt search php-zts</code> e instalá las que falten, por ejemplo <code>sudo apt install php-zts-pdo-sqlite php-zts-mbstring</code>.</li>
+  <li><strong>Binario estático</strong> (<code>curl https://frankenphp.dev/install.sh | sh</code>): ya incluye <code>pdo_sqlite</code>, <code>pdo_mysql</code>, <code>mbstring</code>, <code>openssl</code> y las demás que usa LilaPHP.</li>
+</ul>
+<p><code>php cli.php serve</code> y <code>deploy:setup</code> avisan si falta alguna antes de arrancar.</p>
 
 <div class="callout"><strong>¿Y php-fpm?</strong><p>También funciona (document root <code>public/</code>, front controller <code>public/index.php</code>). Un php-fpm con <code>pm = ondemand</code> es lo que menos RAM usa con muchas apps casi sin tráfico, a cambio de compartir un proceso y recargarlo al agregar pools. LilaPHP no depende del servidor: elegí lo que te resulte más cómodo de operar.</p></div>
 
@@ -227,7 +240,7 @@ server {
 
 <h2>Checklist de producción</h2>
 <ul>
-  <li>PHP <strong>8.3.36+ / 8.4.27+ / 8.5.12+</strong> (PHP2Shell), también el de FrankenPHP.</li>
+  <li>PHP parcheado contra PHP2Shell (8.3.36+ / 8.4.27+ / 8.5.12+ o paquete de la distro actualizado), también el de FrankenPHP: <code>php cli.php doctor</code>.</li>
   <li><code>APP_DEBUG=false</code>, <code>APP_ENV=production</code>, <code>APP_URL</code> con https.</li>
   <li><code>APP_KEY</code> generada y <code>.env</code> con permisos 600.</li>
   <li>Tailwind compilado (<code>php cli.php css:build</code>).</li>

@@ -14,7 +14,7 @@
     "docs": "https://seip25.github.io/LilaPHP/"
   },
   "require": {
-    "php": "~8.3.36 || ~8.4.27 || >=8.5.12",
+    "php": ">=8.3",
     "ext-pdo": "*",
     "ext-mbstring": "*",
     "ext-openssl": "*",

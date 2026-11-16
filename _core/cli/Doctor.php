@@ -21,10 +21,23 @@ class Doctor extends Command
 
         $this->check(PHP_VERSION_ID >= 80300, 'PHP ' . PHP_VERSION, 'PHP 8.3+ requerido');
         $minimum = self::securePhpMinimum(PHP_VERSION);
-        $this->check($minimum === null, 'PHP ' . PHP_VERSION . $this->t(' sin PHP2Shell', ' not affected by PHP2Shell'), $this->t(
-            'PHP ' . PHP_VERSION . " es vulnerable a PHP2Shell (CVE-2026-109618/109619): actualizá a {$minimum} o superior",
-            'PHP ' . PHP_VERSION . " is vulnerable to PHP2Shell (CVE-2026-109618/109619): upgrade to {$minimum} or newer"
-        ));
+        $backport = $minimum !== null ? self::distroPatchSource() : null;
+        if ($minimum === null) {
+            $this->success('PHP ' . PHP_VERSION . $this->t(' sin PHP2Shell', ' not affected by PHP2Shell'));
+        } elseif ($backport !== null) {
+            $this->success('PHP ' . PHP_VERSION . $this->t(' con parche de la distro contra PHP2Shell (', ' with distro patch for PHP2Shell (') . $backport . ')');
+        } else {
+            $this->check(false, '', $this->t(
+                'PHP ' . PHP_VERSION . " es vulnerable a PHP2Shell (CVE-2026-109618/109619): actualizá a {$minimum}+.",
+                'PHP ' . PHP_VERSION . " is vulnerable to PHP2Shell (CVE-2026-109618/109619): upgrade to {$minimum}+."
+            ));
+            $this->line('   ' . $this->t(
+                'Si tu distro ya aplicó el parche sin cambiar la versión (ej. 8.5.4-0ubuntu1.5), verificalo con:',
+                'If your distro backported the fix without changing the version (e.g. 8.5.4-0ubuntu1.5), check with:'
+            ));
+            $this->line('   zgrep -E "CVE-2026-10961[89]" /usr/share/doc/php' . PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION . '-common/changelog.Debian.gz');
+            $this->line('   ' . $this->t('y si aparece, agregá PHP_SECURITY_PATCHED=true al .env', 'and if it shows up, add PHP_SECURITY_PATCHED=true to .env'));
+        }
         foreach (['pdo', 'mbstring', 'openssl', 'json', 'fileinfo', 'session'] as $ext) {
             $this->check(extension_loaded($ext), "ext-{$ext}", "ext-{$ext} " . $this->t('falta', 'missing'));
         }
@@ -68,6 +81,13 @@ class Doctor extends Command
 
         $franken = $this->which('frankenphp');
         $this->soft($franken !== null, 'FrankenPHP ' . ($franken ?? ''), $this->t('FrankenPHP no instalado (opcional): curl https://frankenphp.dev/install.sh | sh', 'FrankenPHP not installed (optional): curl https://frankenphp.dev/install.sh | sh'));
+        if ($franken !== null) {
+            $missing = self::frankenphpMissingExtensions($franken);
+            $this->check($missing === [], 'FrankenPHP ' . $this->t('extensiones', 'extensions') . ' (pdo, ' . self::driverExtension() . ', mbstring...)', $this->t(
+                'Al PHP de FrankenPHP le faltan extensiones: ' . implode(', ', $missing) . '. Ver https://seip25.github.io/LilaPHP/deploy.html#frankenphp-extensiones',
+                'FrankenPHP\'s PHP is missing extensions: ' . implode(', ', $missing) . '. See https://seip25.github.io/LilaPHP/deploy.html#frankenphp-extensiones'
+            ));
+        }
         if ($franken !== null && ($embedded = self::frankenphpPhpVersion($franken)) !== null) {
             $fMin = self::securePhpMinimum($embedded);
             $this->check($fMin === null, "FrankenPHP PHP {$embedded}" . $this->t(' sin PHP2Shell', ' not affected by PHP2Shell'), $this->t(
@@ -126,6 +146,65 @@ class Doctor extends Command
             return version_compare($minor, '8.2', '<') ? self::SECURE_PHP['8.3'] : null;
         }
         return version_compare("{$m[1]}.{$m[2]}.{$m[3]}", $patched, '<') ? $patched : null;
+    }
+
+    /**
+     * Distro packages (Ubuntu/Debian) backport security fixes without changing PHP_VERSION.
+     * Returns where the fix was confirmed, or null.
+     *   - PHP_SECURITY_PATCHED=true in .env / environment (manual confirmation)
+     *   - the CVE ids in the Debian/Ubuntu package changelog
+     */
+    public static function distroPatchSource(): ?string
+    {
+        if (filter_var(\Core\Config::get('PHP_SECURITY_PATCHED', false), FILTER_VALIDATE_BOOLEAN)) {
+            return 'PHP_SECURITY_PATCHED=true';
+        }
+        $minor = PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION;
+        foreach (["/usr/share/doc/php{$minor}-common/changelog.Debian.gz", "/usr/share/doc/php{$minor}-cli/changelog.Debian.gz"] as $file) {
+            if (is_readable($file) && function_exists('gzdecode')) {
+                $log = (string) @gzdecode((string) file_get_contents($file));
+                if (str_contains($log, 'CVE-2026-109618') || str_contains($log, 'CVE-2026-109619')) {
+                    return 'changelog.Debian';
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Minimum patched version when the *system* PHP running this command is vulnerable
+     * (taking distro backports into account), or null when it is safe.
+     */
+    public static function systemPhpVulnerable(): ?string
+    {
+        $min = self::securePhpMinimum(PHP_VERSION);
+        return $min !== null && self::distroPatchSource() === null ? $min : null;
+    }
+
+    public static function driverExtension(): string
+    {
+        return ['sqlite' => 'pdo_sqlite', 'mysql' => 'pdo_mysql', 'pgsql' => 'pdo_pgsql'][\Core\Config::$DB_TYPE] ?? 'pdo_sqlite';
+    }
+
+    /**
+     * Extensions LilaPHP needs that FrankenPHP's own PHP does not have.
+     *
+     * @return array<int, string>
+     */
+    public static function frankenphpMissingExtensions(string $binary): array
+    {
+        $out = strtolower((string) @shell_exec(escapeshellarg($binary) . ' php-cli -m 2>&1'));
+        if (!str_contains($out, 'core')) {
+            return []; // could not list modules: do not report false positives
+        }
+        $modules = array_map('trim', explode("\n", $out));
+        $missing = [];
+        foreach (['pdo', self::driverExtension(), 'mbstring', 'openssl', 'session', 'fileinfo', 'ctype', 'tokenizer'] as $ext) {
+            if (!in_array($ext, $modules, true)) {
+                $missing[] = $ext;
+            }
+        }
+        return $missing;
     }
 
     /**

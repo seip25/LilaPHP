@@ -111,7 +111,16 @@ class Deploy extends Command
 
         // PHP2Shell (CVE-2026-109618 / CVE-2026-109619): never deploy a vulnerable PHP.
         $runtimePhp = $runtime === 'frankenphp' && $franken !== null ? Doctor::frankenphpPhpVersion($franken) : ($runtime === 'php' ? PHP_VERSION : null);
-        if ($runtimePhp !== null && ($min = Doctor::securePhpMinimum($runtimePhp)) !== null) {
+        $min = $runtime === 'php' ? Doctor::systemPhpVulnerable() : ($runtimePhp !== null ? Doctor::securePhpMinimum($runtimePhp) : null);
+        if ($runtime === 'frankenphp' && $franken !== null && ($missingExt = Doctor::frankenphpMissingExtensions($franken)) !== []) {
+            $this->error($this->t('Al PHP de FrankenPHP le faltan extensiones: ', 'FrankenPHP\'s PHP is missing extensions: ') . implode(', ', $missingExt));
+            $this->line('  ' . $this->t('Debian/Ubuntu (paquete de FrankenPHP): ', 'Debian/Ubuntu (FrankenPHP package): ') . 'sudo apt install ' . implode(' ', array_map(static fn ($e) => 'php-zts-' . str_replace('_', '-', $e), $missingExt)));
+            $this->line('  ' . $this->t('O usá el binario estático: ', 'Or use the static binary: ') . 'curl https://frankenphp.dev/install.sh | sh');
+            if (!$this->confirm($this->t('¿Continuar igual?', 'Continue anyway?'), false)) {
+                return 1;
+            }
+        }
+        if ($runtimePhp !== null && $min !== null) {
             $this->error($this->t(
                 "PHP {$runtimePhp} (" . ($runtime === 'frankenphp' ? 'FrankenPHP' : 'php') . ") es vulnerable a PHP2Shell (CVE-2026-109618/109619). Actualizá a {$min} o superior antes de publicar.",
                 "PHP {$runtimePhp} (" . ($runtime === 'frankenphp' ? 'FrankenPHP' : 'php') . ") is vulnerable to PHP2Shell (CVE-2026-109618/109619). Upgrade to {$min} or newer before going live."
