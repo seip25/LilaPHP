@@ -67,7 +67,7 @@ sudo php cli.php deploy:setup
 ? Nombre del servicio systemd [tienda]
 ? Servidor PHP
   ● 1) FrankenPHP (/usr/local/bin/frankenphp) [recomendado]
-    2) PHP built-in server (php -S, tráfico bajo, sin dependencias)
+    2) PHP built-in server (php , tráfico bajo, sin dependencias)
 ? Usuario Linux que ejecuta la app [deploy]
 ? Hilos/workers PHP (más = más RAM) [2]
 ? ¿Activar worker mode de FrankenPHP? (más rápido, experimental) [s/N]
@@ -158,7 +158,7 @@ Resumen
             <code>deploy:setup</code> lo verifican.
           </p>
         </div>
-        <p>Si el PHP elegido (el del sistema para <code>php -S</code>, o el que trae FrankenPHP según
+        <p>Si el PHP elegido (el del sistema para <code>php </code>, o el que trae FrankenPHP según
           <code>frankenphp version</code>) es vulnerable, el asistente lo avisa y por defecto no sigue. Para actualizar
           FrankenPHP volvé a correr <code>curl https://frankenphp.dev/install.sh | sh</code> y reemplazá
           <code>/usr/local/bin/frankenphp</code>; para PHP del sistema, <code>apt upgrade</code> (o el PPA de Ondřej
@@ -181,12 +181,12 @@ sudo rm /etc/systemd/system/tienda*.{service,timer} /etc/nginx/sites-enabled/tie
 sudo systemctl daemon-reload && sudo systemctl reload nginx
 </textarea></div>
 
-        <h2>FrankenPHP o php -S</h2>
+        <h2>FrankenPHP o php </h2>
         <table>
           <tr>
             <th></th>
             <th>FrankenPHP</th>
-            <th>PHP built-in (<code>php -S</code>)</th>
+            <th>PHP built-in (<code>php</code>)</th>
           </tr>
           <tr>
             <td>Instalación</td>
