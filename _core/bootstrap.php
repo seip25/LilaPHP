@@ -3,138 +3,101 @@
 declare(strict_types=1);
 
 /**
- * LilaPHP Core Bootstrap & Auto-Prepend Engine (`KISS & Performance First`).
- * 
- * Initializes the PSR-4 autoloader, environment configuration, global helpers,
- * and unified JSON API error/exception handling.
+ * LilaPHP bootstrap: autoloader, helpers, configuration and error handling.
+ * Safe to include more than once.
  */
 
 if (defined('LILAPHP_BOOTSTRAPPED')) {
     return;
 }
 define('LILAPHP_BOOTSTRAPPED', true);
+define('LILAPHP_VERSION', '3.0.0');
 
-if (!defined('LILAPHP_START_TIME')) {
-    define('LILAPHP_START_TIME', microtime(true));
+if (PHP_VERSION_ID < 80300) {
+    error_log('LilaPHP requires PHP 8.3 or newer.');
+    echo 'LilaPHP requires PHP 8.3 or newer.';
+    exit(1);
 }
 
-require_once __DIR__ . '/Config.php';
-require_once __DIR__ . '/helpers.php';
+$__lilaRoot = dirname(__DIR__);
 
-if (file_exists(dirname(__DIR__) . '/vendor/autoload.php')) {
-    require_once dirname(__DIR__) . '/vendor/autoload.php';
+if (is_file($__lilaRoot . '/vendor/autoload.php')) {
+    require_once $__lilaRoot . '/vendor/autoload.php';
 }
 
-spl_autoload_register(function (string $class): void {
-    $parts = explode('\\', $class);
-    $namespace = strtolower($parts[0] ?? '');
-    $className = implode('/', array_slice($parts, 1));
-    $baseDir = dirname(__DIR__);
+/**
+ * Namespace → directory map (PSR-4 style, no Composer required).
+ */
+spl_autoload_register(static function (string $class) use ($__lilaRoot): void {
+    static $map = null;
+    $map ??= [
+        'Core\\' => $__lilaRoot . '/_core/',
+        'Cli\\' => $__lilaRoot . '/_core/cli/',
+        'Models\\' => $__lilaRoot . '/app/models/',
+        'Services\\' => $__lilaRoot . '/app/services/',
+        'Middleware\\' => $__lilaRoot . '/app/middleware/',
+        'Sockets\\' => $__lilaRoot . '/app/sockets/',
+        'App\\' => $__lilaRoot . '/app/',
+    ];
 
-    if ($namespace === 'core') {
-        $file = __DIR__ . "/{$className}.php";
-        if (file_exists($file)) {
-            require_once $file;
-            return;
-        }
-    } elseif ($namespace === 'app' || $namespace === 'backend' || $namespace === 'controllers' || $namespace === 'models' || $namespace === 'services' || $namespace === 'sockets') {
-        $target = "{$baseDir}/app/{$namespace}/{$className}.php";
-        if (file_exists($target)) {
-            require_once $target;
-            return;
-        }
-
-        $directTarget = "{$baseDir}/app/{$className}.php";
-        if (file_exists($directTarget)) {
-            require_once $directTarget;
-            return;
-        }
-    } elseif ($namespace === 'cli') {
-        $file = __DIR__ . "/cli/{$className}.php";
-        if (file_exists($file)) {
-            require_once $file;
+    foreach ($map as $prefix => $dir) {
+        if (str_starts_with($class, $prefix)) {
+            $file = $dir . str_replace('\\', '/', substr($class, strlen($prefix))) . '.php';
+            if (is_file($file)) {
+                require $file;
+            }
             return;
         }
     }
 });
 
-if (PHP_SAPI !== 'cli' && (!isset($_SERVER['SERVER_SOFTWARE']) || !str_contains(strtolower($_SERVER['SERVER_SOFTWARE']), 'nginx'))) {
-    if (extension_loaded('zlib') && !ob_get_level() && !headers_sent()) {
-        ob_start('ob_gzhandler');
-    }
-}
+require_once __DIR__ . '/helpers.php';
 
 if (!class_exists('DB', false)) {
     class_alias(\Core\Database::class, 'DB');
-    class_alias(\Core\Database::class, 'Core\DB');
 }
-
 if (!class_exists('AI', false)) {
     class_alias(\Core\AI::class, 'AI');
-    class_alias(\Core\AI::class, 'Core\LLM');
-    class_alias(\Core\AI::class, 'LLM');
 }
 
 \Core\Config::load();
 
-set_exception_handler(function (\Throwable $exception): void {
-    \Core\Logger::error('Uncaught Exception: ' . $exception->getMessage(), [
-        'file' => $exception->getFile(),
-        'line' => $exception->getLine(),
-        'trace' => $exception->getTraceAsString(),
-    ]);
+date_default_timezone_set((string) \Core\Config::get('APP_TIMEZONE', date_default_timezone_get() ?: 'UTC'));
 
-    if (PHP_SAPI === 'cli') {
-        echo "\033[31m[Fatal Exception] " . $exception->getMessage() . "\033[0m" . PHP_EOL;
-        echo "File: " . $exception->getFile() . ":" . $exception->getLine() . PHP_EOL;
-        exit(1);
-    }
+error_reporting(E_ALL);
+ini_set('display_errors', PHP_SAPI === 'cli' ? '1' : '0');
+ini_set('log_errors', '1');
 
-    $statusCode = ($exception->getCode() >= 400 && $exception->getCode() <= 599) 
-        ? (int)$exception->getCode() 
-        : ($exception instanceof \PDOException ? 500 : 500);
-
-    http_response_code($statusCode);
-
-    $uri = $_SERVER['REQUEST_URI'] ?? '/';
-    $isApi = str_starts_with($uri, '/api/') || $uri === '/api';
-
-    if (!$isApi && !empty($_SERVER['HTTP_ACCEPT']) && str_contains($_SERVER['HTTP_ACCEPT'], 'text/html')) {
-        header('Content-Type: text/html; charset=utf-8');
-        $msg = \Core\Config::$DEBUG ? htmlspecialchars($exception->getMessage()) : 'Internal Server Error';
-        $trace = \Core\Config::$DEBUG ? '<pre style="background:#111;color:#eee;padding:15px;border-radius:6px;overflow:auto;">' . htmlspecialchars($exception->getTraceAsString()) . '</pre>' : '';
-        echo "<!DOCTYPE html><html><head><title>Error {$statusCode}</title><style>body{font-family:sans-serif;padding:40px;background:#0d1117;color:#c9d1d9;}</style></head><body><h1>Server Error ({$statusCode})</h1><p>{$msg}</p>{$trace}</body></html>";
-        exit;
-    }
-
-    header('Content-Type: application/json; charset=utf-8');
-    \Core\Response::applyCorsHeaders();
-
-    $response = [
-        'error'   => true,
-        'code'    => $statusCode,
-        'message' => \Core\Config::$DEBUG ? $exception->getMessage() : ($statusCode === 500 ? 'Internal Server Error' : $exception->getMessage()),
-    ];
-
-    if (\Core\Config::$DEBUG) {
-        $response['debug'] = [
-            'file'  => $exception->getFile(),
-            'line'  => $exception->getLine(),
-            'trace' => explode("\n", $exception->getTraceAsString()),
-        ];
-    }
-
-    echo json_encode($response, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | (\Core\Config::$DEBUG ? JSON_PRETTY_PRINT : 0));
-    exit;
-});
-
-set_error_handler(function (int $level, string $message, string $file = '', int $line = 0): bool {
-    if (!(error_reporting() & $level) || $level === E_DEPRECATED || $level === E_USER_DEPRECATED) {
+/**
+ * Warnings and notices become exceptions (caught by App and rendered as 500 pages).
+ * Deprecations are ignored so a PHP upgrade never breaks a running site.
+ */
+set_error_handler(static function (int $level, string $message, string $file = '', int $line = 0): bool {
+    if (!(error_reporting() & $level) || in_array($level, [E_DEPRECATED, E_USER_DEPRECATED], true)) {
         return false;
     }
     throw new \ErrorException($message, 0, $level, $file, $line);
 });
 
-if (PHP_SAPI !== 'cli' && (\Core\Config::$DEBUG || \Core\Config::$LOG_ENABLED)) {
-    register_shutdown_function([\Core\Debug::class, 'recordRequest']);
-}
+set_exception_handler(static function (\Throwable $e): void {
+    if ($e instanceof \Core\HaltResponse) {
+        return;
+    }
+    if (PHP_SAPI === 'cli') {
+        fwrite(STDERR, "\033[31m[" . get_class($e) . '] ' . $e->getMessage() . "\033[0m\n  at " . $e->getFile() . ':' . $e->getLine() . "\n");
+        if (\Core\Config::$DEBUG) {
+            fwrite(STDERR, $e->getTraceAsString() . "\n");
+        }
+        exit(1);
+    }
+    \Core\App::renderException($e);
+});
+
+register_shutdown_function(static function (): void {
+    $error = error_get_last();
+    if ($error !== null && in_array($error['type'], [E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR], true)) {
+        \Core\Logger::error('Fatal: ' . $error['message'], ['file' => $error['file'] . ':' . $error['line']]);
+    }
+});
+
+unset($__lilaRoot);

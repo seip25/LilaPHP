@@ -5,20 +5,12 @@ declare(strict_types=1);
 namespace Core;
 
 /**
- * High-performance API Security & Sanitization suite.
- * 
- * Provides rate limiting backed by RAM/Cache, payload inspection,
- * recursive input sanitization, CSRF verification, secure sessions,
- * and standard defensive HTTP security headers.
- * 
- * @package Core
+ * Security helpers: headers, CSRF, rate limiting, API keys, encryption, passwords.
  */
 class Security
 {
     /**
-     * Applies general defensive HTTP security headers.
-     * 
-     * @return void
+     * Defensive headers sent with every dynamic response.
      */
     public static function applyGeneralSecurityHeaders(): void
     {
@@ -27,71 +19,78 @@ class Security
         }
 
         header('X-Content-Type-Options: nosniff');
-        header('X-Frame-Options: DENY');
-        header('X-XSS-Protection: 0');
+        header('X-Frame-Options: SAMEORIGIN');
         header('Referrer-Policy: strict-origin-when-cross-origin');
         header('Cross-Origin-Opener-Policy: same-origin');
+        header('X-Powered-By: LilaPHP');
 
-        if (!Config::$DEBUG && (($_SERVER['HTTPS'] ?? 'off') !== 'off' || ($_SERVER['SERVER_PORT'] ?? 0) == 443)) {
-            header('Strict-Transport-Security: max-age=31536000; includeSubDomains; preload');
+        if (!Config::$DEBUG && Request::isSecure()) {
+            header('Strict-Transport-Security: max-age=31536000; includeSubDomains');
         }
     }
 
-    /**
-     * Initializes a secure PHP session if not already active.
-     */
+    /** @deprecated Use Session::start(). */
     public static function ensureSecureSession(): void
     {
-        if (session_status() === PHP_SESSION_NONE && PHP_SAPI !== 'cli') {
-            $isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || ($_SERVER['SERVER_PORT'] ?? 0) == 443;
-            session_start([
-                'cookie_httponly' => true,
-                'cookie_samesite' => 'Lax',
-                'cookie_secure'   => $isHttps,
-                'use_strict_mode' => true,
-            ]);
-        }
+        Session::start();
     }
 
     /**
-     * Returns or generates the active CSRF token for the session.
+     * Returns (or creates) the CSRF token of the current session.
      */
     public static function getCsrfToken(): string
     {
-        self::ensureSecureSession();
-        if (empty($_SESSION['_csrf_token'])) {
-            $_SESSION['_csrf_token'] = bin2hex(random_bytes(32));
+        $token = Session::get('_csrf_token');
+        if (!is_string($token) || strlen($token) !== 64) {
+            $token = bin2hex(random_bytes(32));
+            Session::set('_csrf_token', $token);
         }
-        return $_SESSION['_csrf_token'];
+        return $token;
     }
 
     /**
-     * Validates a CSRF token from header, payload, or argument against the active session.
+     * Validates the CSRF token from the argument, `X-CSRF-Token` header or `_csrf` field.
      */
     public static function validateCsrfToken(?string $token = null): bool
     {
-        self::ensureSecureSession();
-        $expected = $_SESSION['_csrf_token'] ?? '';
-        if ($expected === '') {
+        if (!Session::hasCookie() && session_status() !== PHP_SESSION_ACTIVE) {
+            return false;
+        }
+        $expected = Session::get('_csrf_token', '');
+        if (!is_string($expected) || $expected === '') {
             return false;
         }
 
-        if ($token === null) {
-            $token = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? ($_SERVER['HTTP_X_XSRF_TOKEN'] ?? ($_POST['_csrf'] ?? ($_POST['_csrf_token'] ?? ($_POST['csrf'] ?? ''))));
-        }
+        $token ??= (string) ($_SERVER['HTTP_X_CSRF_TOKEN']
+            ?? $_SERVER['HTTP_X_XSRF_TOKEN']
+            ?? $_POST['_csrf']
+            ?? $_POST['_csrf_token']
+            ?? Request::json()['_csrf']
+            ?? '');
 
-        return hash_equals($expected, (string)$token);
+        return hash_equals($expected, $token);
     }
 
     /**
-     * Recursively trims strings and strips null bytes from input arrays.
-     * 
-     * @param array &$data Target array to sanitize
-     * @return void
+     * Decides whether an unsafe request to a route file must carry a CSRF token.
+     *
+     * Browser requests authenticated by the session cookie need it. Stateless API clients
+     * (Bearer token, API key, no session cookie) do not.
+     */
+    public static function requestNeedsCsrf(): bool
+    {
+        if (Request::bearerToken() !== null || isset($_SERVER['HTTP_X_API_KEY'])) {
+            return false;
+        }
+        return Session::hasCookie();
+    }
+
+    /**
+     * Trims strings and strips null bytes recursively.
      */
     public static function sanitize(array &$data): void
     {
-        array_walk_recursive($data, function (&$value) {
+        array_walk_recursive($data, static function (&$value): void {
             if (is_string($value)) {
                 $value = trim(str_replace(chr(0), '', $value));
             }
@@ -99,119 +98,135 @@ class Security
     }
 
     /**
-     * Inspects request data recursively for dangerous scripts or inline event listeners.
-     * 
-     * @param array $data Input dictionary
-     * @return bool True if clean, false if malicious pattern found
+     * Fixed-window rate limiter keyed by client IP (+ optional bucket name).
      */
-    public static function checkPayload(array $data): bool
+    public static function rateLimit(int $maxRequests = 60, int $windowSeconds = 60, string $bucket = 'global'): bool
     {
-        $dangerous = false;
-
-        array_walk_recursive($data, function ($value) use (&$dangerous) {
-            if ($dangerous || !is_string($value)) {
-                return;
-            }
-            if (preg_match('/<script\b[^>]*>|\bonerror\s*=\s*|\bonload\s*=\s*|javascript:/i', $value)) {
-                $dangerous = true;
-            }
-        });
-
-        if ($dangerous) {
-            Logger::warning('Malicious payload pattern blocked', ['ip' => $_SERVER['REMOTE_ADDR'] ?? 'unknown']);
-        }
-
-        return !$dangerous;
-    }
-
-    /**
-     * Enforces API Rate Limiting using APCu RAM (or Redis / fallback).
-     * 
-     * @param int $maxRequests Maximum allowed requests per window
-     * @param int $windowSeconds Duration of the limit window in seconds
-     * @return bool True if request allowed, false if rate limit exceeded
-     */
-    public static function rateLimit(int $maxRequests = 200, int $windowSeconds = 60): bool
-    {
-        if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'OPTIONS') {
+        if ($maxRequests <= 0) {
             return true;
         }
 
-        $ip = Request::ip();
-        $key = "rate_limit:{$ip}";
+        $window = intdiv(time(), max(1, $windowSeconds));
+        $key = 'rate:' . $bucket . ':' . Request::ip() . ':' . $window;
+        $count = Cache::increment($key, $windowSeconds + 1);
+        $remaining = max(0, $maxRequests - $count);
+        $reset = $windowSeconds - (time() % max(1, $windowSeconds));
 
-        $rateData = Cache::api($key, fn() => [
-            'count' => 0,
-            'start' => time()
-        ], $windowSeconds);
-
-        if (!is_array($rateData) || !isset($rateData['start'])) {
-            $rateData = ['count' => 0, 'start' => time()];
+        if (!headers_sent()) {
+            header("X-RateLimit-Limit: {$maxRequests}");
+            header("X-RateLimit-Remaining: {$remaining}");
         }
 
-        if (time() - $rateData['start'] >= $windowSeconds) {
-            $rateData = ['count' => 0, 'start' => time()];
-        }
-
-        $rateData['count']++;
-        Cache::set($key, $rateData, $windowSeconds, 'apcu');
-
-        $remaining = max(0, $maxRequests - $rateData['count']);
-        $reset = max(0, $windowSeconds - (time() - $rateData['start']));
-
-        header("X-RateLimit-Limit: {$maxRequests}");
-        header("X-RateLimit-Remaining: {$remaining}");
-        header("X-RateLimit-Reset: {$reset}");
-
-        if ($rateData['count'] > $maxRequests) {
-            header("Retry-After: {$reset}");
+        if ($count > $maxRequests) {
+            if (!headers_sent()) {
+                header("Retry-After: {$reset}");
+            }
             return false;
         }
-
         return true;
     }
 
     /**
-     * Validates API Key header (`X-API-Key`) against APP_KEY or custom token.
+     * Validates the `X-API-Key` header. Fails closed: if no key is configured, access is denied.
      */
     public static function verifyApiKey(?string $expectedKey = null): bool
     {
-        $expected = $expectedKey ?? Config::$APP_KEY;
+        $expected = $expectedKey ?? Config::$API_KEY;
         if ($expected === '') {
-            return true;
+            return false;
         }
+        $provided = (string) ($_SERVER['HTTP_X_API_KEY'] ?? Request::bearerToken() ?? '');
+        return $provided !== '' && hash_equals($expected, $provided);
+    }
 
-        $provided = $_SERVER['HTTP_X_API_KEY'] ?? '';
-        return hash_equals($expected, (string) $provided);
+    public static function hashPassword(string $password): string
+    {
+        return password_hash($password, PASSWORD_DEFAULT);
+    }
+
+    public static function verifyPassword(string $password, string $hash): bool
+    {
+        return password_verify($password, $hash);
     }
 
     /**
-     * Encrypts plaintext data using OpenSSL AES-256-GCM and APP_KEY.
+     * AES-256-GCM encryption with APP_KEY.
      */
     public static function encrypt(string $plaintext): string
     {
-        $key = hash('sha256', Config::$APP_KEY, true);
+        $key = self::key();
         $iv = random_bytes(12);
         $tag = '';
-        $ciphertext = openssl_encrypt($plaintext, 'aes-256-gcm', $key, OPENSSL_RAW_DATA, $iv, $tag);
-        return base64_encode($iv . $tag . $ciphertext);
+        $cipher = openssl_encrypt($plaintext, 'aes-256-gcm', $key, OPENSSL_RAW_DATA, $iv, $tag);
+        if ($cipher === false) {
+            throw new \RuntimeException('Encryption failed.');
+        }
+        return base64_encode($iv . $tag . $cipher);
     }
 
-    /**
-     * Decrypts ciphertext produced by `encrypt()`.
-     */
     public static function decrypt(string $encoded): string|false
     {
         $raw = base64_decode($encoded, true);
         if ($raw === false || strlen($raw) < 28) {
             return false;
         }
+        return openssl_decrypt(substr($raw, 28), 'aes-256-gcm', self::key(), OPENSSL_RAW_DATA, substr($raw, 0, 12), substr($raw, 12, 16));
+    }
 
-        $key = hash('sha256', Config::$APP_KEY, true);
-        $iv = substr($raw, 0, 12);
-        $tag = substr($raw, 12, 16);
-        $ciphertext = substr($raw, 28);
+    /**
+     * Binary key derived from APP_KEY. Refuses to work with an empty or weak key.
+     */
+    public static function key(): string
+    {
+        $key = Config::$APP_KEY;
+        if (strlen($key) < 32) {
+            throw new \RuntimeException('APP_KEY is missing or too short. Run: php cli.php key:generate');
+        }
+        if (str_starts_with($key, 'base64:')) {
+            $decoded = base64_decode(substr($key, 7), true);
+            if ($decoded !== false) {
+                $key = $decoded;
+            }
+        }
+        return hash('sha256', $key, true);
+    }
 
-        return openssl_decrypt($ciphertext, 'aes-256-gcm', $key, OPENSSL_RAW_DATA, $iv, $tag);
+    /**
+     * Desktop sidecar guard: only the shell that started the server (knowing DESKTOP_TOKEN)
+     * may talk to it, and only through a loopback Host (blocks DNS rebinding).
+     */
+    public static function guardDesktop(): void
+    {
+        if (!Config::isDesktop()) {
+            return;
+        }
+
+        $host = strtolower(explode(':', (string) ($_SERVER['HTTP_HOST'] ?? ''))[0]);
+        if (!in_array($host, ['127.0.0.1', 'localhost', '[::1]', '::1'], true)) {
+            Response::text('Forbidden host', 403);
+        }
+
+        $token = Config::$DESKTOP_TOKEN;
+        if ($token === '') {
+            return;
+        }
+
+        $cookie = (string) ($_COOKIE['lila_desktop'] ?? '');
+        if ($cookie !== '' && hash_equals($token, $cookie)) {
+            return;
+        }
+
+        $given = (string) ($_GET['_desktop_token'] ?? $_SERVER['HTTP_X_DESKTOP_TOKEN'] ?? '');
+        if ($given !== '' && hash_equals($token, $given)) {
+            setcookie('lila_desktop', $token, ['path' => '/', 'httponly' => true, 'samesite' => 'Strict']);
+            if (isset($_GET['_desktop_token'])) {
+                $query = $_GET;
+                unset($query['_desktop_token']);
+                Response::redirect(Request::path() . ($query ? '?' . http_build_query($query) : ''));
+            }
+            return;
+        }
+
+        Response::text('Unauthorized', 401);
     }
 }

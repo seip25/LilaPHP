@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="es" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Escritorio y binario · LilaPHP</title>
+  <meta name="description" content="El mismo código PHP como app de escritorio offline (Tauri + PHP estático + SQLite local) o como un único binario con FrankenPHP embed.">
+  <link rel="canonical" href="https://seip25.github.io/LilaPHP/desktop.html">
+  <meta property="og:title" content="Escritorio y binario · LilaPHP">
+  <meta property="og:description" content="El mismo código PHP como app de escritorio offline (Tauri + PHP estático + SQLite local) o como un único binario con FrankenPHP embed.">
+  <meta property="og:image" content="https://seip25.github.io/LilaPHP/assets/lila.png">
+  <link rel="icon" href="favicon.ico">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+  <link rel="stylesheet" href="assets/docs.css">
+  <script>try{var t=localStorage.getItem('lila-docs-theme');if(t)document.documentElement.setAttribute('data-theme',t);else if(matchMedia('(prefers-color-scheme: light)').matches)document.documentElement.setAttribute('data-theme','light')}catch(e){}</script>
+</head>
+<body>
+<header id="d-header"></header>
+<div class="d-layout">
+  <aside class="d-sidebar" id="d-sidebar"></aside>
+  <main class="d-main">
+    <article class="d-content">
+<h1>Escritorio y binario único</h1>
+<p class="lead">La lógica que ya escribiste en PHP corre también como app de escritorio offline, con SQLite en la computadora del usuario. Sin duplicar lógica en JavaScript y sin Electron.</p>
+
+<h2>Arquitectura</h2>
+<div class="code" data-lang="plaintext"><textarea>
+Ventana Tauri (WebView2 en Windows / WebKit en macOS-Linux, instalador de pocos MB)
+  └─ sidecar: php estático (static-php-cli)  →  php -S 127.0.0.1:<puerto aleatorio>
+       └─ tu app LilaPHP con APP_MODE=desktop
+            └─ DATA_DIR = carpeta de datos del usuario (%APPDATA%\com.tu.app\)
+                 ├── database/app.sqlite
+                 ├── sessions/  cache/  logs/  uploads/
+</textarea></div>
+<ul>
+  <li>El HTML, las páginas, las acciones y los componentes son los mismos de la web.</li>
+  <li>Las actualizaciones de la app reemplazan el código; los datos del usuario quedan en <code>DATA_DIR</code>.</li>
+  <li><code>php cli.php migrate</code> se ejecuta en cada arranque (solo agrega lo que falta).</li>
+</ul>
+
+<h2>Paso a paso</h2>
+<ol class="steps">
+  <li>
+    <p><strong>Generar el proyecto de escritorio</strong></p>
+    <div class="code" data-lang="bash"><textarea>
+php cli.php desktop:init --id=com.miempresa.contabilidad
+</textarea></div>
+    <p>Crea <code>desktop/</code> con la configuración de Tauri v2 y un <code>main.rs</code> que ya hace todo (puerto, token, migraciones, arranque y cierre de PHP). No hace falta saber Rust.</p>
+  </li>
+  <li>
+    <p><strong>Instalar Rust y Tauri CLI</strong> (una vez, sin Node):</p>
+    <div class="code" data-lang="bash"><textarea>
+# https://rustup.rs
+cargo install tauri-cli --version "^2"
+</textarea></div>
+  </li>
+  <li>
+    <p><strong>PHP estático</strong>: descargá un PHP CLI de <a href="https://dl.static-php.dev/static-php-cli/common/">dl.static-php.dev</a> (o compilalo con <a href="https://static-php.dev">static-php-cli</a>) y guardalo con el "target triple" de Rust:</p>
+    <table>
+      <tr><th>Sistema</th><th>Archivo</th></tr>
+      <tr><td>Windows x64</td><td><code>desktop/src-tauri/binaries/php-x86_64-pc-windows-msvc.exe</code></td></tr>
+      <tr><td>Linux x64</td><td><code>desktop/src-tauri/binaries/php-x86_64-unknown-linux-gnu</code></td></tr>
+      <tr><td>macOS Apple Silicon</td><td><code>desktop/src-tauri/binaries/php-aarch64-apple-darwin</code></td></tr>
+    </table>
+    <p>Usá una versión parcheada contra PHP2Shell: <strong>8.3.36+, 8.4.27+ o 8.5.12+</strong>. Extensiones necesarias: <code>ctype, fileinfo, filter, mbstring, openssl, pdo, pdo_sqlite, session, sqlite3, tokenizer</code>.</p>
+  </li>
+  <li>
+    <p><strong>Íconos</strong>: <code>cd desktop/src-tauri && cargo tauri icon ../../public/images/lila.png</code></p>
+  </li>
+  <li>
+    <p><strong>Compilar el instalador</strong></p>
+    <div class="code" data-lang="bash"><textarea>
+php cli.php desktop:build      # copia la app a build/app y ejecuta cargo tauri build
+</textarea></div>
+    <p>El instalador queda en <code>desktop/src-tauri/target/release/bundle/</code> (<code>.msi</code>/<code>.exe</code> en Windows, <code>.dmg</code> en macOS, <code>.deb</code>/<code>.AppImage</code> en Linux).</p>
+  </li>
+</ol>
+
+<h2>Seguridad del servidor local</h2>
+<p>Un servidor en <code>127.0.0.1</code> es accesible por cualquier programa de la máquina y, vía DNS rebinding, por sitios web. Por eso, en <code>APP_MODE=desktop</code>:</p>
+<ul>
+  <li>El puerto es aleatorio en cada arranque.</li>
+  <li>Tauri genera un <code>DESKTOP_TOKEN</code> aleatorio de 256 bits y abre la ventana en <code>/?_desktop_token=...</code>. El servidor lo convierte en una cookie <code>HttpOnly; SameSite=Strict</code> y redirige.</li>
+  <li>Toda request sin esa cookie (o el header <code>X-Desktop-Token</code>) recibe <code>401</code>.</li>
+  <li>Toda request con un <code>Host</code> que no sea <code>127.0.0.1</code>/<code>localhost</code> recibe <code>403</code>.</li>
+  <li>CSRF y el resto de protecciones siguen activas.</li>
+</ul>
+
+<h2>Detectar el modo en tu código</h2>
+<div class="code" data-lang="php"><textarea>
+if (Core\Config::isDesktop()) {
+    // ocultar "Cerrar sesión", usuario único, rutas de archivos locales...
+}
+$backups = storage_path('backups');   // siempre dentro de DATA_DIR
+</textarea></div>
+
+<h2>Online + offline: sincronización</h2>
+<p>Si la app de escritorio también habla con tu servidor web (por ejemplo para respaldar o compartir datos), algunas reglas que evitan problemas, sobre todo en contabilidad:</p>
+<ul>
+  <li><strong>Versioná la API</strong> (<code>/v1/...</code>, <code>/v2/...</code>): siempre va a haber instalaciones sin actualizar.</li>
+  <li><strong>IDs generados en el cliente</strong> (ULID/UUID) en vez de autoincrement para registros que se sincronizan.</li>
+  <li><strong>Clave de idempotencia</strong> por operación (<code>Idempotency-Key</code>): reintentar un envío nunca duplica un asiento.</li>
+  <li><strong>Registros inmutables</strong>: los asientos no se editan, se corrigen con un contraasiento. Así la sincronización es solo "agregar lo que falta".</li>
+  <li>Una tabla <code>sync_queue</code> local + <code>Core\Task</code> con <code>QUEUE_DRIVER=database</code> para enviar cuando vuelve la conexión.</li>
+</ul>
+
+<h2>Binario único (FrankenPHP embed)</h2>
+<p>Para distribuir un servidor completo en un solo archivo (runtime PHP + tu app + assets), por ejemplo para instalar en un cliente sin PHP:</p>
+<div class="code" data-lang="bash"><textarea>
+php cli.php build:binary          # prepara build/app y muestra los comandos
+php cli.php build:binary --run    # compila con Docker (o FRANKENPHP_SRC=/ruta/al/repo con Go)
+</textarea></div>
+<div class="code" data-lang="bash" data-title="Ejecutar"><textarea>
+DATA_DIR=./datos ./build/mi-app php-cli cli.php migrate --yes
+DATA_DIR=./datos ./build/mi-app php-server --root public/ --listen 127.0.0.1:8000
+</textarea></div>
+<div class="callout warn"><strong>A tener en cuenta</strong>
+<p>El builder estático de FrankenPHP genera binarios para Linux y macOS. Para Windows usá el camino de escritorio con PHP de static-php-cli. Dentro del binario la app es de solo lectura: definí siempre <code>DATA_DIR</code>. El <code>.env</code> queda embebido; para distribuir a terceros sacá los secretos y pasalos como variables de entorno.</p></div>
+
+<h2>Alternativas</h2>
+<table>
+  <tr><th>Opción</th><th>Cuándo</th></tr>
+  <tr><td>Tauri + PHP sidecar (este camino)</td><td>Instalador liviano, misma lógica PHP, offline</td></tr>
+  <tr><td>Electron + PHP sidecar</td><td>Si ya tenés tooling de Electron (pesa ~100 MB más)</td></tr>
+  <tr><td>Boson PHP</td><td>Escritorio 100% PHP sin Rust; proyecto joven, probalo antes de un producto comercial</td></tr>
+  <tr><td>PWA</td><td>Si alcanza con "instalable" pero no necesitás offline real con SQLite</td></tr>
+</table>
+    </article>
+  </main>
+  <aside class="d-toc" id="d-toc"></aside>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/nginx.min.js"></script>
+<script src="assets/docs.js"></script>
+</body>
+</html>

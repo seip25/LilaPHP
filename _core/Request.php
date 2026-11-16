@@ -5,130 +5,225 @@ declare(strict_types=1);
 namespace Core;
 
 /**
- * High-performance API Request handler (`Performance First`).
- * 
- * Provides static, zero-allocation (`O(1)`) access to HTTP request methods,
- * JSON payloads, headers, query parameters, and Bearer authentication tokens
- * without instantiating heavy request objects per HTTP request.
- * 
- * @package Core
+ * HTTP request accessor and route-file verb handlers.
+ *
+ * Route files (`app/routes/**.php`) declare handlers with `Request::GET(fn)`, `Request::POST(fn)`...
+ * The first handler whose verb matches runs and ends the request. If none matches,
+ * the Dispatcher answers 405 with an `Allow` header automatically.
  */
 class Request
 {
     private static ?array $jsonPayload = null;
-    private static ?string $activeRouteCacheKey = null;
-    private static int $activeRouteCacheTtl = 0;
-    private static string $activeRouteCacheDriver = 'apcu';
     private static bool $routeHandled = false;
+    /** @var array<int, string> */
     private static array $allowedMethods = [];
+    /** @var array<string, string> */
+    private static array $params = [];
+    private static ?array $headers = null;
 
     /**
-     * Checks if any route handler matched and executed.
-     * 
-     * @return bool
+     * Clears per-request state (called by App at the start of every request).
      */
-    public static function wasHandled(): bool
+    public static function reset(): void
     {
-        return self::$routeHandled;
+        self::$jsonPayload = null;
+        self::$routeHandled = false;
+        self::$allowedMethods = [];
+        self::$params = [];
+        self::$headers = null;
     }
 
-    /**
-     * Returns the list of registered HTTP methods for the current route file.
-     * 
-     * @return array<string>
-     */
-    public static function getAllowedMethods(): array
-    {
-        return self::$allowedMethods;
-    }
-
-    /**
-     * Resets the route handling and method state.
-     * 
-     * @return void
-     */
+    /** @deprecated Use reset(). */
     public static function resetRouteState(): void
     {
         self::$routeHandled = false;
         self::$allowedMethods = [];
     }
 
+    public static function wasHandled(): bool
+    {
+        return self::$routeHandled;
+    }
+
+    /** @return array<int, string> */
+    public static function getAllowedMethods(): array
+    {
+        return self::$allowedMethods;
+    }
+
+    // ------------------------------------------------------------------
+    // Route parameters
+    // ------------------------------------------------------------------
+
     /**
-     * Returns the current HTTP request method in uppercase (`GET`, `POST`, `PUT`, `DELETE`, `PATCH`, `OPTIONS`).
-     * 
-     * @return string
-     * @example if (\Core\Request::getMethod() === 'POST') { ... }
+     * @param array<string, string> $params
+     */
+    public static function setParams(array $params): void
+    {
+        self::$params = $params;
+    }
+
+    /**
+     * Returns a route parameter (`app/pages/clientes/[id].php` → `param('id')`).
+     */
+    public static function param(string $name, ?string $default = null): ?string
+    {
+        return self::$params[$name] ?? $default;
+    }
+
+    /** @return array<string, string> */
+    public static function params(): array
+    {
+        return self::$params;
+    }
+
+    // ------------------------------------------------------------------
+    // Method & path
+    // ------------------------------------------------------------------
+
+    /**
+     * Current HTTP method. HTML forms may override POST with a `_method` field (PUT, PATCH, DELETE).
      */
     public static function getMethod(): string
     {
-        return strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');
-    }
-
-    /**
-     * Asserts that the current request method matches one of the allowed methods.
-     * If it does not match, sends a 405 Method Not Allowed response and terminates execution.
-     * 
-     * @param string ...$allowedMethods Allowed HTTP methods (e.g., 'POST', 'PUT')
-     * @return void
-     * @example \Core\Request::assertMethod('POST', 'PUT');
-     */
-    public static function assertMethod(string ...$allowedMethods): void
-    {
-        $currentMethod = self::getMethod();
-        $allowed = array_map('strtoupper', $allowedMethods);
-
-        if (!in_array($currentMethod, $allowed, true)) {
-            header('Allow: ' . implode(', ', $allowed));
-            Response::error("Method `{$currentMethod}` not allowed on this endpoint. Allowed: " . implode(', ', $allowed), 405);
+        $method = strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
+        if ($method === 'POST' && isset($_POST['_method'])) {
+            $override = strtoupper((string) $_POST['_method']);
+            if (in_array($override, ['PUT', 'PATCH', 'DELETE'], true)) {
+                return $override;
+            }
         }
+        return $method;
+    }
+
+    public static function method(): string
+    {
+        return self::getMethod();
     }
 
     /**
-     * Checks if the request is GET.
+     * Normalized request path without query string (always starts with `/`).
      */
+    public static function path(): string
+    {
+        $path = parse_url((string) ($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH);
+        $path = '/' . trim(rawurldecode(is_string($path) ? $path : '/'), '/');
+        return $path;
+    }
+
+    /**
+     * Request URI including the query string.
+     */
+    public static function uri(): string
+    {
+        return (string) ($_SERVER['REQUEST_URI'] ?? '/');
+    }
+
     public static function isGet(): bool
     {
         return self::getMethod() === 'GET';
     }
 
-    /**
-     * Checks if the request is POST.
-     */
     public static function isPost(): bool
     {
         return self::getMethod() === 'POST';
     }
 
-    /**
-     * Checks if the request is PUT.
-     */
     public static function isPut(): bool
     {
         return self::getMethod() === 'PUT';
     }
 
-    /**
-     * Checks if the request is DELETE.
-     */
     public static function isDelete(): bool
     {
         return self::getMethod() === 'DELETE';
     }
 
-    /**
-     * Checks if the request is PATCH.
-     */
     public static function isPatch(): bool
     {
         return self::getMethod() === 'PATCH';
     }
 
     /**
-     * Returns the parsed JSON payload from the request body (`php://input`).
-     * Memoizes the result in RAM so repeated calls are instantaneous (`O(1)`).
-     * 
+     * Safe (read-only) methods do not require CSRF tokens.
+     */
+    public static function isSafeMethod(): bool
+    {
+        return in_array(strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET')), ['GET', 'HEAD', 'OPTIONS'], true);
+    }
+
+    // ------------------------------------------------------------------
+    // Bluebird client protocol
+    // ------------------------------------------------------------------
+
+    /**
+     * True for requests sent by bluebird-client.js (SPA navigation, forms, actions).
+     */
+    public static function isBluebird(): bool
+    {
+        return isset($_SERVER['HTTP_X_BLUEBIRD_CLIENT_ROUTER']) || isset($_SERVER['HTTP_X_BLUEBIRD_ACTION']);
+    }
+
+    /**
+     * True when the client asks only for the page fragment (no layout).
+     */
+    public static function isPartial(): bool
+    {
+        return ($_SERVER['HTTP_X_BLUEBIRD_PARTIAL'] ?? '') === '1';
+    }
+
+    /**
+     * True for hover/viewport prefetch requests.
+     */
+    public static function isPrefetch(): bool
+    {
+        return ($_SERVER['HTTP_X_BLUEBIRD_PREFETCH'] ?? '') === '1';
+    }
+
+    /**
+     * Layout currently mounted in the browser (sent by the client on navigation).
+     */
+    public static function clientLayout(): ?string
+    {
+        $layout = $_SERVER['HTTP_X_BLUEBIRD_LAYOUT'] ?? null;
+        return is_string($layout) && $layout !== '' ? $layout : null;
+    }
+
+    /**
+     * Server action requested (header `X-Bluebird-Action` or form field `_action`).
+     */
+    public static function actionName(): ?string
+    {
+        $name = $_SERVER['HTTP_X_BLUEBIRD_ACTION'] ?? $_POST['_action'] ?? self::json()['_action'] ?? null;
+        if (!is_string($name) || !preg_match('/^[A-Za-z_][A-Za-z0-9_\-]*$/', $name)) {
+            return null;
+        }
+        return $name;
+    }
+
+    /**
+     * True when the client expects JSON (fetch/XHR, Accept header or Bluebird action).
+     */
+    public static function wantsJson(): bool
+    {
+        $accept = (string) ($_SERVER['HTTP_ACCEPT'] ?? '');
+        if (str_contains($accept, 'application/json')) {
+            return true;
+        }
+        if (isset($_SERVER['HTTP_X_BLUEBIRD_ACTION'])) {
+            return true;
+        }
+        return ($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') === 'XMLHttpRequest' && !str_contains($accept, 'text/html');
+    }
+
+    // ------------------------------------------------------------------
+    // Input
+    // ------------------------------------------------------------------
+
+    /**
+     * Parsed JSON body (memoized per request).
+     *
      * @return array<string, mixed>
-     * @example $body = \Core\Request::json();
      */
     public static function json(): array
     {
@@ -136,432 +231,362 @@ class Request
             return self::$jsonPayload;
         }
 
+        $contentType = (string) ($_SERVER['CONTENT_TYPE'] ?? $_SERVER['HTTP_CONTENT_TYPE'] ?? '');
+        if ($contentType !== '' && !str_contains($contentType, 'json')) {
+            return self::$jsonPayload = [];
+        }
+
         $raw = file_get_contents('php://input');
         if ($raw === false || $raw === '') {
-            self::$jsonPayload = [];
-            return self::$jsonPayload;
+            return self::$jsonPayload = [];
         }
 
         $decoded = json_decode($raw, true);
-        self::$jsonPayload = is_array($decoded) ? $decoded : [];
-        return self::$jsonPayload;
+        return self::$jsonPayload = is_array($decoded) ? $decoded : [];
     }
 
     /**
-     * Retrieves an input parameter from `$_REQUEST` or JSON payload.
-     * 
-     * @param string $key Parameter name
-     * @param mixed $default Default value if parameter is missing
-     * @return mixed
-     * @example $page = \Core\Request::input('page', 1);
+     * Input value from JSON body, POST or query string (in that order).
      */
     public static function input(string $key, mixed $default = null): mixed
     {
-        if (isset($_REQUEST[$key])) {
-            return $_REQUEST[$key];
-        }
-
         $json = self::json();
-        return $json[$key] ?? $default;
+        if (array_key_exists($key, $json)) {
+            return $json[$key];
+        }
+        if (array_key_exists($key, $_POST)) {
+            return $_POST[$key];
+        }
+        return $_GET[$key] ?? $default;
     }
 
     /**
-     * Returns all input parameters merged from GET, POST, and JSON payload.
-     * 
+     * Query string value.
+     */
+    public static function query(string $key, mixed $default = null): mixed
+    {
+        return $_GET[$key] ?? $default;
+    }
+
+    /**
+     * All input merged (query < POST < JSON). Internal fields (`_csrf`, `_action`, `_method`) are removed.
+     *
      * @return array<string, mixed>
      */
     public static function all(): array
     {
-        return array_merge($_GET, $_POST, self::json());
+        $data = array_merge($_GET, $_POST, self::json());
+        unset($data['_csrf'], $data['_csrf_token'], $data['_action'], $data['_method']);
+        return $data;
     }
 
     /**
-     * Returns all HTTP request headers as an associative array.
-     * 
+     * Only the given keys from the input.
+     *
+     * @param array<int, string> $keys
+     * @return array<string, mixed>
+     */
+    public static function only(array $keys): array
+    {
+        $all = self::all();
+        return array_intersect_key($all, array_flip($keys));
+    }
+
+    /**
+     * Uploaded file array or null.
+     */
+    public static function file(string $key): ?array
+    {
+        $file = $_FILES[$key] ?? null;
+        return is_array($file) && ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE ? $file : null;
+    }
+
+    /**
+     * All request headers (normalized names, memoized).
+     *
      * @return array<string, string>
      */
     public static function headers(): array
     {
-        if (function_exists('getallheaders')) {
-            $headers = getallheaders();
-            return $headers ?: [];
+        if (self::$headers !== null) {
+            return self::$headers;
         }
 
         $headers = [];
         foreach ($_SERVER as $name => $value) {
-            if (str_starts_with($name, 'HTTP_')) {
-                $headerName = str_replace(' ', '-', ucwords(strtolower(str_replace('_', ' ', substr($name, 5)))));
-                $headers[$headerName] = $value;
-            } elseif ($name === 'CONTENT_TYPE') {
-                $headers['Content-Type'] = $value;
-            } elseif ($name === 'CONTENT_LENGTH') {
-                $headers['Content-Length'] = $value;
+            if (is_string($name) && str_starts_with($name, 'HTTP_')) {
+                $headers[str_replace(' ', '-', ucwords(strtolower(str_replace('_', ' ', substr($name, 5)))))] = (string) $value;
             }
         }
-        return $headers;
+        if (isset($_SERVER['CONTENT_TYPE'])) {
+            $headers['Content-Type'] = (string) $_SERVER['CONTENT_TYPE'];
+        }
+        if (isset($_SERVER['CONTENT_LENGTH'])) {
+            $headers['Content-Length'] = (string) $_SERVER['CONTENT_LENGTH'];
+        }
+        return self::$headers = $headers;
     }
 
-    /**
-     * Retrieves a specific HTTP request header (case-insensitive).
-     * 
-     * @param string $key Header name (e.g., 'Authorization' or 'X-API-Key')
-     * @param string|null $default Default value if missing
-     * @return string|null
-     */
     public static function header(string $key, ?string $default = null): ?string
     {
-        $headers = self::headers();
-        foreach ($headers as $headerName => $value) {
-            if (strcasecmp($headerName, $key) === 0) {
+        $serverKey = 'HTTP_' . strtoupper(str_replace('-', '_', $key));
+        if (isset($_SERVER[$serverKey])) {
+            return (string) $_SERVER[$serverKey];
+        }
+        foreach (self::headers() as $name => $value) {
+            if (strcasecmp($name, $key) === 0) {
                 return $value;
             }
         }
         return $default;
     }
 
-    /**
-     * Extracts the Bearer token from the `Authorization` header.
-     * 
-     * @return string|null
-     */
     public static function bearerToken(): ?string
     {
-        $header = self::header('Authorization');
-        if ($header !== null && str_starts_with($header, 'Bearer ')) {
+        $header = self::header('Authorization') ?? (string) ($_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? '');
+        if (str_starts_with($header, 'Bearer ')) {
             return trim(substr($header, 7));
         }
         return null;
     }
 
     /**
-     * Retrieves the client IP address (`X-Forwarded-For` support behind Nginx proxy).
-     * 
-     * @return string
+     * Client IP. `X-Forwarded-For` is trusted only when the direct peer is a trusted proxy
+     * (TRUSTED_PROXIES, default 127.0.0.1 / ::1 = your local Nginx).
      */
     public static function ip(): string
     {
-        if (!empty($_SERVER['HTTP_X_FORWARDED_FOR'])) {
-            $ips = explode(',', $_SERVER['HTTP_X_FORWARDED_FOR']);
-            $clientIp = trim(end($ips) ?: $ips[0]);
-            if (filter_var($clientIp, FILTER_VALIDATE_IP)) {
-                return $clientIp;
+        $remote = (string) ($_SERVER['REMOTE_ADDR'] ?? '127.0.0.1');
+        if (!self::fromTrustedProxy()) {
+            return $remote;
+        }
+
+        $forwarded = (string) ($_SERVER['HTTP_X_FORWARDED_FOR'] ?? $_SERVER['HTTP_X_REAL_IP'] ?? '');
+        if ($forwarded === '') {
+            return $remote;
+        }
+        $ips = array_reverse(array_map('trim', explode(',', $forwarded)));
+        $trusted = array_map('trim', explode(',', Config::$TRUSTED_PROXIES));
+        foreach ($ips as $ip) {
+            if (filter_var($ip, FILTER_VALIDATE_IP) && !in_array($ip, $trusted, true)) {
+                return $ip;
             }
         }
-        return $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
-    }
-    /**
-     * Executes route middlewares and handler callback if HTTP method matches.
-     * 
-     * Accepts flexible arguments:
-     * - `Request::route('GET', $callback)`
-     * - `Request::route('GET', [$mw1, $mw2], $callback)`
-     * - `Request::route('GET', $mw1, $mw2, $callback)`
-     * - `Request::route('GET', [$mw1, $mw2, $callback])`
-     * Checks if route caching is active for the current request execution.
-     */
-    public static function hasActiveRouteCache(): bool
-    {
-        return self::$activeRouteCacheKey !== null;
+        return $remote;
     }
 
     /**
-     * Retrieves the active route cache configuration.
+     * True when the request reached the app through HTTPS (directly or via a trusted proxy).
+     */
+    public static function isSecure(): bool
+    {
+        if (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') {
+            return true;
+        }
+        if (self::fromTrustedProxy() && strtolower((string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https') {
+            return true;
+        }
+        return false;
+    }
+
+    private static function fromTrustedProxy(): bool
+    {
+        $remote = (string) ($_SERVER['REMOTE_ADDR'] ?? '');
+        $trusted = array_map('trim', explode(',', Config::$TRUSTED_PROXIES));
+        return in_array($remote, $trusted, true) || in_array('*', $trusted, true);
+    }
+
+    /**
+     * Ends the request with 405 unless the method is allowed.
+     */
+    public static function assertMethod(string ...$allowedMethods): void
+    {
+        $allowed = array_map('strtoupper', $allowedMethods);
+        if (!in_array(self::getMethod(), $allowed, true)) {
+            Response::header('Allow', implode(', ', $allowed));
+            Response::error('Method `' . self::getMethod() . '` not allowed. Allowed: ' . implode(', ', $allowed), 405);
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Route-file verb handlers
+    // ------------------------------------------------------------------
+
+    /**
+     * Runs the handler when the HTTP method matches.
      *
-     * @return array{0: string, 1: int, 2: string} [Key, TTL, Driver]
-     */
-    public static function getActiveRouteCache(): array
-    {
-        return [
-            self::$activeRouteCacheKey ?? '',
-            self::$activeRouteCacheTtl,
-            self::$activeRouteCacheDriver
-        ];
-    }
-
-    /**
-     * Clears the active route cache context.
-     */
-    public static function clearActiveRouteCache(): void
-    {
-        self::$activeRouteCacheKey = null;
-        self::$activeRouteCacheTtl = 0;
-        self::$activeRouteCacheDriver = 'apcu';
-    }
-
-    /**
-     * Executes route middlewares and handler callback if HTTP method matches.
-     * 
-     * Accepts flexible arguments:
-     * - `Request::route('GET', $callback)`
-     * - `Request::route('GET', ['cache' => true, 'cache_ttl' => 0], $callback)`
-     * - `Request::route('GET', ['cache' => true, 'cache_ttl' => 60], [$mw1, $mw2], $callback)`
-     * - `Request::route('GET', $mw1, $mw2, $callback)`
-     * 
-     * @param string $method Target HTTP method ('GET', 'POST', 'PUT', 'DELETE', etc.)
-     * @param mixed ...$args Options, Middlewares, and callback handler
-     * @return void
+     * Accepted forms:
+     *   Request::GET(fn () => [...]);
+     *   Request::GET(['cache' => 60], fn () => [...]);              // cache seconds
+     *   Request::GET([Auth::class], fn () => [...]);                // middlewares
+     *   Request::POST(['csrf' => false], [Auth::class], fn () => ...);
+     *
+     * Handler return values: array/object → JSON, string → HTML, null → whatever was echoed.
      */
     public static function route(string $method, mixed ...$args): void
     {
         $upper = strtoupper($method);
         if (!in_array($upper, self::$allowedMethods, true)) {
             self::$allowedMethods[] = $upper;
+            if ($upper === 'GET' && !in_array('HEAD', self::$allowedMethods, true)) {
+                self::$allowedMethods[] = 'HEAD';
+            }
         }
 
-        if ($upper !== self::getMethod()) {
+        $current = self::getMethod();
+        if ($upper !== $current && !($upper === 'GET' && $current === 'HEAD')) {
             return;
         }
 
         [$options, $middlewares, $callback] = self::parseRouteArgs($args);
-
-        foreach ($middlewares as $mw) {
-            $ok = self::executeMiddleware($mw);
-            if ($ok === false) {
-                return;
-            }
-        }
-
         self::$routeHandled = true;
 
-        $isCacheEnabled = !empty($options['cache']);
+        if (!self::isSafeMethod() && ($options['csrf'] ?? true) !== false && Security::requestNeedsCsrf()) {
+            if (!Security::validateCsrfToken()) {
+                Response::error('CSRF token mismatch. Reload the page and try again.', 419);
+            }
+        }
+
+        foreach ($middlewares as $mw) {
+            if (self::executeMiddleware($mw) === false) {
+                Response::error('Forbidden', 403);
+            }
+        }
+
+        $ttl = self::cacheTtl($options);
         $cacheKey = null;
-        $cacheTtl = (int)($options['cache_ttl'] ?? $options['ttl'] ?? 0);
-        $driver = $options['driver'] ?? 'apcu';
+        $driver = (string) ($options['driver'] ?? Config::$CACHE_DRIVER);
 
-        if ($isCacheEnabled) {
-            $uri = $_SERVER['REQUEST_URI'] ?? '/';
-            $keyBase = 'route_cache_' . $upper . '_' . md5($uri);
-            if (!empty($options['by_session']) || !empty($options['vary_session'])) {
-                $token = self::bearerToken() ?: ($_COOKIE[session_name()] ?? 'anon');
-                $keyBase .= '_' . md5($token);
-            }
-            $cacheKey = $keyBase;
-
+        if ($ttl !== null && in_array($current, ['GET', 'HEAD'], true)) {
+            $cacheKey = 'route:' . md5(self::uri() . '|' . (self::isPartial() ? 'p' : '') . (empty($options['by_session']) ? '' : '|' . (self::bearerToken() ?? Session::id())));
             $cached = Cache::get($cacheKey, null, $driver);
-            if ($cached !== null) {
-                header('X-Lila-Cache: HIT');
-                if (is_array($cached) && isset($cached['payload'])) {
-                    if (isset($cached['headers']) && is_array($cached['headers'])) {
-                        foreach ($cached['headers'] as $hName => $hVal) {
-                            header("{$hName}: {$hVal}");
-                        }
-                    }
-                    if (!empty($cached['is_html'])) {
-                        echo $cached['payload'];
-                        exit;
-                    }
-                    Response::json($cached['payload'], $cached['status'] ?? 200);
-                } elseif (is_array($cached) || is_object($cached)) {
-                    Response::json($cached);
-                } elseif (is_string($cached)) {
-                    echo $cached;
-                    exit;
-                }
+            if (is_array($cached) && isset($cached['body'])) {
+                Response::send((string) $cached['body'], (int) ($cached['status'] ?? 200), ((array) ($cached['headers'] ?? [])) + ['X-Lila-Cache' => 'HIT']);
             }
-
-            self::$activeRouteCacheKey = $cacheKey;
-            self::$activeRouteCacheTtl = $cacheTtl;
-            self::$activeRouteCacheDriver = $driver;
         }
 
-        ob_start();
-        $result = call_user_func($callback);
-        $output = ob_get_clean();
+        try {
+            ob_start();
+            $result = call_user_func($callback, ...array_values(self::$params));
+            $output = (string) ob_get_clean();
 
-        if ($isCacheEnabled && $cacheKey !== null) {
-            $payloadToCache = ($output !== '' && $output !== false) ? $output : $result;
-            if ($payloadToCache !== null) {
-                Cache::set($cacheKey, [
-                    'payload' => $payloadToCache,
-                    'status'  => http_response_code() ?: 200,
-                    'is_html' => ($output !== '' && $output !== false)
-                ], $cacheTtl, $driver);
+            if (is_array($result) || is_object($result)) {
+                Response::json($result);
             }
-            self::clearActiveRouteCache();
+            if (is_string($result) && $output === '') {
+                $output = $result;
+            }
+            Response::html($output, http_response_code() ?: 200);
+        } catch (HaltResponse $halt) {
+            $last = Response::$last;
+            if ($cacheKey !== null && $last !== null && $last['status'] === 200) {
+                Cache::set($cacheKey, $last, $ttl ?? 60, $driver);
+            }
+            throw $halt;
         }
-
-        if ($output !== '' && $output !== false) {
-            echo $output;
-            exit;
-        }
-
-        if (is_array($result) || is_object($result)) {
-            Response::json($result);
-        } elseif (is_string($result)) {
-            echo $result;
-            exit;
-        }
-
-        exit;
     }
 
     /**
-     * Executes route if current HTTP method is GET.
-     * 
-     * @param mixed ...$args Options, Middlewares, and callback handler
-     * @return void
-     * @example Request::GET(function() { Response::json(['ok' => true]); });
-     * @example Request::GET(['cache' => true, 'cache_ttl' => 0], function() { Response::json(['ok' => true]); });
-     * @example Request::GET([AuthMiddleware::class], function() { Response::json(['user' => 'John']); });
+     * @param array<string, mixed> $options
      */
+    private static function cacheTtl(array $options): ?int
+    {
+        $cache = $options['cache'] ?? false;
+        if ($cache === false || $cache === null || Config::isDev()) {
+            return null;
+        }
+        if (is_int($cache)) {
+            return $cache;
+        }
+        return (int) ($options['cache_ttl'] ?? $options['ttl'] ?? 60);
+    }
+
     public static function GET(mixed ...$args): void
     {
         self::route('GET', ...$args);
     }
 
-    /**
-     * Executes route if current HTTP method is POST.
-     * 
-     * @param mixed ...$args Options, Middlewares, and callback handler
-     * @return void
-     */
     public static function POST(mixed ...$args): void
     {
         self::route('POST', ...$args);
     }
 
-    /**
-     * Executes route if current HTTP method is PUT.
-     * 
-     * @param mixed ...$args Options, Middlewares, and callback handler
-     * @return void
-     */
     public static function PUT(mixed ...$args): void
     {
         self::route('PUT', ...$args);
     }
 
-    /**
-     * Executes route if current HTTP method is DELETE.
-     * 
-     * @param mixed ...$args Options, Middlewares, and callback handler
-     * @return void
-     */
     public static function DELETE(mixed ...$args): void
     {
         self::route('DELETE', ...$args);
     }
 
-    /**
-     * Executes route if current HTTP method is PATCH.
-     * 
-     * @param mixed ...$args Options, Middlewares, and callback handler
-     * @return void
-     */
     public static function PATCH(mixed ...$args): void
     {
         self::route('PATCH', ...$args);
     }
 
-    /**
-     * Executes route if current HTTP method is OPTIONS.
-     * 
-     * @param mixed ...$args Options, Middlewares, and callback handler
-     * @return void
-     */
     public static function OPTIONS(mixed ...$args): void
     {
         self::route('OPTIONS', ...$args);
     }
 
-    /**
-     * Executes route if current HTTP method is HEAD.
-     * 
-     * @param mixed ...$args Options, Middlewares, and callback handler
-     * @return void
-     */
     public static function HEAD(mixed ...$args): void
     {
         self::route('HEAD', ...$args);
     }
 
     /**
-     * Executes route if current HTTP method matches any of the specified methods.
-     * 
-     * @param array $methods List of allowed methods (e.g. ['GET', 'POST'])
-     * @param mixed ...$args Options, Middlewares, and callback handler
-     * @return void
+     * Handler for several verbs: `Request::match(['GET', 'POST'], fn () => ...)`.
+     *
+     * @param array<int, string> $methods
      */
     public static function match(array $methods, mixed ...$args): void
     {
-        $current = self::getMethod();
-        $upper = array_map('strtoupper', $methods);
-        if (in_array($current, $upper, true)) {
-            self::route($current, ...$args);
+        foreach ($methods as $m) {
+            self::route((string) $m, ...$args);
         }
     }
 
     /**
-     * Executes route regardless of current HTTP method.
-     * 
-     * @param mixed ...$args Options, Middlewares, and callback handler
-     * @return void
+     * Handler for any verb.
      */
     public static function any(mixed ...$args): void
     {
         self::route(self::getMethod(), ...$args);
     }
 
-    /**
-     * Dynamic static call handler to support custom HTTP methods or case-insensitive calls.
-     * 
-     * @param string $name Method name (e.g. 'GET', 'post', 'PURGE')
-     * @param array $arguments Method arguments
-     * @return void
-     */
     public static function __callStatic(string $name, array $arguments): void
     {
         self::route($name, ...$arguments);
     }
 
     /**
-     * Helper to parse options array, middleware list, and callback from method arguments.
-     *
-     * @param array $args
-     * @return array{0: array, 1: array, 2: callable}
+     * @return array{0: array<string, mixed>, 1: array<int, mixed>, 2: callable}
      */
     private static function parseRouteArgs(array $args): array
     {
-        if (empty($args)) {
-            throw new \InvalidArgumentException("Route definition requires at least a callable handler.");
+        if ($args === []) {
+            throw new \InvalidArgumentException('Route definition requires a callable handler.');
         }
 
-        $options = [
-            'cache' => false,
-            'cache_ttl' => 0,
-            'by_session' => false,
-            'driver' => 'apcu'
-        ];
-        $middlewares = [];
-
-        if (count($args) === 1 && is_array($args[0])) {
+        if (count($args) === 1 && is_array($args[0]) && !is_callable($args[0])) {
             $args = $args[0];
         }
 
-        $last = end($args);
-        if (!is_callable($last)) {
-            throw new \InvalidArgumentException("The last argument in a route definition must be a valid callable callback.");
+        $callback = array_pop($args);
+        if (!is_callable($callback)) {
+            throw new \InvalidArgumentException('The last argument of a route definition must be callable.');
         }
 
-        $callback = array_pop($args);
-
+        $options = [];
+        $middlewares = [];
         foreach ($args as $arg) {
-            if (is_array($arg)) {
-                $isOptionsArray = isset($arg['cache']) || isset($arg['cache_ttl']) || isset($arg['ttl']) || isset($arg['by_session']) || isset($arg['driver']);
-                if (!$isOptionsArray) {
-                    $keys = array_keys($arg);
-                    $isOptionsArray = array_keys($keys) !== $keys;
-                }
-
-                if ($isOptionsArray) {
-                    if (isset($arg['cache_ttl']) || isset($arg['ttl'])) {
-                        $arg['cache'] = $arg['cache'] ?? true;
-                    }
+            if (is_array($arg) && !is_callable($arg)) {
+                if ($arg !== [] && !array_is_list($arg)) {
                     $options = array_merge($options, $arg);
                 } else {
-                    foreach ($arg as $subMw) {
-                        $middlewares[] = $subMw;
-                    }
+                    array_push($middlewares, ...$arg);
                 }
             } else {
                 $middlewares[] = $arg;
@@ -572,60 +597,30 @@ class Request
     }
 
     /**
-     * Executes a single middleware component.
-     *
-     * Supported formats:
-     * - Callable (Closure, anonymous function, array `[Class, 'method']`)
-     * - Class name string with static/instance `handle()`, `process()`, or `__invoke()`
-     * - Object instance with `handle()`, `process()`, or `__invoke()`
-     *
-     * @param mixed $middleware
-     * @return bool Returns false if middleware returned false, true otherwise
+     * Executes one middleware. Supports callables, class names and objects exposing
+     * `handle()`, `process()` or `__invoke()`. Returning `false` denies the request (403).
      */
     public static function executeMiddleware(mixed $middleware): bool
     {
         if (is_callable($middleware)) {
-            $res = call_user_func($middleware);
-            return $res !== false;
+            return call_user_func($middleware) !== false;
         }
 
         if (is_string($middleware) && class_exists($middleware)) {
-            $ref = new \ReflectionClass($middleware);
-            if ($ref->hasMethod('handle') && $ref->getMethod('handle')->isStatic()) {
-                $res = $middleware::handle();
-                return $res !== false;
+            if (method_exists($middleware, 'handle') && (new \ReflectionMethod($middleware, 'handle'))->isStatic()) {
+                return $middleware::handle() !== false;
             }
-
-            $instance = new $middleware();
-            if (method_exists($instance, 'handle')) {
-                $res = $instance->handle();
-                return $res !== false;
-            }
-            if (method_exists($instance, 'process')) {
-                $res = $instance->process();
-                return $res !== false;
-            }
-            if (is_callable($instance)) {
-                $res = $instance();
-                return $res !== false;
-            }
+            $middleware = new $middleware();
         }
 
         if (is_object($middleware)) {
-            if (method_exists($middleware, 'handle')) {
-                $res = $middleware->handle();
-                return $res !== false;
-            }
-            if (method_exists($middleware, 'process')) {
-                $res = $middleware->process();
-                return $res !== false;
-            }
-            if (is_callable($middleware)) {
-                $res = $middleware();
-                return $res !== false;
+            foreach (['handle', 'process', '__invoke'] as $method) {
+                if (method_exists($middleware, $method)) {
+                    return $middleware->$method() !== false;
+                }
             }
         }
 
-        return true;
+        throw new \InvalidArgumentException('Invalid middleware: ' . (is_string($middleware) ? $middleware : get_debug_type($middleware)));
     }
 }

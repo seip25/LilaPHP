@@ -24,7 +24,7 @@ class Jwt
      */
     public static function encode(array $payload, int $ttlSeconds = 86400, ?string $secret = null): string
     {
-        $key = $secret ?? Config::$APP_KEY;
+        $key = self::secret($secret);
         $now = time();
 
         $claims = array_merge($payload, [
@@ -66,7 +66,12 @@ class Jwt
 
         [$base64Header, $base64Payload, $base64Signature] = $parts;
 
-        $key = $secret ?? Config::$APP_KEY;
+        $header = json_decode(self::base64UrlDecode($base64Header), true);
+        if (!is_array($header) || ($header['alg'] ?? '') !== 'HS256') {
+            return false;
+        }
+
+        $key = self::secret($secret);
         $expectedSignature = self::base64UrlEncode(hash_hmac('sha256', "{$base64Header}.{$base64Payload}", $key, true));
 
         if (!hash_equals($expectedSignature, $base64Signature)) {
@@ -94,6 +99,15 @@ class Jwt
     /**
      * Base64URL encoding helper.
      */
+    private static function secret(?string $secret): string
+    {
+        $key = $secret ?? Config::$APP_KEY;
+        if (strlen($key) < 32) {
+            throw new \RuntimeException('JWT secret (APP_KEY) is missing or shorter than 32 chars. Run: php cli.php key:generate');
+        }
+        return $key;
+    }
+
     private static function base64UrlEncode(string $data): string
     {
         return str_replace(['+', '/', '='], ['-', '_', ''], base64_encode($data));

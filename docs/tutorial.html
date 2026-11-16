@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="es" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tutorial: tu primera app · LilaPHP</title>
+  <meta name="description" content="Paso a paso: login, panel y un CRUD de contactos con LilaPHP en 10 minutos.">
+  <link rel="canonical" href="https://seip25.github.io/LilaPHP/tutorial.html">
+  <meta property="og:title" content="Tutorial: tu primera app · LilaPHP">
+  <meta property="og:description" content="Paso a paso: login, panel y un CRUD de contactos con LilaPHP en 10 minutos.">
+  <meta property="og:image" content="https://seip25.github.io/LilaPHP/assets/lila.png">
+  <link rel="icon" href="favicon.ico">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+  <link rel="stylesheet" href="assets/docs.css">
+  <script>try{var t=localStorage.getItem('lila-docs-theme');if(t)document.documentElement.setAttribute('data-theme',t);else if(matchMedia('(prefers-color-scheme: light)').matches)document.documentElement.setAttribute('data-theme','light')}catch(e){}</script>
+</head>
+<body>
+<header id="d-header"></header>
+<div class="d-layout">
+  <aside class="d-sidebar" id="d-sidebar"></aside>
+  <main class="d-main">
+    <article class="d-content">
+<h1>Tutorial: tu primera app</h1>
+<p class="lead">Vamos a armar una agenda de contactos con login, panel y CRUD completo. Sin escribir JavaScript.</p>
+
+<h2>1. Arrancar el proyecto</h2>
+<div class="code" data-lang="bash" data-title="Terminal"><textarea>
+git clone https://github.com/seip25/LilaPHP.git agenda
+cd agenda
+php cli.php dev
+</textarea></div>
+<p>Abrí <a href="http://localhost:8000/register">localhost:8000/register</a> y creá tu usuario. El esqueleto ya trae registro, login, logout y un panel en <code>/panel</code> con un ejemplo de notas.</p>
+
+<h2>2. Generar el CRUD</h2>
+<div class="code" data-lang="bash" data-title="Terminal"><textarea>
+php cli.php make:crud Contacto --fields=nombre:string,email:string,telefono:string,favorito:bool,notas:text
+php cli.php migrate
+</textarea></div>
+<p>Esto crea tres archivos:</p>
+<table>
+  <tr><th>Archivo</th><th>URL</th><th>Qué hace</th></tr>
+  <tr><td><code>app/models/Contacto.php</code></td><td>—</td><td>Modelo + esquema de la tabla <code>contactos</code></td></tr>
+  <tr><td><code>app/pages/panel/contactos/index.php</code></td><td><code>/panel/contactos</code></td><td>Listado, alta en modal y baja</td></tr>
+  <tr><td><code>app/pages/panel/contactos/[id].php</code></td><td><code>/panel/contactos/5</code></td><td>Edición</td></tr>
+</table>
+<p>Tipos de campo disponibles: <code>string</code>, <code>text</code>, <code>int</code>, <code>bigint</code>, <code>decimal</code> (dinero), <code>float</code>, <code>bool</code>, <code>date</code>, <code>timestamp</code>, <code>json</code>.</p>
+
+<h2>3. Agregarlo al menú</h2>
+<div class="code" data-lang="php" data-title="app/layouts/admin.php"><textarea>
+$links = [
+    '/panel' => 'Dashboard',
+    '/panel/notas' => 'Notas',
+    '/panel/contactos' => 'Contactos',   // ← nuevo
+];
+</textarea></div>
+<p>Entrá a <code>/panel/contactos</code>: navegá entre secciones y fijate que la página no se recarga, solo cambia el contenido.</p>
+
+<h2>4. Mirar lo que generó</h2>
+<div class="code" data-lang="php" data-title="app/pages/panel/contactos/index.php"><textarea>
+<?php
+use Core\UI;
+use Models\Contacto;
+
+page([
+    'title' => 'Contactos',
+    'layout' => 'admin',
+    'middleware' => [Middleware\Auth::class],     // sin sesión → /login
+]);
+
+$rules = ['nombre' => 'required|max_length:150', 'email' => 'required|max_length:150', ...];
+
+action('crear', function () use ($rules) {
+    $data = validate($rules);                     // si falla: errores por campo (con o sin JS)
+    $data['favorito'] = input('favorito') ? 1 : 0;
+    (new Contacto($data))->save();
+    redirect('/panel/contactos', 'Registro creado');
+});
+
+action('eliminar', function (array $input) {
+    Contacto::find((int) ($input['id'] ?? 0))?->delete() ?? fail('No existe', [], 404);
+    return ['message' => 'Registro eliminado'];  // JSON → toast
+});
+
+$items = array_map(fn (Contacto $m) => $m->toArray(), Contacto::all('1=1 ORDER BY id DESC'));
+?>
+...
+<?= UI::datatable($items, [...], [
+    'edit' => ['href' => '/panel/contactos/{id}'],
+    'delete' => ['action' => 'eliminar', 'confirm' => '¿Eliminar #{id}?'],
+]) ?>
+</textarea></div>
+
+<h2>5. Ajustar la validación</h2>
+<p>Hacé que el email sea válido y único:</p>
+<div class="code" data-lang="php"><textarea>
+$rules = [
+    'nombre' => 'required|min_length:2|max_length:150',
+    'email' => 'required|email|unique:contactos,email',
+    'telefono' => 'max_length:30',
+];
+</textarea></div>
+<p>En la edición, excluí el registro actual: <code>'unique:contactos,email,' . $item->id</code>.</p>
+
+<h2>6. Una página pública con SEO</h2>
+<div class="code" data-lang="bash"><textarea>
+php cli.php make:page contacto
+</textarea></div>
+<div class="code" data-lang="php" data-title="app/pages/contacto.php"><textarea>
+<?php
+use Core\UI;
+
+page([
+    'title' => 'Contacto · Agenda',
+    'description' => 'Escribinos y te respondemos en el día.',
+    'canonical' => true,
+    'cache' => 600,          // HTML cacheado 10 min (el token CSRF se inyecta igual por request)
+]);
+
+action('enviar', function () {
+    $data = validate(['email' => 'required|email', 'mensaje' => 'required|min_length:10']);
+    Core\Task::dispatch('notificar_contacto', $data);   // email en segundo plano
+    return ['message' => '¡Gracias! Te respondemos pronto.'];
+});
+?>
+<h1 class="text-3xl font-bold">Contacto</h1>
+<?= UI::form(['action' => 'enviar', 'reset' => true], function () { ?>
+    <?= UI::input('email', 'Email', ['type' => 'email', 'required' => true]) ?>
+    <?= UI::textarea('mensaje', 'Mensaje', ['required' => true]) ?>
+    <?= UI::button('Enviar', ['type' => 'submit']) ?>
+<?php }) ?>
+</textarea></div>
+
+<h2>7. Ponerlo online</h2>
+<div class="code" data-lang="bash" data-title="En tu VPS"><textarea>
+cd /srv/agenda
+sudo php cli.php deploy:setup
+</textarea></div>
+<p>El asistente pregunta dominio, puerto, usuario y si querés HTTPS; después instala el servicio, el sitio de Nginx y el certificado. Detalles en <a href="deploy.html">Deploy en VPS</a>.</p>
+    </article>
+  </main>
+  <aside class="d-toc" id="d-toc"></aside>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/nginx.min.js"></script>
+<script src="assets/docs.js"></script>
+</body>
+</html>

@@ -1,48 +1,42 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Cli;
 
-use Core\Config;
 use Core\Cache;
+use Core\Config;
 
 /**
- * Production Performance Optimization Command (`php cli.php optimize`).
- * 
- * Compiles environment configurations into static PHP arrays (`_core/cache/env.php`),
- * flushes stale cache entries, and resets OPcache memory pools.
- * 
- * @package Cli
+ * `php cli.php optimize`          compiles .env, clears caches, resets OPcache.
+ * `php cli.php cache:clear [--expired]` clears caches (or only expired file entries).
  */
 class Optimize extends Command
 {
-    /**
-     * Runs configuration compilation and cache clearing.
-     * 
-     * @param array $args Command arguments
-     * @return int
-     */
     public function run(array $args): int
     {
-        $this->banner("LilaPHP Production Optimizer");
-
-        $this->info("Compiling environment configurations to OPcache-ready static file...");
-        if (Config::cache()) {
-            $this->success("Configuration cached directly to `_core/cache/env.php`.");
-        } else {
-            $this->error("Failed to write `_core/cache/env.php`.");
-            return 1;
+        if ($this->hasFlag($args, 'expired')) {
+            $this->success(Cache::prune() . $this->t(' entradas vencidas eliminadas.', ' expired entries removed.'));
+            return 0;
         }
 
-        $this->info("Clearing memory and persistent caches...");
         Cache::clear();
-        $this->success("Dual-tier caches (APCu + Redis fallback) flushed successfully.");
+        $this->success($this->t('Caché limpiada.', 'Cache cleared.'));
 
+        $command = $_SERVER['argv'][1] ?? '';
+        if ($command === 'cache:clear') {
+            return 0;
+        }
+
+        if (Config::cache()) {
+            $this->success($this->t('.env compilado en storage/cache/env.php', '.env compiled to storage/cache/env.php'));
+        }
         if (function_exists('opcache_reset')) {
             @opcache_reset();
-            $this->success("OPcache memory pool re-compiled.");
         }
-
-        $this->success("System optimized for maximum concurrency.");
+        if (Config::$DEBUG) {
+            $this->warning($this->t('APP_DEBUG=true: desactivalo en producción.', 'APP_DEBUG=true: disable it in production.'));
+        }
         return 0;
     }
 }

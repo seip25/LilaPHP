@@ -3,27 +3,24 @@
 declare(strict_types=1);
 
 /**
- * API Root Route (`GET /api` or `GET /api/`).
+ * GET /api — API overview.
+ *
+ * Files in app/routes map 1:1 to URLs: routes/api/users.php → /api/users,
+ * routes/v2/api/products.php → /v2/api/products. Return an array to answer JSON.
  */
 
-use Core\Response;
-use Core\Request;
 use Core\Config;
+use Core\Request;
 
-Request::any([], function () {
-    Response::json([
-        'status'      => 'ok',
-        'engine'      => 'LilaPHP Micro-API Engine',
-        'version'     => '2.0.0',
-        'environment' => Config::$APP_ENV,
-        'debug'       => Config::$DEBUG,
-        'database'    => Config::$DB_TYPE,
-        'timestamp'   => time(),
-        'endpoints'   => [
-            'GET  /api'        => 'API overview and metadata',
-            'GET  /api/health' => 'System diagnostics, database & redis status',
-            'GET  /api/users'  => 'Users resource demo (REST CRUD)',
-        ],
-        'message'     => 'LilaPHP REST API is running and ready.'
-    ]);
-});
+Request::GET(fn () => [
+    'status' => 'ok',
+    'app' => Config::$APP_NAME,
+    'version' => LILAPHP_VERSION,
+    'endpoints' => [
+        'GET /api' => 'This overview',
+        'GET /api/health' => 'Health check (database, cache, PHP)',
+        'GET /api/users' => 'Demo resource (list)',
+        'GET /api/users/{id}' => 'Demo resource (one)',
+        'POST /api/users' => 'Demo resource (validate + create)',
+    ],
+]);

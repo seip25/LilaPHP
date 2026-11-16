@@ -3,72 +3,36 @@
 declare(strict_types=1);
 
 /**
- * Health Diagnostics Route (`GET /api/health`).
- * 
- * Verifies PHP runtime, PDO database connectivity, Redis cache availability,
- * and memory metrics with zero overhead.
+ * GET /api/health — used by `deploy:setup` and uptime monitors.
  */
 
-use Core\Response;
-use Core\Request;
+use Core\Cache;
 use Core\Config;
 use Core\Database;
-use Core\Cache;
+use Core\Request;
+use Core\Response;
 
-Request::GET(['cache' => true, 'cache_ttl' => 10], function () {
-
-    $dbConnected = false;
-    $dbDriver = Config::$DB_TYPE;
-    $dbError = null;
-
+Request::GET(function () {
+    $db = ['driver' => Config::$DB_TYPE, 'connected' => false];
     try {
-        $pdo = Database::getInstance();
-        if ($pdo) {
-            $pdo->query('SELECT 1');
-            $dbConnected = true;
-        }
+        Database::fetchColumn('SELECT 1');
+        $db['connected'] = true;
     } catch (\Throwable $e) {
-        $dbError = $e->getMessage();
+        $db['error'] = Config::$DEBUG ? $e->getMessage() : 'unavailable';
     }
 
-
-    $redisConnected = false;
-    $redisError = null;
-
-    try {
-        $redis = Cache::getRedis();
-        if ($redis !== null) {
-            $redisConnected = true;
-        }
-    } catch (\Throwable $e) {
-        $redisError = $e->getMessage();
-    }
-
-    $opcacheEnabled = function_exists('opcache_get_status') && (opcache_get_status() !== false);
-    $apcuEnabled = function_exists('apcu_enabled') && apcu_enabled();
-
-    $status = ($dbConnected || $dbDriver === 'sqlite') ? 'healthy' : 'degraded';
+    $healthy = $db['connected'];
 
     Response::json([
-        'status'     => $status,
-        'timestamp'  => time(),
-        'php'        => [
-            'version'   => PHP_VERSION,
-            'sapi'      => PHP_SAPI,
-            'opcache'   => $opcacheEnabled,
-            'apcu'      => $apcuEnabled,
-            'memory_mb' => round(memory_get_usage(true) / 1024 / 1024, 2),
+        'status' => $healthy ? 'healthy' : 'degraded',
+        'time' => date('c'),
+        'php' => [
+            'version' => PHP_VERSION,
+            'sapi' => PHP_SAPI,
+            'opcache' => function_exists('opcache_get_status') && is_array(@opcache_get_status(false)),
+            'memory_mb' => round(memory_get_peak_usage(true) / 1048576, 2),
         ],
-        'database'   => [
-            'driver'    => $dbDriver,
-            'connected' => $dbConnected,
-            'error'     => Config::$DEBUG ? $dbError : null,
-        ],
-        'redis'      => [
-            'host'      => Config::$REDIS_HOST,
-            'connected' => $redisConnected,
-            'error'     => Config::$DEBUG ? $redisError : null,
-        ],
-        'uptime_sec' => defined('LILAPHP_START_TIME') ? round(microtime(true) - LILAPHP_START_TIME, 4) : 0,
-    ]);
+        'database' => $db,
+        'cache' => Cache::resolve(),
+    ], $healthy ? 200 : 503, ['Cache-Control' => 'no-store']);
 });

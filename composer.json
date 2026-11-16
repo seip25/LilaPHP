@@ -1,63 +1,56 @@
 {
   "name": "seip25/lila-php",
-  "description": "Ultra-fast, zero-dependency PHP 8.4+ micro-API framework with decoupled static frontend, Lila.js reactive SPA engine, Bluebird CSS, multi-driver DB, and universal AI engine (DeepSeek, Gemini, OpenAI, Claude, Ollama).",
+  "description": "Minimal PHP framework: file-based pages with server actions, SPA navigation without writing JavaScript (Bluebird), SQLite by default, one-command Linux deploy (systemd + Nginx + HTTPS), FrankenPHP single binary and Tauri desktop apps.",
   "type": "project",
-  "keywords": [
-    "php",
-    "api",
-    "rest-api",
-    "micro-framework",
-    "ai",
-    "llm",
-    "deepseek",
-    "gemini",
-    "openai",
-    "anthropic",
-    "spa",
-    "lila-js",
-    "bluebird-css",
-    "opcache",
-    "apcu",
-    "redis",
-    "fastcgi",
-    "high-performance"
-  ],
+  "keywords": ["php", "framework", "micro-framework", "file-based-routing", "spa", "server-actions", "sqlite", "frankenphp", "tauri", "desktop", "tailwind"],
   "homepage": "https://seip25.github.io/LilaPHP/",
   "license": "MIT",
   "authors": [
-    {
-      "name": "Seip",
-      "homepage": "https://github.com/seip25"
-    }
+    { "name": "Seip", "homepage": "https://github.com/seip25" }
   ],
   "support": {
     "issues": "https://github.com/seip25/LilaPHP/issues",
-    "source": "https://github.com/seip25/LilaPHP"
+    "source": "https://github.com/seip25/LilaPHP",
+    "docs": "https://seip25.github.io/LilaPHP/"
+  },
+  "require": {
+    "php": "~8.3.36 || ~8.4.27 || >=8.5.12",
+    "ext-pdo": "*",
+    "ext-mbstring": "*",
+    "ext-openssl": "*",
+    "ext-json": "*"
+  },
+  "suggest": {
+    "ext-pdo_sqlite": "Default database driver",
+    "ext-pdo_mysql": "MySQL support",
+    "ext-curl": "Core\\Http and Core\\AI",
+    "ext-apcu": "Shared RAM cache (CACHE_DRIVER=apcu)",
+    "ext-redis": "Redis cache/queue (optional)",
+    "workerman/workerman": "WebSocket server (php cli.php ws:serve)"
   },
   "autoload": {
     "psr-4": {
       "Core\\": "_core/",
+      "Cli\\": "_core/cli/",
       "Models\\": "app/models/",
-      "Cli\\": "_core/cli/"
+      "Services\\": "app/services/",
+      "Middleware\\": "app/middleware/",
+      "Sockets\\": "app/sockets/"
     },
-    "files": [
-      "_core/helpers.php"
-    ]
-  },
-  "require": {
-    "php": ">=8.4"
-  },
-  "suggest": {
-    "ext-pdo_mysql": "Required for MySQL database connection pooling.",
-    "ext-pdo_sqlite": "Optional for portable SQLite database storage.",
-    "ext-apcu": "Recommended for zero-latency shared RAM caching.",
-    "ext-redis": "Recommended for distributed caching and background job queues.",
-    "ext-opcache": "Required for permanent in-memory preloading in production.",
-    "ext-curl": "Required for Core\\Http client and Core\\AI LLM requests."
+    "files": ["_core/helpers.php"]
   },
   "scripts": {
-    "doctor": "php cli.php doctor",
-    "health": "php cli.php health"
+    "post-create-project-cmd": [
+      "@php -r \"file_exists('.env') || copy('.env_example', '.env');\"",
+      "@php cli.php key:generate --force",
+      "@php cli.php migrate --yes --quiet"
+    ],
+    "dev": "@php cli.php dev",
+    "doctor": "@php cli.php doctor"
+  },
+  "config": {
+    "process-timeout": 0,
+    "sort-packages": true
   },
   "minimum-stability": "stable",
   "prefer-stable": true

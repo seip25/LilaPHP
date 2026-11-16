@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="es" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Páginas y acciones · LilaPHP</title>
+  <meta name="description" content="app/pages: rutas por archivo, page(), action(), validate(), fail(), redirect(), parámetros, layouts, SEO y caché de HTML.">
+  <link rel="canonical" href="https://seip25.github.io/LilaPHP/pages.html">
+  <meta property="og:title" content="Páginas y acciones · LilaPHP">
+  <meta property="og:description" content="app/pages: rutas por archivo, page(), action(), validate(), fail(), redirect(), parámetros, layouts, SEO y caché de HTML.">
+  <meta property="og:image" content="https://seip25.github.io/LilaPHP/assets/lila.png">
+  <link rel="icon" href="favicon.ico">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+  <link rel="stylesheet" href="assets/docs.css">
+  <script>try{var t=localStorage.getItem('lila-docs-theme');if(t)document.documentElement.setAttribute('data-theme',t);else if(matchMedia('(prefers-color-scheme: light)').matches)document.documentElement.setAttribute('data-theme','light')}catch(e){}</script>
+</head>
+<body>
+<header id="d-header"></header>
+<div class="d-layout">
+  <aside class="d-sidebar" id="d-sidebar"></aside>
+  <main class="d-main">
+    <article class="d-content">
+<h1>Páginas y acciones</h1>
+<p class="lead">Una página es un archivo PHP en <code>app/pages</code>: la ruta, la lógica, las acciones de los formularios y el HTML viven juntos.</p>
+
+<h2>Rutas por archivo</h2>
+<table>
+  <tr><th>Archivo</th><th>URL</th></tr>
+  <tr><td><code>app/pages/index.php</code></td><td><code>/</code></td></tr>
+  <tr><td><code>app/pages/precios.php</code></td><td><code>/precios</code></td></tr>
+  <tr><td><code>app/pages/panel/index.php</code></td><td><code>/panel</code></td></tr>
+  <tr><td><code>app/pages/clientes/[id].php</code></td><td><code>/clientes/42</code> → <code>$id = '42'</code></td></tr>
+  <tr><td><code>app/pages/clientes/[id]/facturas.php</code></td><td><code>/clientes/42/facturas</code></td></tr>
+  <tr><td><code>app/pages/docs/[...slug].php</code></td><td><code>/docs/a/b/c</code> → <code>$slug = 'a/b/c'</code></td></tr>
+  <tr><td><code>app/pages/_404.php</code>, <code>_error.php</code></td><td>Páginas de error (no son rutas)</td></tr>
+</table>
+<ul>
+  <li>Archivos y carpetas que empiezan con <code>_</code> son privados: nunca responden a una URL.</li>
+  <li>Las coincidencias exactas ganan a las dinámicas: <code>clientes/nuevo.php</code> gana a <code>clientes/[id].php</code>.</li>
+  <li>Si una URL existe en <code>pages</code> y en <code>routes</code>, gana <code>pages</code>. Ver <a href="routes.html">Rutas y APIs</a>.</li>
+  <li>Los parámetros están como variables (<code>$id</code>) y con <code>param('id')</code>. Siempre son strings: casteá con <code>(int)</code>.</li>
+</ul>
+
+<h2>Anatomía de una página</h2>
+<div class="code" data-lang="php" data-title="app/pages/productos/[id].php"><textarea>
+<?php
+use Core\UI;
+use Models\Producto;
+
+// 1) Metadatos, layout, middleware, caché
+page([
+    'title' => 'Producto',
+    'layout' => 'admin',
+    'middleware' => [Middleware\Auth::class],
+]);
+
+// 2) Datos (cortá temprano con abort())
+$producto = Producto::find((int) $id) ?? abort(404, 'El producto no existe');
+page(['title' => $producto->nombre]);         // page() se puede llamar varias veces
+
+// 3) Acciones (solo se ejecutan en el POST que las nombra)
+action('guardar', function () use ($producto) {
+    $data = validate(['nombre' => 'required|max_length:100', 'precio' => 'required|numeric']);
+    $producto->fill($data)->save();
+    redirect('/productos', 'Producto actualizado');
+});
+?>
+<!-- 4) HTML -->
+<h1><?= e($producto->nombre) ?></h1>
+<?= UI::form(['action' => 'guardar'], function () use ($producto) { ?>
+    <?= UI::input('nombre', 'Nombre', ['value' => $producto->nombre]) ?>
+    <?= UI::input('precio', 'Precio', ['type' => 'number', 'value' => $producto->precio]) ?>
+    <?= UI::button('Guardar', ['type' => 'submit']) ?>
+<?php }) ?>
+</textarea></div>
+
+<div class="callout"><strong>Escapá siempre</strong><p>Usá <code>&lt;?= e($valor) ?&gt;</code> para cualquier dato que venga del usuario o de la base. Los componentes <code>UI::*</code> ya escapan sus textos.</p></div>
+
+<h2>page(): metadatos y opciones</h2>
+<table>
+  <tr><th>Clave</th><th>Ejemplo</th><th>Efecto</th></tr>
+  <tr><td><code>title</code></td><td><code>'Precios · Mi app'</code></td><td><code>&lt;title&gt;</code>, se actualiza al navegar</td></tr>
+  <tr><td><code>description</code>, <code>keywords</code>, <code>robots</code></td><td><code>'noindex'</code></td><td>Meta tags</td></tr>
+  <tr><td><code>canonical</code></td><td><code>true</code> o URL</td><td><code>true</code> = <code>APP_URL</code> + ruta actual</td></tr>
+  <tr><td><code>image</code></td><td><code>'/images/og.png'</code></td><td>Open Graph + Twitter card</td></tr>
+  <tr><td><code>jsonLD</code></td><td>array</td><td><code>&lt;script type="application/ld+json"&gt;</code> por página</td></tr>
+  <tr><td><code>layout</code></td><td><code>'admin'</code> / <code>false</code></td><td>Archivo de <code>app/layouts</code>. Por defecto <code>app</code></td></tr>
+  <tr><td><code>middleware</code></td><td><code>[Middleware\Auth::class]</code></td><td>Se ejecutan al llamar <code>page()</code></td></tr>
+  <tr><td><code>cache</code></td><td><code>300</code></td><td>Cachea el HTML final N segundos (solo GET, nunca en dev)</td></tr>
+  <tr><td><code>userKey</code></td><td><code>Auth::id()</code></td><td>Separa la caché por usuario</td></tr>
+  <tr><td><code>head</code></td><td>HTML</td><td>Tags extra en el <code>&lt;head&gt;</code></td></tr>
+  <tr><td>cualquier otra</td><td><code>'menu' => 'ventas'</code></td><td>Disponible en el layout como <code>$meta['menu']</code></td></tr>
+</table>
+
+<h3>Caché de páginas</h3>
+<p>Con <code>'cache' => 300</code> se guarda el HTML completo. El token CSRF y los toasts se inyectan en cada request, así que los formularios siguen funcionando y no se filtran datos entre usuarios. Si el contenido depende del usuario (por ejemplo el header muestra su nombre), agregá <code>'userKey' => (string) (Auth::id() ?? 'guest')</code>.</p>
+
+<h2>action(): acciones de servidor</h2>
+<p>Una acción se ejecuta cuando llega un <code>POST</code> a la misma URL con su nombre (header <code>X-Bluebird-Action</code> que manda el cliente, o el campo oculto <code>_action</code> para formularios sin JavaScript). El token CSRF se valida automáticamente antes.</p>
+<div class="code" data-lang="php"><textarea>
+action('eliminar', function (array $input) {      // $input = todo el input (JSON, POST, query)
+    Nota::find((int) $input['id'])?->delete();
+    return ['message' => 'Nota eliminada'];        // ← lo que devuelve decide la respuesta
+});
+</textarea></div>
+
+<table>
+  <tr><th>La acción...</th><th>Con Bluebird (fetch)</th><th>Formulario sin JS</th></tr>
+  <tr><td><code>redirect('/x', 'Guardado')</code></td><td>Navega a <code>/x</code> sin recargar y muestra el toast</td><td>302 a <code>/x</code> + toast</td></tr>
+  <tr><td><code>return ['message' => '...']</code></td><td>JSON → toast de éxito</td><td>Vuelve a la página anterior + toast</td></tr>
+  <tr><td><code>return ['redirect' => '/x']</code></td><td>Navega a <code>/x</code></td><td>302 a <code>/x</code></td></tr>
+  <tr><td><code>return '&lt;li&gt;...&lt;/li&gt;'</code></td><td>Fragmento HTML (se inserta con <code>data-bb-partial</code>)</td><td>Se muestra el HTML</td></tr>
+  <tr><td><code>fail('Mensaje', $errores)</code></td><td>422 JSON: toast + campos marcados</td><td>Vuelve atrás con <code>old()</code> y <code>errors()</code></td></tr>
+  <tr><td><code>return null</code></td><td><code>{status: success}</code>, o re-renderiza la página si pidió parcial</td><td>Vuelve a la página anterior</td></tr>
+</table>
+
+<p>Un <code>&lt;form method="post"&gt;</code> común sin <code>_action</code> ejecuta la acción llamada <code>default</code>.</p>
+
+<h2>Validación</h2>
+<div class="code" data-lang="php"><textarea>
+action('registrar', function () {
+    $data = validate([
+        'nombre' => 'required|min_length:2|max_length:100',
+        'email' => 'required|email|unique:users,email',
+        'edad' => 'integer|min:18',
+        'password' => 'required|min_length:8|confirmed',   // compara con password_confirmation
+        'plan' => 'in:basic,pro',
+    ]);
+    // $data trae solo los campos validados, ya sin espacios extra
+});
+</textarea></div>
+<p><code>validate()</code> llama a <code>fail()</code> si algo no pasa. Reglas disponibles en <a href="database.html#validacion">Validación</a>.</p>
+
+<h3>Errores sin JavaScript</h3>
+<p>Los componentes <code>UI::input()</code> ya muestran el valor anterior y el error. A mano:</p>
+<div class="code" data-lang="php"><textarea>
+<input name="email" value="<?= e(old('email')) ?>" class="...">
+<?= field_error('email') ?>   <!-- <p data-bb-error-for="email">...</p> -->
+</textarea></div>
+<p>Bluebird usa el mismo <code>data-bb-error-for</code> para pintar los errores que vienen por fetch, así que el HTML es uno solo para los dos casos.</p>
+
+<h2>Layouts</h2>
+<p>Un layout recibe tres variables obligatorias: <code>$head</code> (title, meta, canonical, JSON-LD, CSRF), <code>$bodyAttrs</code> (<code>data-layout="..."</code>) y <code>$outlet</code> (la página).</p>
+<div class="code" data-lang="php" data-title="app/layouts/app.php"><textarea>
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <?= $head ?>
+    <?= \Core\View::tailwind() ?>
+</head>
+<body <?= $bodyAttrs ?> class="min-h-screen">
+    <?= component('header') ?>
+    <main class="mx-auto max-w-6xl p-6">
+        <?= $outlet ?>
+    </main>
+    <script src="<?= asset('/js/bluebird-client.js') ?>" data-persist="true"></script>
+</body>
+</html>
+</textarea></div>
+<p>Todo lo que está fuera de <code>$outlet</code> (header, menú, scripts) queda montado al navegar entre páginas del mismo layout. Cuando cambia el layout (por ejemplo de <code>/login</code> a <code>/panel</code>) se reemplaza el <code>&lt;body&gt;</code> completo, igual sin recargar. También tenés <code>$meta</code>, <code>$title</code>, <code>$layout</code> y <code>$content</code> (la página sin envolver).</p>
+
+<h2>Componentes propios</h2>
+<div class="code" data-lang="php" data-title="app/components/precio.php"><textarea>
+<?php /** @var float $monto @var string $moneda */ ?>
+<span class="font-mono"><?= e($moneda ?? 'UYU') ?> <?= number_format((float) $monto, 2, ',', '.') ?></span>
+</textarea></div>
+<div class="code" data-lang="php"><textarea>
+<?= component('precio', ['monto' => 1250.5]) ?>
+
+<!-- con contenido interno ($slot) -->
+<?= component('card', ['title' => 'Resumen'], function () { ?>
+    <p>Contenido</p>
+<?php }) ?>
+</textarea></div>
+
+<h2>Errores</h2>
+<ul>
+  <li><code>abort(404)</code>, <code>abort(403, 'Sin permiso')</code>: corta la página y muestra <code>app/pages/_404.php</code> o <code>_error.php</code> (variables <code>$status</code> y <code>$message</code>). En una API o un fetch responde JSON.</li>
+  <li>Excepciones no capturadas: en desarrollo ves una página con el código y el stack trace; en producción un 500 genérico y el detalle en <code>storage/logs/AAAA-MM-DD/error.log</code>.</li>
+</ul>
+
+<h2>Responder sin layout</h2>
+<div class="code" data-lang="php" data-title="app/pages/exportar.php"><textarea>
+<?php
+page(['middleware' => [Middleware\Auth::class]]);
+
+// Las páginas también pueden responder otra cosa y terminar ahí:
+Core\Response::file(storage_path('reportes/mensual.pdf'), 'reporte.pdf');
+</textarea></div>
+<p>Para endpoints que nunca devuelven HTML, preferí <a href="routes.html">app/routes</a>.</p>
+    </article>
+  </main>
+  <aside class="d-toc" id="d-toc"></aside>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/nginx.min.js"></script>
+<script src="assets/docs.js"></script>
+</body>
+</html>

@@ -7,57 +7,224 @@ namespace Cli;
 use Core\Config;
 
 /**
- * Code Scaffolding Generator Command.
- * 
- * Supports generating Models, REST API Resources, Web Routes, and CRUD Views with Bluebird UI.
- * 
- * @package Cli
+ * Code generators.
+ *
+ *   php cli.php make:page contacto                 app/pages/contacto.php
+ *   php cli.php make:page clientes/[id] --layout=admin --auth
+ *   php cli.php make:route webhooks/stripe         app/routes/webhooks/stripe.php
+ *   php cli.php make:api productos                 app/routes/api/productos.php (REST)
+ *   php cli.php make:model Producto --fields=nombre:string,precio:decimal,activo:bool
+ *   php cli.php make:crud Producto --fields=nombre:string,precio:decimal
+ *   php cli.php make:component card
+ *   php cli.php make:middleware Admin
+ *   php cli.php make:job enviar_email
  */
 class Make extends Command
 {
-    /**
-     * Executes code generation.
-     * 
-     * @param array $args Command arguments
-     * @return int
-     */
     public function run(array $args): int
     {
-        $type = strtolower($args[0] ?? '');
-        $name = trim($args[1] ?? '');
-        $flags = array_slice($args, 2);
+        $type = strtolower((string) ($args[0] ?? ''));
+        $name = trim((string) ($args[1] ?? ''), '/');
+        $rest = array_slice($args, 2);
 
-        if ($name === '') {
-            return $this->printUsage();
+        if ($name === '' || str_contains($name, '..')) {
+            return $this->usage();
         }
 
         return match ($type) {
-            'model' => $this->makeModel($name),
-            'route' => $this->makeRoute($name),
-            'api'   => $this->makeApi($name),
-            'crud'  => $this->makeCrud($name, in_array('--embed', $flags, true)),
-            default => $this->printUsage()
+            'page' => $this->page($name, $rest),
+            'route' => $this->route($name),
+            'api' => $this->api($name),
+            'model' => $this->model($name, $rest),
+            'crud' => $this->crud($name, $rest),
+            'component' => $this->write("app/components/{$name}.php", $this->componentStub($name)),
+            'middleware' => $this->write('app/middleware/' . $this->studly($name) . '.php', $this->middlewareStub($this->studly($name))),
+            'job' => $this->write("app/jobs/{$name}.php", $this->jobStub($name)),
+            default => $this->usage(),
         };
     }
 
-    /**
-     * Generates a new Model class in app/models/.
-     * 
-     * @param string $name
-     * @return int
-     */
-    public function makeModel(string $name): int
+    private function usage(): int
     {
-        $className = ucfirst(basename($name));
-        $file = Config::$DIR_APP . "/models/{$className}.php";
+        $this->line('make:page <path> [--layout=admin] [--auth] · make:route <path> · make:api <name>');
+        $this->line('make:model <Name> [--fields=a:string,b:int] · make:crud <Name> [--fields=...]');
+        $this->line('make:component <name> · make:middleware <Name> · make:job <name>');
+        return 1;
+    }
 
-        if (file_exists($file)) {
-            $this->error("Model `{$className}` already exists at {$file}");
+    private function write(string $relative, string $content, bool $force = false): int
+    {
+        $file = Config::$DIR_PROJECT . '/' . $relative;
+        if (is_file($file) && !$force) {
+            $this->warning($this->t("Ya existe {$relative} (no se sobrescribe)", "{$relative} already exists (not overwritten)"));
             return 1;
         }
+        @mkdir(dirname($file), 0775, true);
+        file_put_contents($file, $content);
+        $this->success($relative);
+        return 0;
+    }
 
-        $table = strtolower($className) . 's';
-        $code = <<<PHP
+    // ------------------------------------------------------------------
+
+    private function page(string $path, array $args): int
+    {
+        $layout = (string) ($this->option($args, 'layout') ?: 'app');
+        $auth = $this->hasFlag($args, 'auth') || $layout === 'admin';
+        $base = basename($path);
+        if (str_starts_with($base, '[') && str_contains($path, '/')) {
+            $base = basename(dirname($path));
+        }
+        $title = ucfirst(str_replace(['-', '_', '[', ']'], ' ', $base));
+        $meta = "    'title' => " . var_export(trim($title), true) . ",\n";
+        if ($layout !== 'app') {
+            $meta .= "    'layout' => " . var_export($layout, true) . ",\n";
+        }
+        if ($auth) {
+            $meta .= "    'middleware' => [Middleware\\Auth::class],\n";
+        }
+        $params = '';
+        if (preg_match_all('/\[(\w+)\]/', $path, $m)) {
+            foreach ($m[1] as $p) {
+                $params .= "/** @var string \${$p} Route parameter (also param('{$p}')) */\n";
+            }
+        }
+
+        $stub = <<<PHP
+<?php
+
+use Core\\UI;
+
+{$params}
+page([
+{$meta}]);
+
+// Server actions: <form data-bb-form data-bb-action="guardar"> or UI::form(['action' => 'guardar'], ...)
+action('guardar', function (array \$input) {
+    \$data = validate(['nombre' => 'required|max_length:100']);
+    return ['message' => 'Guardado'];
+});
+?>
+<h1 class="text-2xl font-semibold text-slate-900 dark:text-white">{$title}</h1>
+
+PHP;
+        return $this->write("app/pages/{$path}.php", $stub);
+    }
+
+    private function route(string $path): int
+    {
+        $url = '/' . preg_replace('#/index$#', '', $path);
+        $stub = <<<PHP
+<?php
+
+declare(strict_types=1);
+
+use Core\\Request;
+
+// {$url}
+Request::GET(fn () => ['status' => 'ok']);
+
+Request::POST(function () {
+    \$data = validate(['name' => 'required']);
+    return ['status' => 'success', 'data' => \$data];
+});
+
+PHP;
+        return $this->write("app/routes/{$path}.php", $stub);
+    }
+
+    private function api(string $name): int
+    {
+        $table = strtolower($name);
+        $stub = <<<PHP
+<?php
+
+declare(strict_types=1);
+
+/**
+ * REST resource /api/{$table}
+ *
+ *   GET    /api/{$table}        list (paginated: ?page=1&per_page=20)
+ *   GET    /api/{$table}/5      show
+ *   POST   /api/{$table}        create
+ *   PUT    /api/{$table}/5      update
+ *   DELETE /api/{$table}/5      delete
+ */
+
+use Core\\Request;
+use Core\\Response;
+
+\$rules = ['nombre' => 'required|max_length:150'];
+
+Request::GET(function () {
+    if ((\$id = param('id')) !== null) {
+        return DB::fetch('SELECT * FROM {$table} WHERE id = ?', [\$id]) ?? Response::error('Not found', 404);
+    }
+    \$page = max(1, (int) input('page', 1));
+    \$per = min(100, max(1, (int) input('per_page', 20)));
+    return [
+        'data' => DB::fetchAll('SELECT * FROM {$table} ORDER BY id DESC LIMIT ' . \$per . ' OFFSET ' . ((\$page - 1) * \$per)),
+        'meta' => ['page' => \$page, 'per_page' => \$per, 'total' => DB::count('{$table}')],
+    ];
+});
+
+Request::POST(function () use (\$rules) {
+    \$id = DB::insert('{$table}', validate(\$rules));
+    Response::json(['status' => 'success', 'id' => \$id], 201);
+});
+
+Request::PUT(function () use (\$rules) {
+    \$id = param('id') ?? Response::error('id required', 400);
+    DB::update('{$table}', validate(\$rules), 'id = ?', [\$id]);
+    return ['status' => 'success'];
+});
+
+Request::DELETE(function () {
+    \$id = param('id') ?? Response::error('id required', 400);
+    DB::delete('{$table}', 'id = ?', [\$id]);
+    return ['status' => 'success'];
+});
+
+PHP;
+        return $this->write("app/routes/api/{$table}.php", $stub);
+    }
+
+    /**
+     * @return array<string, string> field => type
+     */
+    private function fields(array $args): array
+    {
+        $raw = (string) ($this->option($args, 'fields') ?: 'nombre:string');
+        $fields = [];
+        foreach (array_filter(array_map('trim', explode(',', $raw))) as $def) {
+            [$field, $type] = array_pad(explode(':', $def, 2), 2, 'string');
+            if (preg_match('/^[a-z_][a-z0-9_]*$/i', $field)) {
+                $fields[$field] = strtolower($type);
+            }
+        }
+        return $fields ?: ['nombre' => 'string'];
+    }
+
+    private function model(string $name, array $args): int
+    {
+        $class = $this->studly($name);
+        $table = $this->plural($this->snake($class));
+        $fields = $this->fields($args);
+
+        $schema = "            'id' => ['type' => 'int', 'autoIncrement' => true, 'primaryKey' => true, 'nullable' => false],\n";
+        $rules = '';
+        foreach ($fields as $field => $type) {
+            $extra = match ($type) {
+                'string' => ", 'length' => 150",
+                'bool', 'boolean' => ", 'default' => 0",
+                default => '',
+            };
+            $nullable = in_array($type, ['text', 'json', 'date'], true) ? 'true' : 'false';
+            $schema .= "            '{$field}' => ['type' => '{$type}', 'nullable' => {$nullable}{$extra}],\n";
+            $rules .= "        '{$field}' => '" . $this->ruleFor($type, $nullable === 'false') . "',\n";
+        }
+
+        $stub = <<<PHP
 <?php
 
 declare(strict_types=1);
@@ -65,372 +232,238 @@ declare(strict_types=1);
 namespace Models;
 
 /**
- * {$className} Model.
- * 
- * @package Models
+ * Table `{$table}`. Run `php cli.php migrate` after editing getSchema().
  */
-class {$className} extends BaseModel
+class {$class} extends BaseModel
 {
     protected string \$table = '{$table}';
 
-    public ?int \$id = null;
-    public string \$name = '';
-    public ?string \$created_at = null;
-    public ?string \$updated_at = null;
-
     protected array \$rules = [
-        'name' => 'required|min_length:2|max_length:100'
-    ];
+{$rules}    ];
 
     public static function getSchema(): array
     {
         return [
-            'id' => [
-                'type' => 'int',
-                'unsigned' => true,
-                'nullable' => false,
-                'autoIncrement' => true,
-                'primaryKey' => true
-            ],
-            'name' => [
-                'type' => 'string',
-                'length' => 100,
-                'nullable' => false
-            ],
-            'created_at' => [
-                'type' => 'timestamp',
-                'nullable' => false,
-                'default' => 'CURRENT_TIMESTAMP'
-            ],
-            'updated_at' => [
-                'type' => 'timestamp',
-                'nullable' => false,
-                'default' => 'CURRENT_TIMESTAMP'
-            ]
-        ];
+{$schema}        ];
     }
 }
-PHP;
 
-        file_put_contents($file, $code);
-        $this->success("Created Model: `{$className}` -> `app/models/{$className}.php`");
-        return 0;
+PHP;
+        return $this->write("app/models/{$class}.php", $stub);
     }
 
-    /**
-     * Generates a file-based Web Route in app/routes/.
-     * 
-     * @param string $path
-     * @return int
-     */
-    public function makeRoute(string $path): int
+    private function crud(string $name, array $args): int
     {
-        $cleanPath = trim($path, '/');
-        $file = Config::$DIR_APP . "/routes/{$cleanPath}.php";
-        $dir = dirname($file);
+        $class = $this->studly($name);
+        $plural = $this->plural($this->snake($class));
+        $fields = $this->fields($args);
+        $this->model($class, $args);
 
-        if (!is_dir($dir)) {
-            mkdir($dir, 0777, true);
+        $rules = [];
+        $inputs = '';
+        $editInputs = '';
+        $columns = "        'id' => '#',\n";
+        foreach ($fields as $field => $type) {
+            $label = ucfirst(str_replace('_', ' ', $field));
+            $rules[] = "'{$field}' => '" . $this->ruleFor($type, !in_array($type, ['text', 'json', 'date', 'bool', 'boolean'], true)) . "'";
+            $columns .= "        '{$field}' => '{$label}',\n";
+            [$create, $edit] = match ($type) {
+                'text' => ["UI::textarea('{$field}', '{$label}')", "UI::textarea('{$field}', '{$label}', ['value' => \$item->{$field}])"],
+                'bool', 'boolean' => ["UI::checkbox('{$field}', '{$label}')", "UI::checkbox('{$field}', '{$label}', ['checked' => (bool) \$item->{$field}])"],
+                'int', 'integer', 'bigint', 'decimal', 'money', 'float' => ["UI::input('{$field}', '{$label}', ['type' => 'number', 'attrs' => ['step' => 'any']])", "UI::input('{$field}', '{$label}', ['type' => 'number', 'value' => \$item->{$field}, 'attrs' => ['step' => 'any']])"],
+                'date' => ["UI::input('{$field}', '{$label}', ['type' => 'date'])", "UI::input('{$field}', '{$label}', ['type' => 'date', 'value' => \$item->{$field}])"],
+                default => ["UI::input('{$field}', '{$label}', ['required' => true])", "UI::input('{$field}', '{$label}', ['value' => \$item->{$field}, 'required' => true])"],
+            };
+            $inputs .= "    <?= {$create} ?>\n";
+            $editInputs .= "            <?= {$edit} ?>\n";
         }
-
-        if (file_exists($file)) {
-            $this->error("Route file already exists at {$file}");
-            return 1;
+        $rulesStr = implode(', ', $rules);
+        $boolFields = array_keys(array_filter($fields, static fn ($t) => in_array($t, ['bool', 'boolean'], true)));
+        $boolFix = '';
+        foreach ($boolFields as $b) {
+            $boolFix .= "    \$data['{$b}'] = input('{$b}') ? 1 : 0;\n";
         }
+        $title = ucfirst(str_replace('_', ' ', $plural));
 
-        $viewName = $cleanPath;
-        $code = <<<PHP
+        $index = <<<PHP
 <?php
 
-declare(strict_types=1);
+use Core\\UI;
+use Models\\{$class};
 
-use Core\Request;
-use Core\View;
+page([
+    'title' => '{$title}',
+    'layout' => 'admin',
+    'middleware' => [Middleware\\Auth::class],
+]);
 
-Request::GET(function () {
-    View::render('{$viewName}', [
-        'title' => '{$cleanPath}',
-    ]);
-});
-PHP;
+\$rules = [{$rulesStr}];
 
-        file_put_contents($file, $code);
-        $this->success("Created Web Route: `/{$cleanPath}` -> `app/routes/{$cleanPath}.php`");
-        return 0;
-    }
-
-    /**
-     * Generates a complete REST API resource in app/routes/api/.
-     * 
-     * @param string $name
-     * @return int
-     */
-    public function makeApi(string $name): int
-    {
-        $className = ucfirst(basename($name));
-        $resource = strtolower($className) . 's';
-        $file = Config::$DIR_APP . "/routes/api/{$resource}.php";
-        $dir = dirname($file);
-
-        if (!is_dir($dir)) {
-            mkdir($dir, 0777, true);
-        }
-
-        if (file_exists($file)) {
-            $this->error("API resource already exists at {$file}");
-            return 1;
-        }
-
-        $code = <<<PHP
-<?php
-
-declare(strict_types=1);
-
-use Core\Request;
-use Core\Response;
-use Core\Validate;
-use Models\\{$className};
-
-\$id = \$_GET['id'] ?? (\$_SERVER['ROUTE_ID'] ?? null);
-
-Request::GET(function () use (\$id) {
-    if (\$id !== null && \$id !== '') {
-        \$item = {$className}::find((int)\$id);
-        if (!\$item) {
-            Response::error("Resource with ID `{\$id}` not found", 404);
-        }
-        Response::json(['status' => 'success', 'data' => \$item]);
-    }
-
-    \$limit = (int)(\$_GET['limit'] ?? 25);
-    \$page = (int)(\$_GET['page'] ?? 1);
-    \$items = {$className}::paginate(\$page, \$limit);
-
-    Response::json([
-        'status' => 'success',
-        'data'   => \$items['data'] ?? [],
-        'meta'   => \$items['meta'] ?? []
-    ]);
+action('crear', function () use (\$rules) {
+    \$data = validate(\$rules);
+{$boolFix}    (new {$class}(\$data))->save();
+    redirect('/panel/{$plural}', 'Registro creado');
 });
 
-Request::POST(function () {
-    \$body = Request::json();
-    \$instance = new {$className}();
-    \$rules = \$instance->getRules();
-
-    if (!empty(\$rules)) {
-        \$errors = Validate::check(\$body, \$rules);
-        if (!empty(\$errors)) {
-            Response::error('Validation failed', 422, \$errors);
-        }
-    }
-
-    \$created = {$className}::create(\$body);
-    Response::json([
-        'status'  => 'success',
-        'message' => 'Resource created successfully',
-        'data'    => \$created
-    ], 201);
+action('eliminar', function (array \$input) {
+    {$class}::find((int) (\$input['id'] ?? 0))?->delete() ?? fail('No existe', [], 404);
+    return ['message' => 'Registro eliminado'];
 });
 
-Request::PUT(function () use (\$id) {
-    if (\$id === null || \$id === '') {
-        Response::error('ID is required for update', 400);
-    }
-
-    \$item = {$className}::find((int)\$id);
-    if (!\$item) {
-        Response::error("Resource with ID `{\$id}` not found", 404);
-    }
-
-    \$body = Request::json();
-    \$instance = new {$className}();
-    \$rules = \$instance->getRules();
-
-    if (!empty(\$rules)) {
-        \$errors = Validate::check(\$body, \$rules);
-        if (!empty(\$errors)) {
-            Response::error('Validation failed', 422, \$errors);
-        }
-    }
-
-    \$item->fill(\$body);
-    \$item->save();
-
-    Response::json([
-        'status'  => 'success',
-        'message' => 'Resource updated successfully',
-        'data'    => \$item
-    ]);
-});
-
-Request::DELETE(function () use (\$id) {
-    if (\$id === null || \$id === '') {
-        Response::error('ID is required for deletion', 400);
-    }
-
-    \$item = {$className}::find((int)\$id);
-    if (!\$item) {
-        Response::error("Resource with ID `{\$id}` not found", 404);
-    }
-
-    \$item->delete();
-    Response::json([
-        'status'  => 'success',
-        'message' => "Resource `{\$id}` deleted successfully"
-    ]);
-});
-PHP;
-
-        file_put_contents($file, $code);
-        $this->success("Created REST API Resource: `/api/{$resource}` -> `app/routes/api/{$resource}.php`");
-        return 0;
-    }
-
-    /**
-     * Generates a CRUD DataTable view and web route using Bluebird UI.
-     * 
-     * @param string $name
-     * @param bool $embed Whether to omit standard layout wrapper for iframe embedding
-     * @return int
-     */
-    public function makeCrud(string $name, bool $embed = false): int
-    {
-        $className = ucfirst(basename($name));
-        $resource = strtolower($className) . 's';
-
-        $routeFile = Config::$DIR_APP . "/routes/{$resource}.php";
-        $viewFile = Config::$DIR_APP . "/views/{$resource}.php";
-
-        $layoutOption = $embed ? "'layout' => false," : "";
-
-        $routeCode = <<<PHP
-<?php
-
-declare(strict_types=1);
-
-use Core\Request;
-use Core\View;
-
-Request::GET(function () {
-    View::render('{$resource}', [
-        'title' => '{$className} Management',
-        {$layoutOption}
-    ]);
-});
-PHP;
-
-        if (!file_exists($routeFile)) {
-            file_put_contents($routeFile, $routeCode);
-            $this->success("Created Route: `/{$resource}` -> `app/routes/{$resource}.php`");
-        }
-
-        $embedHeader = $embed ? '<link rel="stylesheet" href="/css/bluebird.css">' : '';
-
-        $viewCode = <<<PHP
-<?php
-
-declare(strict_types=1);
-
-use Core\View;
-
-\$title = View::escape(\$title ?? '{$className} Management');
-\$csrfField = \$csrf_input ?? '';
-
-echo View::html(function () use (\$title, \$csrfField) {
-    return <<<HTML
-{$embedHeader}
-<div class="crud-container" style="padding: 1.5rem 0;">
-    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem;">
-        <h1 style="font-size: 1.75rem; font-weight: 700; margin: 0; color: #f8fafc;">{\$title}</h1>
-        <button id="btn-create" class="btn btn-primary" style="padding: 0.5rem 1rem; background: #0284c7; color: #fff; border: none; border-radius: 6px; cursor: pointer; font-weight: 600;">+ New {$className}</button>
-    </div>
-
-    <div style="background: #1e293b; border: 1px solid #334155; border-radius: 8px; overflow: hidden;">
-        <table class="table" style="width: 100%; border-collapse: collapse; text-align: left;">
-            <thead>
-                <tr style="background: #0f172a; border-bottom: 1px solid #334155; color: #94a3b8; font-size: 0.875rem;">
-                    <th style="padding: 0.75rem 1rem;">ID</th>
-                    <th style="padding: 0.75rem 1rem;">Name</th>
-                    <th style="padding: 0.75rem 1rem;">Created At</th>
-                    <th style="padding: 0.75rem 1rem; text-align: right;">Actions</th>
-                </tr>
-            </thead>
-            <tbody id="datatable-body" style="color: #cbd5e1; font-size: 0.9rem;">
-                <tr>
-                    <td colspan="4" style="padding: 2rem; text-align: center; color: #64748b;">Loading data from /api/{$resource}...</td>
-                </tr>
-            </tbody>
-        </table>
-    </div>
-
-    <form id="csrf-form" style="display: none;">
-        {\$csrfField}
-    </form>
+\$items = array_map(static fn ({$class} \$m) => \$m->toArray(), {$class}::all('1=1 ORDER BY id DESC'));
+?>
+<div class="mb-6 flex items-center justify-between gap-3">
+    <h1 class="text-2xl font-semibold text-slate-900 dark:text-white">{$title}</h1>
+    <?= UI::button('Nuevo', ['modal' => 'nuevo-{$plural}']) ?>
 </div>
 
-<script>
-document.addEventListener('DOMContentLoaded', async () => {
-    try {
-        const res = await fetch('/api/{$resource}');
-        if (res.ok) {
-            const result = await res.json();
-            const items = result.data || [];
-            const tbody = document.getElementById('datatable-body');
-            if (items.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="4" style="padding: 2rem; text-align: center; color: #64748b;">No records found.</td></tr>';
-                return;
-            }
-            tbody.innerHTML = items.map(item => `
-                <tr style="border-bottom: 1px solid #334155;">
-                    <td style="padding: 0.75rem 1rem;">\${item.id}</td>
-                    <td style="padding: 0.75rem 1rem; font-weight: 600; color: #f8fafc;">\${item.name || ''}</td>
-                    <td style="padding: 0.75rem 1rem; color: #94a3b8;">\${item.created_at || 'N/A'}</td>
-                    <td style="padding: 0.75rem 1rem; text-align: right;">
-                        <button onclick="deleteRecord(\${item.id})" style="padding: 0.25rem 0.6rem; background: #dc2626; color: #fff; border: none; border-radius: 4px; cursor: pointer; font-size: 0.8rem;">Delete</button>
-                    </td>
-                </tr>
-            `).join('');
-        }
-    } catch (e) {}
-});
+<?= UI::datatable(\$items, [
+{$columns}], [
+    'edit' => ['href' => '/panel/{$plural}/{id}'],
+    'delete' => ['action' => 'eliminar', 'confirm' => '¿Eliminar #{id}?'],
+]) ?>
 
-async function deleteRecord(id) {
-    if (!confirm('Are you sure you want to delete record #' + id + '?')) return;
-    const csrfToken = document.getElementById('_csrf')?.value || '';
-    const res = await fetch('/api/{$resource}/' + id, {
-        method: 'DELETE',
-        headers: { 'X-CSRF-TOKEN': csrfToken }
-    });
-    if (res.ok) {
-        location.reload();
-    } else {
-        alert('Failed to delete record.');
-    }
-}
-</script>
-HTML;
-});
+<?= UI::modal('nuevo-{$plural}', 'Nuevo', UI::form(['action' => 'crear'], function () { ?>
+{$inputs}    <?= UI::button('Guardar', ['type' => 'submit']) ?>
+<?php })) ?>
+
 PHP;
 
-        file_put_contents($viewFile, $viewCode);
-        $this->success("Created CRUD View: `{$resource}` -> `app/views/{$resource}.php`" . ($embed ? " (Embed Mode)" : ""));
+        $edit = <<<PHP
+<?php
+
+use Core\\UI;
+use Models\\{$class};
+
+/** @var string \$id */
+
+page(['title' => 'Editar', 'layout' => 'admin', 'middleware' => [Middleware\\Auth::class]]);
+
+\$item = {$class}::find((int) \$id) ?? abort(404);
+\$rules = [{$rulesStr}];
+
+action('guardar', function () use (\$item, \$rules) {
+    \$data = validate(\$rules);
+{$boolFix}    \$item->fill(\$data)->save();
+    redirect('/panel/{$plural}', 'Cambios guardados');
+});
+?>
+<a href="/panel/{$plural}" class="text-sm text-slate-500">← Volver</a>
+<h1 class="mt-2 mb-6 text-2xl font-semibold text-slate-900 dark:text-white">Editar #<?= e(\$item->id) ?></h1>
+
+<div class="max-w-2xl">
+    <?= UI::card('', UI::form(['action' => 'guardar'], function () use (\$item) { ?>
+{$editInputs}            <?= UI::button('Guardar', ['type' => 'submit']) ?>
+    <?php })) ?>
+</div>
+
+PHP;
+
+        $this->write("app/pages/panel/{$plural}/index.php", $index);
+        $this->write("app/pages/panel/{$plural}/[id].php", $edit);
+        $this->info($this->t("Siguiente: php cli.php migrate y agregá /panel/{$plural} al menú en app/layouts/admin.php", "Next: php cli.php migrate and add /panel/{$plural} to the menu in app/layouts/admin.php"));
         return 0;
     }
 
-    /**
-     * Prints CLI help for code generator.
-     * 
-     * @return int
-     */
-    private function printUsage(): int
+    private function componentStub(string $name): string
     {
-        $this->error("Invalid make target.");
-        echo "Usage:" . PHP_EOL;
-        echo "  php cli.php make model <Name>        Generate model in app/models/" . PHP_EOL;
-        echo "  php cli.php make route <path>        Generate web route in app/routes/" . PHP_EOL;
-        echo "  php cli.php make api <Name>          Generate REST API resource in app/routes/api/" . PHP_EOL;
-        echo "  php cli.php make crud <Name> [--embed] Generate DataTable CRUD view & route" . PHP_EOL;
-        return 1;
+        return <<<PHP
+<?php
+/**
+ * Usage: <?= component('{$name}', ['title' => 'Hola']) ?>
+ *
+ * @var string \$title
+ * @var string \$slot  Inner HTML (third argument of component())
+ */
+?>
+<div class="rounded-xl border border-slate-200 p-4 dark:border-slate-800">
+    <h3 class="font-semibold"><?= e(\$title ?? '') ?></h3>
+    <?= \$slot ?>
+</div>
+
+PHP;
+    }
+
+    private function middlewareStub(string $class): string
+    {
+        return <<<PHP
+<?php
+
+declare(strict_types=1);
+
+namespace Middleware;
+
+/**
+ * page(['middleware' => [Middleware\\{$class}::class]]) or Request::GET([Middleware\\{$class}::class], fn () => ...)
+ * Return false to deny (403), or end the request yourself with redirect()/abort().
+ */
+class {$class}
+{
+    public static function handle(): bool
+    {
+        return true;
+    }
+}
+
+PHP;
+    }
+
+    private function jobStub(string $name): string
+    {
+        return <<<PHP
+<?php
+
+/**
+ * Job `{$name}` — queue it with Core\\Task::dispatch('{$name}', [...]).
+ * Runs in `php cli.php task:work`. Return false to retry.
+ *
+ * @var array \$payload
+ */
+
+\\Core\\Logger::info('Job {$name}', \$payload);
+
+return true;
+
+PHP;
+    }
+
+    // ------------------------------------------------------------------
+
+    private function ruleFor(string $type, bool $required): string
+    {
+        $base = $required ? 'required|' : '';
+        return rtrim($base . match ($type) {
+            'int', 'integer', 'bigint' => 'integer',
+            'decimal', 'money', 'float', 'double' => 'numeric',
+            'bool', 'boolean' => '',
+            'date' => 'date',
+            'text' => 'max_length:10000',
+            'json' => 'json',
+            default => 'max_length:150',
+        }, '|');
+    }
+
+    private function studly(string $name): string
+    {
+        return str_replace(' ', '', ucwords(str_replace(['-', '_'], ' ', basename($name))));
+    }
+
+    private function snake(string $name): string
+    {
+        return strtolower((string) preg_replace('/(?<!^)[A-Z]/', '_$0', $name));
+    }
+
+    private function plural(string $word): string
+    {
+        if (preg_match('/(s|x|z)$/', $word)) {
+            return $word . 'es';
+        }
+        if (preg_match('/[aeiou]$/', $word)) {
+            return $word . 's';
+        }
+        if (preg_match('/[^aeiou]y$/', $word)) {
+            return substr($word, 0, -1) . 'ies';
+        }
+        return $word . 'es';
     }
 }

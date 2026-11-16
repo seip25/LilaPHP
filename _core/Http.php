@@ -20,10 +20,10 @@ class Http
      * @param string $url Target endpoint URL
      * @param array $headers Optional HTTP header strings
      * @param int $timeout Timeout in seconds (default: 10)
-     * @param bool $sslVerify Enable or disable SSL certificate verification (default: false)
+     * @param bool $sslVerify Enable or disable SSL certificate verification (default: true)
      * @return array<string, mixed> Response map `['status' => int, 'body' => string, 'json' => array|null, 'time_ms' => float]`
      */
-    public static function get(string $url, array $headers = [], int $timeout = 10, bool $sslVerify = false): array
+    public static function get(string $url, array $headers = [], int $timeout = 10, bool $sslVerify = true): array
     {
         return self::send('GET', $url, null, $headers, $timeout, $sslVerify);
     }
@@ -35,10 +35,10 @@ class Http
      * @param mixed $payload Array dictionary (auto JSON encoded) or raw string payload
      * @param array $headers Optional HTTP header strings
      * @param int $timeout Timeout in seconds (default: 10)
-     * @param bool $sslVerify Enable or disable SSL certificate verification (default: false)
+     * @param bool $sslVerify Enable or disable SSL certificate verification (default: true)
      * @return array<string, mixed>
      */
-    public static function post(string $url, mixed $payload = [], array $headers = [], int $timeout = 10, bool $sslVerify = false): array
+    public static function post(string $url, mixed $payload = [], array $headers = [], int $timeout = 10, bool $sslVerify = true): array
     {
         return self::send('POST', $url, $payload, $headers, $timeout, $sslVerify);
     }
@@ -51,10 +51,10 @@ class Http
      * @param mixed $payload Payload data
      * @param array $headers HTTP header strings
      * @param int $timeout Request timeout seconds
-     * @param bool $sslVerify Enable or disable SSL certificate verification (default: false)
+     * @param bool $sslVerify Enable or disable SSL certificate verification (default: true)
      * @return array<string, mixed>
      */
-    public static function send(string $method, string $url, mixed $payload = null, array $headers = [], int $timeout = 10, bool $sslVerify = false): array
+    public static function send(string $method, string $url, mixed $payload = null, array $headers = [], int $timeout = 10, bool $sslVerify = true): array
     {
         $ch = curl_init();
         $start = microtime(true);
@@ -127,10 +127,10 @@ class Http
      * Executes multiple concurrent cURL requests asynchronously.
      * 
      * @param array<string, array> $requests Map of request descriptors `['req1' => ['url' => '...', 'method' => 'GET']]`
-     * @param bool $sslVerify Enable or disable SSL certificate verification (default: false)
+     * @param bool $sslVerify Enable or disable SSL certificate verification (default: true)
      * @return array<string, array> Map of results per request key
      */
-    public static function multi(array $requests, bool $sslVerify = false): array
+    public static function multi(array $requests, bool $sslVerify = true): array
     {
         $mh = curl_multi_init();
         $handles = [];

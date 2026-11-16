@@ -68,11 +68,7 @@ class Benchmark extends Command
      */
     private function resolveBaseUrl(): string
     {
-        if (file_exists('/.dockerenv')) {
-            return 'http://nginx';
-        }
-
-        return Config::$APP_URL;
+        return 'http://' . (Config::$HOST === '0.0.0.0' ? '127.0.0.1' : Config::$HOST) . ':' . Config::$PORT;
     }
 
     /**
@@ -440,6 +436,6 @@ class Benchmark extends Command
         echo "  \033[1;35mP99 Latency    :\033[0m {$snapshot['p99_ms']} ms" . PHP_EOL;
         echo PHP_EOL;
 
-        $this->success("Benchmark completed. Results available for 5 minutes in Redis.");
+        $this->success("Benchmark completed. ");
     }
 }

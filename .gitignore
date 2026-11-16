@@ -1,40 +1,34 @@
-# LilaPHP Root gitignore
-
-# Composer dependencies & locks
+# Dependencies
 vendor/
+node_modules/
 composer.lock
 
-# Environment configurations
+# Environment
 .env
-backend/.env
+.env.bak
 
-# Core framework cache & precompiled static exports
-_core/cache/*
-!_core/cache/.gitkeep
-
-# Application & CLI logs
-_core/logs/*
-!_core/logs/.gitkeep
-*.log
-
-# Docker runtime volumes & local data
-docker/mysql/data/
-docker/redis/data/
-docker/*/logs/
+# Runtime data (keep folder structure)
+storage/*/*
+!storage/*/.gitkeep
 
 # Local databases
 *.sqlite
 *.sqlite3
+*.sqlite-wal
+*.sqlite-shm
 *.db
 
-# OS & IDE generated files
+# Generated deploy files and builds
+deploy/
+build/
+dist/
+desktop/src-tauri/target/
+desktop/src-tauri/binaries/*
+!desktop/src-tauri/binaries/.gitkeep
+
+# OS / IDE
 .DS_Store
 Thumbs.db
 .idea/
 .vscode/
-test/
-node_modules/
-frontend/js/.vite/
-package-lock.json
-/tests
-frontend/js/test.js
+*.log

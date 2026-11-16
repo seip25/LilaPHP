@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="es" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bluebird: SPA sin JavaScript · LilaPHP</title>
+  <meta name="description" content="bluebird-client.js: navegación sin recarga, prefetch, formularios y botones declarativos, acciones, toasts, modales y la API JS para el resto.">
+  <link rel="canonical" href="https://seip25.github.io/LilaPHP/frontend.html">
+  <meta property="og:title" content="Bluebird: SPA sin JavaScript · LilaPHP">
+  <meta property="og:description" content="bluebird-client.js: navegación sin recarga, prefetch, formularios y botones declarativos, acciones, toasts, modales y la API JS para el resto.">
+  <meta property="og:image" content="https://seip25.github.io/LilaPHP/assets/lila.png">
+  <link rel="icon" href="favicon.ico">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+  <link rel="stylesheet" href="assets/docs.css">
+  <script>try{var t=localStorage.getItem('lila-docs-theme');if(t)document.documentElement.setAttribute('data-theme',t);else if(matchMedia('(prefers-color-scheme: light)').matches)document.documentElement.setAttribute('data-theme','light')}catch(e){}</script>
+</head>
+<body>
+<header id="d-header"></header>
+<div class="d-layout">
+  <aside class="d-sidebar" id="d-sidebar"></aside>
+  <main class="d-main">
+    <article class="d-content">
+<h1>Bluebird: SPA sin escribir JavaScript</h1>
+<p class="lead"><code>public/js/bluebird-client.js</code> convierte tus páginas PHP en una SPA: links, formularios y botones funcionan sin recargar, y el servidor sigue renderizando todo el HTML.</p>
+
+<h2>Cómo funciona</h2>
+<ol class="steps">
+  <li>Hacés click en un link interno. Bluebird hace <code>fetch</code> con el header <code>X-Bluebird-Layout: app</code> (el layout que ya está montado).</li>
+  <li>Si la página nueva usa el mismo layout, el servidor responde un documento mínimo: los tags del <code>&lt;head&gt;</code> y el contenido. Si usa otro layout, responde el documento completo.</li>
+  <li>Bluebird reemplaza solo el <code>[data-bb-outlet]</code> (o el <code>&lt;body&gt;</code> si cambió el layout), actualiza <code>title</code>, meta, canonical y JSON-LD, ejecuta los scripts nuevos y hace <code>pushState</code>.</li>
+  <li>Muestra los toasts que dejó el servidor (<code>flash()</code>, <code>redirect('/x', 'Mensaje')</code>).</li>
+</ol>
+<p>Al pasar el mouse por un link se precarga (30 s de vida). Si JavaScript falla o está desactivado, todo sigue funcionando como un sitio PHP clásico.</p>
+
+<h3>Protocolo (por si querés depurar)</h3>
+<table>
+  <tr><th>Header del cliente</th><th>Respuesta del servidor</th></tr>
+  <tr><td><code>X-Bluebird-Client-Router: 1</code> + <code>X-Bluebird-Layout: app</code></td><td>Documento "shell" si el layout coincide; documento completo si no</td></tr>
+  <tr><td><code>X-Bluebird-Partial: 1</code></td><td>Solo el HTML de la página</td></tr>
+  <tr><td><code>X-Bluebird-Action: crear</code> + <code>X-CSRF-Token</code></td><td>Ejecuta <code>action('crear')</code></td></tr>
+  <tr><td><code>X-Bluebird-Prefetch: 1</code></td><td>Página normal (para caché)</td></tr>
+  <tr><td>—</td><td><code>X-Bluebird-Redirect: /url</code> → el cliente navega</td></tr>
+</table>
+
+<h2>Links</h2>
+<table>
+  <tr><th>Atributo</th><th>Efecto</th></tr>
+  <tr><td>(ninguno)</td><td>Links internos navegan sin recargar y se precargan al hover</td></tr>
+  <tr><td><code>data-no-router</code></td><td>Navegación clásica (recarga). También <code>target</code>, <code>download</code>, <code>rel="external"</code></td></tr>
+  <tr><td><code>data-no-prefetch</code></td><td>No precargar (los links a <code>/logout</code> nunca se precargan)</td></tr>
+  <tr><td><code>data-prefetch="viewport"</code></td><td>Precargar cuando el link entra en pantalla</td></tr>
+  <tr><td><code>data-scroll="false"</code></td><td>No volver arriba (ideal para paginación y filtros)</td></tr>
+  <tr><td><code>data-replace="true"</code></td><td><code>replaceState</code> en vez de <code>pushState</code></td></tr>
+  <tr><td><code>data-partial-target="#lista"</code></td><td>Carga la URL como parcial dentro de <code>#lista</code> (con <code>data-push-url="true"</code> cambia la URL)</td></tr>
+  <tr><td><code>data-active-class</code> / <code>data-inactive-class</code></td><td>Clases según si el link es la página actual (<code>data-exact="false"</code> = por prefijo)</td></tr>
+</table>
+
+<h2>Formularios</h2>
+<p>Con <code>UI::form()</code> no escribís atributos a mano, pero esto es lo que genera:</p>
+<div class="code" data-lang="html"><textarea>
+<form method="post" data-bb-form data-bb-action="crear" data-bb-reset="true" data-bb-loading-text="Guardando...">
+  <input type="hidden" name="_csrf" value="...">
+  <input type="hidden" name="_action" value="crear">   <!-- para cuando no hay JS -->
+  <input name="nombre">
+  <p data-bb-error-for="nombre" class="hidden"></p>
+  <button type="submit">Guardar</button>
+</form>
+</textarea></div>
+
+<table>
+  <tr><th>Atributo</th><th>Efecto</th></tr>
+  <tr><td><code>data-bb-form</code></td><td>Activa el envío por fetch</td></tr>
+  <tr><td><code>data-bb-action="nombre"</code></td><td>Llama a <code>action('nombre')</code> de la página (o de <code>action="/url"</code>)</td></tr>
+  <tr><td><code>action</code> / <code>method</code></td><td>Sin <code>data-bb-action</code>: envía a esa URL con ese verbo</td></tr>
+  <tr><td><code>data-bb-reset="true"</code></td><td>Limpia el formulario si sale bien</td></tr>
+  <tr><td><code>data-bb-redirect="/url"</code></td><td>Navega al terminar bien</td></tr>
+  <tr><td><code>data-bb-toast="Texto"</code> / <code>"false"</code></td><td>Mensaje de éxito propio / sin toast</td></tr>
+  <tr><td><code>data-bb-partial="#sel"</code></td><td>Inserta el HTML que devuelve la acción en <code>#sel</code></td></tr>
+  <tr><td><code>data-bb-confirm="¿Seguro?"</code></td><td>Confirmación antes de enviar</td></tr>
+  <tr><td><code>data-bb-loading-text</code>, <code>data-bb-spinner="true"</code></td><td>Estado del botón mientras envía</td></tr>
+  <tr><td><code>data-bb-disable-inputs="true"</code></td><td>Deshabilita los campos mientras envía</td></tr>
+  <tr><td><code>data-bb-extra='{"origen":"web"}'</code></td><td>Datos extra en el payload</td></tr>
+</table>
+<p>Los archivos (<code>&lt;input type="file"&gt;</code>) se envían como <code>multipart/form-data</code> automáticamente. Los errores <code>422</code> marcan cada campo con <code>aria-invalid="true"</code> y llenan <code>[data-bb-error-for]</code>.</p>
+
+<h3>Slots de estado</h3>
+<div class="code" data-lang="html"><textarea>
+<form data-bb-form action="/api/newsletter">
+  <input name="email">
+  <button>Suscribirme</button>
+  <p data-bb-form-slot="loading" class="hidden">Enviando…</p>
+  <p data-bb-form-slot="success" class="hidden">¡Listo!</p>
+  <p data-bb-form-slot="error" class="hidden">Error: <span data-bb-error-message></span></p>
+</form>
+</textarea></div>
+
+<h2>Botones con acciones</h2>
+<div class="code" data-lang="php"><textarea>
+<?= UI::button('Archivar', [
+    'action' => 'archivar',
+    'payload' => ['id' => $nota->id],
+    'confirm' => '¿Archivar la nota?',
+    'loading' => 'Archivando...',
+    'redirect' => '/panel/notas',
+]) ?>
+</textarea></div>
+<p>Genera <code>&lt;button data-bb-button="true" data-bb-btn-action="archivar" data-bb-payload='{"id":5}' ...&gt;</code>. Con <code>'url' => '/api/x', 'method' => 'DELETE'</code> llama a una ruta en vez de una acción.</p>
+<p>Versión mínima sin estado de carga: <code>&lt;button data-action="archivar" data-args='{"id":5}'&gt;</code>.</p>
+
+<h2>Widgets declarativos</h2>
+<table>
+  <tr><th>Atributo</th><th>Efecto</th></tr>
+  <tr><td><code>data-modal-target="id"</code></td><td>Abre el <code>&lt;dialog id="id"&gt;</code>. Cerrar: <code>data-close-modal</code>. Click afuera cierra si tiene <code>data-bb-modal="true"</code></td></tr>
+  <tr><td><code>data-drawer-target="id"</code></td><td>Abre/cierra un drawer. Cerrar: <code>data-drawer-close</code></td></tr>
+  <tr><td><code>data-tab-target="id"</code></td><td>Tabs (contenedor <code>.tabs</code>, paneles <code>.tab-content</code>)</td></tr>
+  <tr><td><code>data-popover-target="id"</code></td><td>Popover</td></tr>
+  <tr><td><code>data-toast="Texto"</code> + <code>data-toast-type</code></td><td>Toast al hacer click (<code>success</code>, <code>error</code>, <code>warning</code>, <code>info</code>)</td></tr>
+  <tr><td><code>data-copy="#elemento"</code> o <code>data-copy="texto"</code></td><td>Copia al portapapeles</td></tr>
+  <tr><td><code>data-confirm="¿Seguro?"</code></td><td>Confirmación en cualquier link o botón</td></tr>
+  <tr><td><code>data-toggle="theme"</code></td><td>Alterna claro/oscuro (se recuerda)</td></tr>
+  <tr><td><code>data-password-toggle</code></td><td>Mostrar/ocultar contraseña</td></tr>
+  <tr><td><code>data-filter-target="#lista"</code></td><td>Input que filtra los hijos de <code>#lista</code> por texto</td></tr>
+  <tr><td><code>textarea[data-auto-resize]</code></td><td>Crece con el contenido</td></tr>
+  <tr><td><code>data-scroll-to="#id"</code></td><td>Scroll suave</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>K</kbd></td><td>Paleta de comandos (configurable con <code>Bluebird.setCommands([{label, url}])</code>)</td></tr>
+  <tr><td><code>main &gt; aside</code></td><td>Se convierte en drawer automático en móvil</td></tr>
+</table>
+
+<h2>Secciones que cargan solas</h2>
+<p>Útil para bloques lentos (estadísticas, gráficos): la página se muestra al instante y el bloque se completa después.</p>
+<div class="code" data-lang="html" data-title="app/pages/panel/index.php"><textarea>
+<div data-bb-fetch="/fragments/stats" data-bb-interval="30000">
+  <p class="text-slate-500">Cargando estadísticas…</p>
+</div>
+</textarea></div>
+<div class="code" data-lang="php" data-title="app/routes/fragments/stats.php"><textarea>
+<?php
+// Un route file que devuelve un string → responde HTML
+Core\Request::GET([Middleware\Auth::class], fn () => Core\UI::stat('Ventas hoy', DB::fetchColumn('SELECT COUNT(*) FROM ventas WHERE fecha = DATE("now")')));
+</textarea></div>
+<p>Opciones: <code>data-bb-interval</code> (ms), <code>data-bb-refresh-event="ventas:actualizadas"</code> (recarga con <code>Bluebird.emit()</code>).</p>
+
+<h2>Scripts en las páginas</h2>
+<p>Los <code>&lt;script&gt;</code> inline de una página se ejecutan cada vez que se navega a ella (aislados para que <code>const</code> no choque). Para código que tiene que correr al cargar cada página usá:</p>
+<div class="code" data-lang="javascript"><textarea>
+Bluebird.onPageLoad(({ url, initial }) => {
+  // se ejecuta en la carga inicial y después de cada navegación
+});
+</textarea></div>
+<p>Elementos con <code>data-persist="true"</code> e <code>id</code> sobreviven a la navegación (un reproductor de audio, un chat). Los scripts del layout llevan <code>data-persist="true"</code> para no re-ejecutarse.</p>
+
+<h2>API JavaScript</h2>
+<table>
+  <tr><th>Función</th><th>Uso</th></tr>
+  <tr><td><code>Bluebird.navigate(url, {replace, scroll})</code></td><td>Navegar por código</td></tr>
+  <tr><td><code>await Bluebird.action('crear', payload, {url, partial})</code></td><td>Llamar a una acción de servidor. Lanza error con <code>.errors</code> si falla</td></tr>
+  <tr><td><code>Bluebird.renderPartial(url, '#sel')</code></td><td>Cargar HTML en un elemento</td></tr>
+  <tr><td><code>Bluebird.toast({title, description, type, duration})</code></td><td>Toast</td></tr>
+  <tr><td><code>Bluebird.modal('id', 'open'|'close')</code>, <code>Bluebird.drawer('id')</code></td><td>Widgets</td></tr>
+  <tr><td><code>Bluebird.on('evento', fn)</code>, <code>Bluebird.emit('evento', data)</code></td><td>Bus de eventos</td></tr>
+  <tr><td><code>Bluebird.store('clave', valor)</code>, <code>Bluebird.subscribe('clave', fn)</code></td><td>Estado global reactivo</td></tr>
+  <tr><td><code>Bluebird.sse('/api/stream', {onMessage})</code></td><td>Server-Sent Events</td></tr>
+  <tr><td><code>Bluebird.showFieldErrors(form, errors)</code></td><td>Pintar errores de validación</td></tr>
+  <tr><td><code>Http(url, 'POST', body)</code></td><td><code>fetch</code> con CSRF y JSON</td></tr>
+  <tr><td><code>$('#id')</code>, <code>$$('.items')</code>, <code>on('.btn', 'click', fn)</code></td><td>Atajos DOM con delegación</td></tr>
+</table>
+<p>Eventos del <code>window</code>: <code>bluebird:navigate</code>, <code>bluebird:page-load</code>, <code>bluebird:partial-load</code>.</p>
+
+<h3>Componentes de cliente (el 10% que necesita JS)</h3>
+<p>Para interactividad pura de cliente (un contador, un carrito local) hay un mini motor reactivo con hooks, sin React:</p>
+<div class="code" data-lang="html"><textarea>
+<div id="contador"></div>
+<script>
+  Bluebird.mount(document.getElementById("contador"), function Contador() {
+    const [n, setN] = useState(0);
+    return html`<button class="btn" onClick=${() => setN(n + 1)}>Clicks: ${n}</button>`;
+  });
+</script>
+</textarea></div>
+
+<h2>Tailwind CSS</h2>
+<p>Los layouts usan <code>&lt;?= \Core\View::tailwind() ?&gt;</code>:</p>
+<ul>
+  <li><strong>Desarrollo</strong>: carga <code>public/js/tailwind.js</code> (build de navegador) e inyecta <code>app/assets/app.css</code>. Cero configuración.</li>
+  <li><strong>Producción</strong>: <code>php cli.php css:build</code> descarga una vez el binario standalone de Tailwind (no necesita Node) y genera <code>public/css/app.css</code> minificado. El layout lo usa automáticamente cuando <code>APP_DEBUG=false</code>.</li>
+</ul>
+<div class="code" data-lang="css" data-title="app/assets/app.css"><textarea>
+@import "tailwindcss";
+@source "../../app";
+@source "../../public/js/bluebird-client.js";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --color-marca: #7c3aed;
+}
+</textarea></div>
+    </article>
+  </main>
+  <aside class="d-toc" id="d-toc"></aside>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/nginx.min.js"></script>
+<script src="assets/docs.js"></script>
+</body>
+</html>

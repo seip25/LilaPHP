@@ -1,124 +1,87 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Cli;
 
-use Core\Database;
 use Core\Config;
-use ReflectionClass;
+use Core\Database;
 
 /**
- * High-performance Automated Schema Migrations (`php cli.php migrate [--refresh]`).
- * 
- * Inspects all API Models (`app/models/*.php`) and synchronizes MySQL schema tables
- * directly without writing tedious boilerplate migration files.
- * 
- * @package Cli
+ * `php cli.php migrate [--fresh] [--quiet]`
+ *
+ * Creates the tables declared by `getSchema()` in app/models/*.php and adds new columns
+ * to existing tables (never drops data). `--fresh` drops every table first (asks unless --yes).
  */
 class Migrate extends Command
 {
-    /**
-     * Executes the automatic schema migration across all discovered models.
-     * 
-     * @param array $args Command arguments (`--refresh`, `--fresh`)
-     * @return int
-     */
     public function run(array $args): int
     {
-        $this->banner("LilaPHP Schema Migration Engine");
+        $quiet = $this->hasFlag($args, 'quiet');
+        $this->assumeYes = $this->hasFlag($args, 'yes', 'y');
 
-        $dbName = Config::$DB_NAME;
-        $setupDb = new Database(dbName: '');
-        if ($setupDb->getConnection() !== null) {
-            $setupDb->createDatabase($dbName);
+        if (!$quiet) {
+            $this->banner($this->t('Migraciones', 'Migrations'));
+        }
+
+        if (in_array(Config::$DB_TYPE, ['mysql', 'pgsql'], true)) {
+            $setup = new Database(dbName: '');
+            if ($setup->getConnection() !== null) {
+                $setup->createDatabase(Config::$DB_NAME);
+            }
         }
 
         $db = new Database();
-        $pdo = $db->getConnection();
-
-        if ($pdo === null) {
-            $this->error("Cannot connect to MySQL at " . Config::$DB_HOST . ":" . Config::$DB_PORT);
+        if ($db->getConnection() === null) {
+            $this->error($this->t('No se pudo conectar a la base (' . Config::$DB_TYPE . '). Revisá .env', 'Could not connect to the database (' . Config::$DB_TYPE . '). Check .env'));
             return 1;
         }
 
-        $this->info("Connected to MySQL DB: `" . Config::$DB_NAME . "`");
-
-        $isFresh = in_array('--refresh', $args, true) || in_array('--fresh', $args, true) || in_array('-f', $args, true) || in_array('-r', $args, true);
-
-        if ($isFresh) {
-            $this->warning("Wiping existing database tables in `" . Config::$DB_NAME . "`...");
-            if ($db->dropAllTables()) {
-                $this->success("All tables dropped successfully.");
-            } else {
-                $this->error("Failed to drop database tables.");
+        if ($this->hasFlag($args, 'fresh', 'refresh')) {
+            if (Config::$APP_ENV === 'production' && !$this->confirm($this->t('¿BORRAR todas las tablas en PRODUCCIÓN?', 'DROP all tables in PRODUCTION?'), false)) {
                 return 1;
             }
+            $db->dropAllTables();
+            $this->warning($this->t('Tablas eliminadas.', 'Tables dropped.'));
         }
 
-        $modelsDir = Config::$DIR_APP . '/models';
-        if (!is_dir($modelsDir)) {
-            $this->error("Models directory not found at: {$modelsDir}");
-            return 1;
-        }
-
-        $files = glob("{$modelsDir}/*.php");
-        $migratedCount = 0;
-
-        foreach ($files as $file) {
-            require_once $file;
-            $className = 'Models\\' . basename($file, '.php');
-
-            if (!class_exists($className) || $className === 'Models\\BaseModel') {
+        $count = 0;
+        foreach (glob(Config::$DIR_APP . '/models/*.php') ?: [] as $file) {
+            $class = 'Models\\' . basename($file, '.php');
+            if (!class_exists($class)) {
+                continue;
+            }
+            $ref = new \ReflectionClass($class);
+            if ($ref->isAbstract() || !$ref->isSubclassOf(\Models\BaseModel::class)) {
                 continue;
             }
 
-            $ref = new ReflectionClass($className);
-            if (!$ref->isSubclassOf('Models\\BaseModel') || $ref->isAbstract()) {
+            $instance = new $class();
+            $table = (fn () => $this->table)->call($instance);
+            $schema = $class::getSchema();
+            if (count($schema) <= 1) {
+                $this->warning("{$class}: getSchema() " . $this->t('vacío, se omite.', 'is empty, skipped.'));
                 continue;
             }
-
-            if (!method_exists($className, 'getSchema')) {
-                $this->warning("Model {$className} has no getSchema() method defined. Skipping.");
-                continue;
+            $schema += [
+                'created_at' => ['type' => 'timestamp', 'nullable' => false, 'default' => 'CURRENT_TIMESTAMP'],
+                'updated_at' => ['type' => 'timestamp', 'nullable' => false, 'default' => 'CURRENT_TIMESTAMP'],
+            ];
+            if ((fn () => $this->softDelete)->call($instance) && !isset($schema['deleted_at'])) {
+                $schema['deleted_at'] = ['type' => 'timestamp', 'nullable' => true];
             }
 
-            $instance = new $className();
-            $table = $instance->table;
-            $schema = $className::getSchema();
-
-            if (!isset($schema['created_at'])) {
-                $schema['created_at'] = [
-                    'type' => 'timestamp',
-                    'nullable' => false,
-                    'default' => 'CURRENT_TIMESTAMP'
-                ];
-            }
-            if (!isset($schema['updated_at'])) {
-                $schema['updated_at'] = [
-                    'type' => 'timestamp',
-                    'nullable' => false,
-                    'default' => 'CURRENT_TIMESTAMP'
-                ];
-            }
-
-            $hasSoftDelete = (fn() => $this->softDelete)->call($instance);
-            if ($hasSoftDelete && !isset($schema['deleted_at'])) {
-                $schema['deleted_at'] = [
-                    'type' => 'timestamp',
-                    'nullable' => true,
-                    'default' => null
-                ];
-            }
-
-            $this->info("Migrating Table: `{$table}` (Model: {$className})...");
             if ($db->createTable($table, $schema)) {
-                $this->success("Table `{$table}` synchronized successfully.");
-                $migratedCount++;
+                $count++;
+                if (!$quiet) {
+                    $this->success("{$table}");
+                }
             } else {
-                $this->error("Failed to synchronize table `{$table}`.");
+                $this->error($this->t("Falló la tabla {$table} (ver storage/logs)", "Table {$table} failed (see storage/logs)"));
             }
         }
 
-        $this->success("Migration process completed. Synchronized {$migratedCount} tables.");
+        $this->success($this->t("{$count} tablas sincronizadas.", "{$count} tables synchronized."));
         return 0;
     }
 }

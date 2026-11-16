@@ -2,61 +2,51 @@
 
 declare(strict_types=1);
 
+/**
+ * Demo REST resource (static data, no database needed).
+ *
+ *   GET    /api/users       list
+ *   GET    /api/users/2     one (trailing segment → param('id'))
+ *   POST   /api/users       validate + create
+ *   DELETE /api/users/2     delete
+ *
+ * Any other verb gets an automatic 405 with the `Allow` header.
+ */
+
 use Core\Request;
 use Core\Response;
 use Core\Validate;
 
-$id = $_GET['id'] ?? ($_SERVER['ROUTE_ID'] ?? null);
-
-$sampleUsers = [
-    ['id' => 1, 'name' => 'Alice Johnson', 'email' => 'alice@example.com', 'role' => 'Admin'],
-    ['id' => 2, 'name' => 'Bob Smith', 'email' => 'bob@example.com', 'role' => 'Developer'],
-    ['id' => 3, 'name' => 'Carol Danvers', 'email' => 'carol@example.com', 'role' => 'Designer'],
+$users = [
+    ['id' => 1, 'name' => 'Alice Johnson', 'email' => 'alice@example.com', 'role' => 'admin'],
+    ['id' => 2, 'name' => 'Bob Smith', 'email' => 'bob@example.com', 'role' => 'user'],
+    ['id' => 3, 'name' => 'Carol Danvers', 'email' => 'carol@example.com', 'role' => 'user'],
 ];
 
-Request::GET(function () use ($id, $sampleUsers) {
-    if ($id !== null && $id !== '') {
-        $user = array_values(array_filter($sampleUsers, fn($u) => (string)$u['id'] === (string)$id))[0] ?? null;
-        if (!$user) {
-            Response::error("User with ID `{$id}` not found", 404);
+Request::GET(['cache' => 30], function () use ($users) {
+    $id = param('id');
+    if ($id === null) {
+        return ['status' => 'success', 'count' => count($users), 'data' => $users];
+    }
+    foreach ($users as $user) {
+        if ((string) $user['id'] === $id) {
+            return ['status' => 'success', 'data' => $user];
         }
-        Response::json(['status' => 'success', 'data' => $user]);
     }
-    Response::json(['status' => 'success', 'count' => count($sampleUsers), 'data' => $sampleUsers]);
+    Response::error("User `{$id}` not found", 404);
 });
 
-Request::POST(function () use ($sampleUsers) {
-    $body = Request::json();
-    $errors = Validate::check($body, [
-        'name'  => 'required|min_length:2',
+Request::POST(function () use ($users) {
+    $body = Validate::assert(input(), [
+        'name' => 'required|min_length:2',
         'email' => 'required|email',
-        'role'  => 'in:Admin,Developer,Designer,User,Computer Scientist'
+        'role' => 'in:admin,user',
     ]);
 
-    if (!empty($errors)) {
-        Response::error('Validation failed', 422, $errors);
-    }
-
-    $newUser = [
-        'id'    => count($sampleUsers) + 1,
-        'name'  => trim((string)$body['name']),
-        'email' => trim((string)$body['email']),
-        'role'  => trim((string)($body['role'] ?? 'User')),
-    ];
-
-    Response::json([
-        'status'  => 'success',
-        'message' => 'User created successfully',
-        'data'    => $newUser
-    ], 201);
+    Response::json(['status' => 'success', 'data' => ['id' => count($users) + 1] + $body + ['role' => 'user']], 201);
 });
 
-Request::DELETE(function () use ($id) {
-    if ($id === null || $id === '') {
-        Response::error('User ID is required for deletion', 400);
-    }
-    Response::json([
-        'status'  => 'success',
-        'message' => "User `{$id}` deleted successfully"
-    ]);
+Request::DELETE(function () {
+    $id = param('id') ?? Response::error('User id is required', 400);
+    return ['status' => 'success', 'message' => "User `{$id}` deleted"];
 });

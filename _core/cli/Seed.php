@@ -1,61 +1,32 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Cli;
 
-use Core\Database;
+use Core\Config;
 
 /**
- * Database Seeder Command (`php cli.php seed`).
- * 
- * Populates tables with initial development or production data.
- * 
- * @package Cli
+ * `php cli.php seed` — runs every `app/seeders/*.php` in alphabetical order.
  */
 class Seed extends Command
 {
-    /**
-     * Executes seed scripts and default record creation.
-     * 
-     * @param array $args Command arguments
-     * @return int
-     */
     public function run(array $args): int
     {
-        $this->banner("LilaPHP Database Seeder");
-
-        $pdo = Database::getInstance();
-        if ($pdo === null) {
-            $this->error("Cannot execute seeders: MySQL connection offline.");
-            return 1;
+        $this->banner('Seeders');
+        $files = glob(Config::$DIR_APP . '/seeders/*.php') ?: [];
+        sort($files);
+        foreach ($files as $file) {
+            $this->info(basename($file));
+            (static function (string $__file): void {
+                require $__file;
+            })($file);
         }
-
-        $baseApp = \Core\Config::$DIR_APP;
-        $seedDirs = array_filter([
-            $baseApp . '/seed',
-            $baseApp . '/seeds',
-            $baseApp . '/seeders'
-        ], 'is_dir');
-
-        $executed = 0;
-        foreach ($seedDirs as $seedsDir) {
-            $seedFiles = glob("{$seedsDir}/*.php");
-            if (!empty($seedFiles)) {
-                sort($seedFiles);
-                foreach ($seedFiles as $seedFile) {
-                    $this->info("Executing seeder: " . basename($seedFile));
-                    require $seedFile;
-                    $executed++;
-                }
-            }
-        }
-
-        if ($executed === 0) {
-            $this->warning("No seeders found in app/seed/, app/seeds/, or app/seeders/.");
+        if ($files === []) {
+            $this->warning($this->t('No hay seeders en app/seeders/.', 'No seeders in app/seeders/.'));
         } else {
-            $this->success("Seeding completed successfully ({$executed} seeder(s) executed).");
+            $this->success(count($files) . ' seeder(s).');
         }
-
         return 0;
     }
 }
-
