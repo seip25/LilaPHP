@@ -336,6 +336,68 @@ server {
           </tr>
         </table>
 
+        <h2>Si falla <code>php cli.php doctor</code></h2>
+        <p>En un VPS nuevo (Ubuntu/Debian), los fallos más comunes al correr <code>php cli.php doctor</code> son por
+          extensiones PHP faltantes o permisos iniciales:</p>
+
+        <h3>Extensiones PHP (<code>mbstring</code>, <code>pdo_sqlite</code>, <code>curl</code>)</h3>
+        <p>LilaPHP requiere <code>pdo</code>, <code>mbstring</code>, <code>openssl</code>, <code>json</code>,
+          <code>fileinfo</code>, <code>session</code> y el driver de tu <code>DB_TYPE</code> (<code>pdo_sqlite</code>
+          por defecto, o <code>pdo_mysql</code> / <code>pdo_pgsql</code>). Además recomienda <code>curl</code> para
+          <code>Http</code> y proveedores de IA.
+        </p>
+        <p>Si instalaste PHP/FrankenPHP desde el repositorio de paquetes <strong><code>php-zts-*</code></strong>
+          (Ubuntu/Debian):</p>
+        <div class="code" data-lang="bash" data-title="Paquetes php-zts (FrankenPHP .deb)"><textarea>
+sudo apt update && sudo apt install -y php-zts-mbstring php-zts-pdo php-zts-pdo-sqlite php-zts-curl
+# Si usás MySQL o PostgreSQL:
+# sudo apt install -y php-zts-pdo-mysql php-zts-pdo-pgsql
+</textarea></div>
+        <p>Si usás el PHP estándar del sistema / PPA de Ondřej Surý (cambiá <code>8.5</code> por tu versión):</p>
+        <div class="code" data-lang="bash" data-title="Paquetes php8.5 estándar"><textarea>
+sudo apt update && sudo apt install -y php8.5-mbstring php8.5-sqlite3 php8.5-curl
+# Si usás MySQL o PostgreSQL:
+# sudo apt install -y php8.5-mysql php8.5-pgsql
+</textarea></div>
+
+        <div class="callout"><strong>Ojo si mezclás <code>php</code> del sistema y FrankenPHP (.deb)</strong>
+          <p><code>php cli.php doctor</code> verifica el binario <code>php</code> de la terminal, pero el paquete
+            <code>.deb</code> de FrankenPHP usa su propio PHP ZTS (<code>/etc/php-zts/conf.d/</code>). Si la CLI
+            funciona pero el servidor web tira <code>Class "PDO" not found</code> o <code>could not find driver</code>,
+            falta instalar los paquetes <code>php-zts-*</code> de arriba y reiniciar el servicio. Podés verificar qué
+            tiene cargado FrankenPHP con:
+            <code>frankenphp php-cli -r "echo implode(', ', get_loaded_extensions()) . PHP_EOL;"</code>
+          </p>
+        </div>
+
+        <h3>Otros avisos de <code>doctor</code></h3>
+        <table>
+          <tr>
+            <th>Aviso</th>
+            <th>Cómo resolverlo</th>
+          </tr>
+          <tr>
+            <td><code>.env no existe</code> / <code>APP_KEY vacía</code></td>
+            <td><code>cp .env_example .env &amp;&amp; php cli.php key:generate</code></td>
+          </tr>
+          <tr>
+            <td><code>.env es legible por otros usuarios</code></td>
+            <td><code>chmod 600 .env</code></td>
+          </tr>
+          <tr>
+            <td><code>storage/* no es escribible</code></td>
+            <td><code>sudo chown -R deploy:deploy storage</code> (el usuario del servicio)</td>
+          </tr>
+          <tr>
+            <td><code>Producción sin CSS compilado</code></td>
+            <td><code>php cli.php css:build</code></td>
+          </tr>
+          <tr>
+            <td><code>Base de datos</code> sin tablas luego de instalar PDO</td>
+            <td><code>php cli.php migrate</code></td>
+          </tr>
+        </table>
+
         <h2>Checklist de producción</h2>
         <ul>
           <li>PHP <strong>8.3.36+ / 8.4.27+ / 8.5.12+</strong> (PHP2Shell), también el de FrankenPHP.</li>
