@@ -91,7 +91,7 @@ DOCKER);
         $project = Config::$DIR_PROJECT;
         $app = $project . '/build/app';
 
-        $this->execShell('rm -rf ' . escapeshellarg($app), false);
+        self::removeTree($app);
         @mkdir($app, 0775, true);
         $this->copyTree($project, $app);
 
@@ -105,6 +105,21 @@ DOCKER);
         file_put_contents("{$app}/.env", $envSource);
 
         return $app;
+    }
+
+    /**
+     * Recursive delete in PHP (works on Windows too).
+     */
+    public static function removeTree(string $dir): void
+    {
+        if (!is_dir($dir)) {
+            return;
+        }
+        $it = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS), \RecursiveIteratorIterator::CHILD_FIRST);
+        foreach ($it as $item) {
+            $item->isDir() && !$item->isLink() ? @rmdir($item->getPathname()) : @unlink($item->getPathname());
+        }
+        @rmdir($dir);
     }
 
     private function copyTree(string $from, string $to): void
