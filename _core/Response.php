@@ -132,13 +132,16 @@ class Response
      */
     public static function redirect(string $url, int $status = 302, ?string $flash = null, string $flashType = 'success'): never
     {
-        if ($flash !== null && $flash !== '') {
+        // Prefetches are speculative: they must not queue (or consume) toasts.
+        if ($flash !== null && $flash !== '' && !Request::isPrefetch()) {
             Session::flash($flashType, $flash);
         }
 
         $url = self::safeUrl($url);
 
-        if (Request::isBluebird()) {
+        // Actions/forms sent with fetch get JSON + X-Bluebird-Redirect (the client navigates).
+        // GET navigations get a real 302: fetch follows it and the client renders the final page.
+        if (Request::isBluebird() && !in_array(Request::getMethod(), ['GET', 'HEAD'], true)) {
             self::json(['status' => 'success', 'redirect' => $url], 200, ['X-Bluebird-Redirect' => $url]);
         }
 

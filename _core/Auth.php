@@ -72,6 +72,8 @@ class Auth
         Session::regenerate();
         Session::set('_auth_id', $user['id'] ?? null);
         Session::set('_auth_user', $user);
+        Session::set('_session_changed', true);
+        Response::header('X-Bluebird-Session', 'changed');
         self::$user = $user;
         self::$loaded = true;
     }
@@ -81,6 +83,8 @@ class Auth
         Session::forget('_auth_id');
         Session::forget('_auth_user');
         Session::regenerate();
+        Session::set('_session_changed', true);
+        Response::header('X-Bluebird-Session', 'changed');
         self::$user = null;
         self::$loaded = true;
     }
@@ -131,10 +135,13 @@ class Auth
         if (self::check()) {
             return;
         }
-        if (Dispatcher::$context === 'routes' || Request::wantsJson()) {
+        // APIs and non-Bluebird JSON clients get 401; pages (also Bluebird actions) go to the login.
+        if (Dispatcher::$context === 'routes' || (Request::wantsJson() && !Request::isBluebird())) {
             Response::error('Unauthorized', 401);
         }
-        Session::set('_intended', Request::uri());
+        if (Request::isSafeMethod() && !Request::isPrefetch()) {
+            Session::set('_intended', Request::uri());
+        }
         Response::redirect($loginUrl, 302, Config::$APP_LANG === 'en' ? 'Please sign in.' : 'Iniciá sesión para continuar.', 'info');
     }
 
