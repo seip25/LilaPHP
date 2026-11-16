@@ -24,7 +24,7 @@
   <main class="d-main">
     <article class="d-content">
 <section class="hero">
-  <span class="badge">v3 · PHP 8.3+ · sin build · sin Docker</span>
+  <span class="badge">v3 · PHP 8.3.36+ · sin build · sin Docker</span>
   <h1>Apps web en PHP que se sienten <span class="grad">como una SPA</span></h1>
   <p class="lead">LilaPHP es un framework chico y directo para paneles, landings, logins y formularios: escribís el 90% en PHP, y la navegación sin recarga, los formularios, toasts, tablas y modales salen solos.</p>
   <div class="actions">
@@ -88,7 +88,9 @@ $clientes = DB::fetchAll('SELECT id, nombre, email FROM clientes ORDER BY id DES
 </div>
 
 <h2 id="instalacion">Instalación</h2>
-<p>Requisitos: <strong>PHP 8.3 o superior</strong> con <code>pdo_sqlite</code>, <code>mbstring</code> y <code>openssl</code> (vienen en casi todas las instalaciones). No hace falta Composer, Node ni Docker.</p>
+<p>Requisitos: <strong>PHP 8.3.36+, 8.4.27+ o 8.5.12+</strong> con <code>pdo_sqlite</code>, <code>mbstring</code> y <code>openssl</code> (vienen en casi todas las instalaciones). No hace falta Composer, Node ni Docker.</p>
+
+<div class="callout danger"><strong>Versiones de PHP seguras (PHP2Shell)</strong><p>Las versiones anteriores a <strong>8.3.36</strong>, <strong>8.4.27</strong> y <strong>8.5.12</strong> son vulnerables a PHP2Shell (CVE-2026-109618 y CVE-2026-109619). Usá esas versiones o superiores, también en el PHP que trae FrankenPHP y en el PHP estático del escritorio. <code>php cli.php doctor</code> y <code>deploy:setup</code> lo verifican.</p></div>
 
 <div class="code" data-lang="bash" data-title="Terminal"><textarea>
 git clone https://github.com/seip25/LilaPHP.git mi-app

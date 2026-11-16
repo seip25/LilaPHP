@@ -20,6 +20,9 @@ class Dev extends Command
         $host = (string) ($this->option($args, 'host') ?: '127.0.0.1');
 
         $this->banner('LilaPHP dev server');
+        if (($min = Doctor::securePhpMinimum(PHP_VERSION)) !== null) {
+            $this->warning($this->t("PHP " . PHP_VERSION . " es vulnerable a PHP2Shell: actualizá a {$min}+ (no lo uses en producción).", "PHP " . PHP_VERSION . " is vulnerable to PHP2Shell: upgrade to {$min}+ (do not use it in production)."));
+        }
         $this->prepareProject();
 
         if (Doctor::isPortOccupied($port, $host === '0.0.0.0' ? '127.0.0.1' : $host)) {

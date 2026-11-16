@@ -105,6 +105,9 @@ Resumen
 </table>
 <p>Opciones: <code>--dry-run</code> genera los archivos en <code>deploy/</code> y muestra los comandos sin ejecutarlos (también pasa si no sos root). <code>--yes</code> acepta todo por defecto (requiere <code>APP_URL</code> con dominio real).</p>
 
+<div class="callout danger"><strong>Versiones de PHP seguras (PHP2Shell)</strong><p>Las versiones anteriores a <strong>8.3.36</strong>, <strong>8.4.27</strong> y <strong>8.5.12</strong> son vulnerables a PHP2Shell (CVE-2026-109618 y CVE-2026-109619). Usá esas versiones o superiores, también en el PHP que trae FrankenPHP y en el PHP estático del escritorio. <code>php cli.php doctor</code> y <code>deploy:setup</code> lo verifican.</p></div>
+<p>Si el PHP elegido (el del sistema para <code>php -S</code>, o el que trae FrankenPHP según <code>frankenphp version</code>) es vulnerable, el asistente lo avisa y por defecto no sigue. Para actualizar FrankenPHP volvé a correr <code>curl https://frankenphp.dev/install.sh | sh</code> y reemplazá <code>/usr/local/bin/frankenphp</code>; para PHP del sistema, <code>apt upgrade</code> (o el PPA de Ondřej Surý en Ubuntu).</p>
+
 <h2>Actualizar</h2>
 <div class="code" data-lang="bash"><textarea>
 sudo php cli.php deploy:update
@@ -224,6 +227,7 @@ server {
 
 <h2>Checklist de producción</h2>
 <ul>
+  <li>PHP <strong>8.3.36+ / 8.4.27+ / 8.5.12+</strong> (PHP2Shell), también el de FrankenPHP.</li>
   <li><code>APP_DEBUG=false</code>, <code>APP_ENV=production</code>, <code>APP_URL</code> con https.</li>
   <li><code>APP_KEY</code> generada y <code>.env</code> con permisos 600.</li>
   <li>Tailwind compilado (<code>php cli.php css:build</code>).</li>

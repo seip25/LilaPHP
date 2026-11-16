@@ -20,6 +20,11 @@ class Doctor extends Command
         $this->banner('Doctor');
 
         $this->check(PHP_VERSION_ID >= 80300, 'PHP ' . PHP_VERSION, 'PHP 8.3+ requerido');
+        $minimum = self::securePhpMinimum(PHP_VERSION);
+        $this->check($minimum === null, 'PHP ' . PHP_VERSION . $this->t(' sin PHP2Shell', ' not affected by PHP2Shell'), $this->t(
+            'PHP ' . PHP_VERSION . " es vulnerable a PHP2Shell (CVE-2026-109618/109619): actualizá a {$minimum} o superior",
+            'PHP ' . PHP_VERSION . " is vulnerable to PHP2Shell (CVE-2026-109618/109619): upgrade to {$minimum} or newer"
+        ));
         foreach (['pdo', 'mbstring', 'openssl', 'json', 'fileinfo', 'session'] as $ext) {
             $this->check(extension_loaded($ext), "ext-{$ext}", "ext-{$ext} " . $this->t('falta', 'missing'));
         }
@@ -63,6 +68,13 @@ class Doctor extends Command
 
         $franken = $this->which('frankenphp');
         $this->soft($franken !== null, 'FrankenPHP ' . ($franken ?? ''), $this->t('FrankenPHP no instalado (opcional): curl https://frankenphp.dev/install.sh | sh', 'FrankenPHP not installed (optional): curl https://frankenphp.dev/install.sh | sh'));
+        if ($franken !== null && ($embedded = self::frankenphpPhpVersion($franken)) !== null) {
+            $fMin = self::securePhpMinimum($embedded);
+            $this->check($fMin === null, "FrankenPHP PHP {$embedded}" . $this->t(' sin PHP2Shell', ' not affected by PHP2Shell'), $this->t(
+                "FrankenPHP trae PHP {$embedded}, vulnerable a PHP2Shell: actualizá FrankenPHP (PHP {$fMin}+)",
+                "FrankenPHP bundles PHP {$embedded}, vulnerable to PHP2Shell: upgrade FrankenPHP (PHP {$fMin}+)"
+            ));
+        }
         $this->soft(!self::isPortOccupied(Config::$PORT), $this->t('Puerto ', 'Port ') . Config::$PORT . ' ' . $this->t('libre', 'free'), $this->t('Puerto ', 'Port ') . Config::$PORT . ' ' . $this->t('en uso (¿la app ya está corriendo?)', 'in use (is the app already running?)'));
 
         $free = @disk_free_space(Config::$DIR_PROJECT);
@@ -92,6 +104,37 @@ class Doctor extends Command
     private function soft(bool $ok, string $label, string $warning): void
     {
         $ok ? $this->success($label) : $this->warning($warning);
+    }
+
+    /**
+     * First patched release for PHP2Shell (CVE-2026-109618 / CVE-2026-109619) per minor version.
+     */
+    public const SECURE_PHP = ['8.2' => '8.2.35', '8.3' => '8.3.36', '8.4' => '8.4.27', '8.5' => '8.5.12'];
+
+    /**
+     * Returns the minimum patched version when `$version` is vulnerable, or null when it is safe.
+     */
+    public static function securePhpMinimum(string $version): ?string
+    {
+        if (!preg_match('/^(\d+)\.(\d+)\.(\d+)/', $version, $m)) {
+            return null;
+        }
+        $minor = "{$m[1]}.{$m[2]}";
+        $patched = self::SECURE_PHP[$minor] ?? null;
+        if ($patched === null) {
+            // Older than 8.2: unsupported; newer than 8.5: assumed patched.
+            return version_compare($minor, '8.2', '<') ? self::SECURE_PHP['8.3'] : null;
+        }
+        return version_compare("{$m[1]}.{$m[2]}.{$m[3]}", $patched, '<') ? $patched : null;
+    }
+
+    /**
+     * PHP version embedded in a FrankenPHP binary (`frankenphp version`), or null if unknown.
+     */
+    public static function frankenphpPhpVersion(string $binary): ?string
+    {
+        $out = (string) @shell_exec(escapeshellarg($binary) . ' version 2>&1');
+        return preg_match('/PHP\s+(\d+\.\d+\.\d+)/', $out, $m) ? $m[1] : null;
     }
 
     public static function isPortOccupied(int $port, string $host = '127.0.0.1'): bool

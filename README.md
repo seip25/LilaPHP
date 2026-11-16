@@ -40,7 +40,9 @@ $clientes = DB::fetchAll('SELECT id, nombre, email FROM clientes ORDER BY id DES
 
 ## Inicio rápido
 
-Requisitos: PHP 8.3+ con `pdo_sqlite`, `mbstring` y `openssl`.
+Requisitos: **PHP 8.3.36+, 8.4.27+ o 8.5.12+** con `pdo_sqlite`, `mbstring` y `openssl`.
+
+> ⚠️ **PHP2Shell (CVE-2026-109618 / CVE-2026-109619):** las versiones anteriores a 8.3.36, 8.4.27 y 8.5.12 son vulnerables. Aplica también al PHP que trae FrankenPHP y al PHP estático de la app de escritorio. `php cli.php doctor` y `deploy:setup` lo verifican; Composer no instala el paquete con versiones vulnerables.
 
 ```bash
 git clone https://github.com/seip25/LilaPHP.git mi-app

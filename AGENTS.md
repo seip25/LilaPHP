@@ -1,6 +1,6 @@
 # LilaPHP — Guide for AI agents and developers
 
-LilaPHP is a minimal PHP 8.3+ framework. Most of an app is **pages** (`app/pages`), each one a single
+LilaPHP is a minimal PHP framework (PHP 8.3.36+ / 8.4.27+ / 8.5.12+: earlier patch releases are vulnerable to PHP2Shell, CVE-2026-109618/109619; see `Cli\Doctor::SECURE_PHP`). Most of an app is **pages** (`app/pages`), each one a single
 PHP file with route + logic + server actions + HTML. `public/js/bluebird-client.js` turns them into a SPA
 (partial navigation, declarative forms/buttons, toasts) without writing JavaScript.
 

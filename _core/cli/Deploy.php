@@ -109,6 +109,18 @@ class Deploy extends Command
             'php' => $this->t('PHP built-in server (php -S, tráfico bajo, sin dependencias)', 'PHP built-in server (php -S, low traffic, no dependencies)'),
         ], $franken !== null ? 'frankenphp' : 'php');
 
+        // PHP2Shell (CVE-2026-109618 / CVE-2026-109619): never deploy a vulnerable PHP.
+        $runtimePhp = $runtime === 'frankenphp' && $franken !== null ? Doctor::frankenphpPhpVersion($franken) : ($runtime === 'php' ? PHP_VERSION : null);
+        if ($runtimePhp !== null && ($min = Doctor::securePhpMinimum($runtimePhp)) !== null) {
+            $this->error($this->t(
+                "PHP {$runtimePhp} (" . ($runtime === 'frankenphp' ? 'FrankenPHP' : 'php') . ") es vulnerable a PHP2Shell (CVE-2026-109618/109619). Actualizá a {$min} o superior antes de publicar.",
+                "PHP {$runtimePhp} (" . ($runtime === 'frankenphp' ? 'FrankenPHP' : 'php') . ") is vulnerable to PHP2Shell (CVE-2026-109618/109619). Upgrade to {$min} or newer before going live."
+            ));
+            if (!$this->confirm($this->t('¿Continuar igual? (no recomendado)', 'Continue anyway? (not recommended)'), false)) {
+                return 1;
+            }
+        }
+
         $user = $this->ask($this->t('Usuario Linux que ejecuta la app', 'Linux user that runs the app'), $this->defaultUser());
         if ($this->isRoot && !$this->userExists($user)) {
             if ($this->confirm($this->t("El usuario '{$user}' no existe. ¿Crearlo (sin login)?", "User '{$user}' does not exist. Create it (no login)?"))) {
