@@ -1,0 +1,31 @@
+<?php
+
+use Core\UI;
+
+page([
+    'title' => 'Nosotros · LilaPHP',
+    'description' => 'La filosofía de LilaPHP: simple, rápido y mantenible.',
+    'canonical' => true,
+]);
+?>
+<article class="mx-auto max-w-3xl">
+    <h1 class="text-3xl font-bold text-slate-900 dark:text-white">Por qué LilaPHP</h1>
+    <p class="mt-4 text-slate-500 dark:text-slate-400">
+        Muchos proyectos son paneles, landings y formularios para 10–50 usuarios por día. No necesitan 200 MB de RAM ni un pipeline de build.
+    </p>
+
+    <div class="mt-8">
+        <?= UI::tabs([
+            'Simple' => '<p>Un archivo por página. Lo que ves en <code>app/pages</code> es lo que responde el servidor.</p>',
+            'Rápido' => '<p>Sin framework pesado: OPcache, caché de HTML por página y navegación parcial del lado del cliente.</p>',
+            'Portable' => '<p>php -S, php-fpm o FrankenPHP. En la web o como app de escritorio con SQLite local.</p>',
+        ]) ?>
+    </div>
+
+    <div class="mt-8 flex flex-wrap gap-2">
+        <?= UI::button('Abrir modal', ['modal' => 'demo-modal', 'variant' => 'secondary']) ?>
+        <?= UI::button('Toast', ['variant' => 'ghost', 'attrs' => ['data-toast' => 'Hola desde un data-attribute', 'data-toast-type' => 'success']]) ?>
+    </div>
+
+    <?= UI::modal('demo-modal', 'Modal nativo', '<p>Un <code>&lt;dialog&gt;</code> generado con <code>UI::modal()</code>.</p>', UI::button('Cerrar', ['variant' => 'secondary', 'attrs' => ['data-close-modal' => true]])) ?>
+</article>

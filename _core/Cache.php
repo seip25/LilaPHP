@@ -4,133 +4,242 @@ declare(strict_types=1);
 
 namespace Core;
 
-use Redis;
-use RedisException;
-
 /**
- * High-performance Dual-Level Cache manager (RAM APCu + Redis Cluster/DB).
- * 
- * Implements tiered memory and persistent caching with automatic fallback:
- * - `api()`: Uses PHP native APCu shared RAM for zero-latency API computations.
- * - `db()`: Uses Redis cluster/container for shared state with APCu fallback.
- * 
- * @package Core
+ * Multi-driver cache: `apcu` (shared RAM), `redis`, `file` (storage/cache/data) and `memory` (per process).
+ *
+ * The default driver is CACHE_DRIVER from .env (`file` if unset). A driver that is not available
+ * falls back to `file`, so cached data is always shared between requests and processes.
+ * Redis is only contacted when it is explicitly configured (CACHE_DRIVER=redis or driver: 'redis').
  */
 class Cache
 {
-    private static ?Redis $redisInstance = null;
+    private static ?\Redis $redisInstance = null;
     private static bool $redisAttempted = false;
-    private static array $memoryFallback = [];
+    /** @var array<string, array{data: mixed, expire: int}> */
+    private static array $memory = [];
 
     /**
-     * Executes or retrieves cached data using APCu RAM (or memory fallback).
-     * 
-     * @param string $key Cache key identifier
-     * @param callable $callback Generator callback if cache miss occurs
-     * @param int $ttl Time to live in seconds (default: 300)
-     * @return mixed
+     * Returns the cached value or computes, stores and returns it.
      */
+    public static function remember(string $key, int $ttl, callable $callback, ?string $driver = null): mixed
+    {
+        $hit = self::get($key, $miss = new \stdClass(), $driver);
+        if ($hit !== $miss) {
+            return $hit;
+        }
+        $value = $callback();
+        self::set($key, $value, $ttl, $driver);
+        return $value;
+    }
+
+    /** @deprecated Use remember(). APCu/RAM tier. */
     public static function api(string $key, callable $callback, int $ttl = 300): mixed
     {
-        if (function_exists('apcu_enabled') && apcu_enabled()) {
-            $cached = apcu_fetch($key, $success);
-            if ($success) {
-                return $cached;
-            }
-            $data = $callback();
-            apcu_store($key, $data, $ttl);
-            return $data;
-        }
-
-        if (isset(self::$memoryFallback[$key])) {
-            $exp = self::$memoryFallback[$key]['expire'];
-            if ($exp === 0 || $exp > time()) {
-                return self::$memoryFallback[$key]['data'];
-            }
-        }
-
-        $data = $callback();
-        self::$memoryFallback[$key] = [
-            'data' => $data,
-            'expire' => $ttl === 0 ? 0 : time() + $ttl
-        ];
-        return $data;
+        return self::remember($key, $ttl, $callback, 'apcu');
     }
 
-    /**
-     * Executes or retrieves cached data using Redis DB (with APCu fallback on connection error).
-     * 
-     * @param string $key Cache key identifier
-     * @param callable $callback Generator callback if cache miss occurs
-     * @param int $ttl Time to live in seconds (default: 300, 0 = forever)
-     * @return mixed
-     */
+    /** @deprecated Use remember(). Redis tier with fallback. */
     public static function db(string $key, callable $callback, int $ttl = 300): mixed
     {
-        $redis = self::getRedis();
-        if ($redis !== null) {
-            try {
-                $cached = $redis->get($key);
-                if ($cached !== false && $cached !== null) {
-                    $decoded = json_decode($cached, true);
-                    if (json_last_error() === JSON_ERROR_NONE && (is_array($decoded) || $decoded === true || $decoded === false || ($decoded === null && $cached === 'null'))) {
-                        return $decoded;
+        return self::remember($key, $ttl, $callback, 'redis');
+    }
+
+    public static function get(string $key, mixed $default = null, ?string $driver = null): mixed
+    {
+        switch (self::resolve($driver)) {
+            case 'apcu':
+                $value = apcu_fetch($key, $ok);
+                return $ok ? $value : $default;
+            case 'redis':
+                try {
+                    $raw = self::getRedis()?->get($key);
+                    if (is_string($raw)) {
+                        $value = @unserialize($raw, ['allowed_classes' => false]);
+                        return $value === false && $raw !== serialize(false) ? $default : $value;
                     }
-                    return $cached;
+                    return $default;
+                } catch (\Throwable $e) {
+                    Logger::warning('Redis get failed: ' . $e->getMessage());
+                    return self::fileGet($key, $default);
                 }
-
-                $data = $callback();
-                $serialized = is_scalar($data) ? (string) $data : json_encode($data, JSON_UNESCAPED_UNICODE);
-                if ($ttl === 0) {
-                    $redis->set($key, $serialized);
-                } else {
-                    $redis->setex($key, $ttl, $serialized);
+            case 'memory':
+                $item = self::$memory[$key] ?? null;
+                if ($item !== null && ($item['expire'] === 0 || $item['expire'] > time())) {
+                    return $item['data'];
                 }
-                return $data;
-            } catch (RedisException $e) {
-                Logger::warning("Redis execution error for key {$key}, falling back to APCu: " . $e->getMessage());
-            }
+                return $default;
+            default:
+                return self::fileGet($key, $default);
         }
-
-        return self::api("db_fb_{$key}", $callback, $ttl);
     }
 
     /**
-     * Stores a value directly into the specified cache tier.
-     * 
-     * @param string $key Cache key identifier
-     * @param mixed $value Value to store
-     * @param int $ttl Time to live in seconds (default: 300, 0 = forever)
-     * @param string $driver Target driver ('apcu' or 'redis')
-     * @return bool
+     * Stores a value. TTL 0 = no expiration.
      */
+    public static function set(string $key, mixed $value, int $ttl = 300, ?string $driver = null): bool
+    {
+        switch (self::resolve($driver)) {
+            case 'apcu':
+                return apcu_store($key, $value, max(0, $ttl));
+            case 'redis':
+                try {
+                    $redis = self::getRedis();
+                    if ($redis !== null) {
+                        $payload = serialize($value);
+                        return (bool) ($ttl > 0 ? $redis->setex($key, $ttl, $payload) : $redis->set($key, $payload));
+                    }
+                } catch (\Throwable $e) {
+                    Logger::warning('Redis set failed: ' . $e->getMessage());
+                }
+                return self::fileSet($key, $value, $ttl);
+            case 'memory':
+                self::$memory[$key] = ['data' => $value, 'expire' => $ttl > 0 ? time() + $ttl : 0];
+                return true;
+            default:
+                return self::fileSet($key, $value, $ttl);
+        }
+    }
+
+    /**
+     * Atomically increments a counter (rate limits, stats) and returns the new value.
+     */
+    public static function increment(string $key, int $ttl = 60, ?string $driver = null): int
+    {
+        $resolved = self::resolve($driver);
+
+        if ($resolved === 'apcu') {
+            apcu_add($key, 0, $ttl);
+            $value = apcu_inc($key, 1, $ok);
+            return $ok ? (int) $value : 1;
+        }
+
+        if ($resolved === 'redis' && ($redis = self::getRedis()) !== null) {
+            try {
+                $value = (int) $redis->incr($key);
+                if ($value === 1) {
+                    $redis->expire($key, $ttl);
+                }
+                return $value;
+            } catch (\Throwable) {
+            }
+        }
+
+        if ($resolved === 'memory') {
+            $current = (int) self::get($key, 0, 'memory');
+            self::set($key, $current + 1, $ttl, 'memory');
+            return $current + 1;
+        }
+
+        // File driver: lock the file during read-modify-write.
+        $file = self::filePath($key);
+        $fh = @fopen($file, 'c+');
+        if ($fh === false) {
+            return 1;
+        }
+        flock($fh, LOCK_EX);
+        $data = @unserialize((string) stream_get_contents($fh), ['allowed_classes' => false]);
+        $count = (is_array($data) && ($data['expire'] === 0 || $data['expire'] >= time())) ? (int) $data['payload'] + 1 : 1;
+        $expire = (is_array($data) && $count > 1) ? (int) $data['expire'] : time() + $ttl;
+        ftruncate($fh, 0);
+        rewind($fh);
+        fwrite($fh, serialize(['expire' => $expire, 'payload' => $count]));
+        flock($fh, LOCK_UN);
+        fclose($fh);
+        return $count;
+    }
+
+    public static function delete(string $key, ?string $driver = null): void
+    {
+        $resolved = self::resolve($driver);
+        if ($resolved === 'apcu') {
+            apcu_delete($key);
+        } elseif ($resolved === 'redis') {
+            try {
+                self::getRedis()?->del($key);
+            } catch (\Throwable) {
+            }
+        }
+        unset(self::$memory[$key]);
+        $file = self::filePath($key, false);
+        if (is_file($file)) {
+            @unlink($file);
+        }
+    }
+
+    /**
+     * Flushes every cache tier owned by this app.
+     */
+    public static function clear(): void
+    {
+        if (function_exists('apcu_clear_cache') && self::apcuEnabled()) {
+            apcu_clear_cache();
+        }
+        self::$memory = [];
+
+        if (Config::$CACHE_DRIVER === 'redis' && ($redis = self::getRedis()) !== null) {
+            try {
+                // Only delete this app's keys (several apps may share one Redis).
+                $prefix = (string) $redis->getOption(\Redis::OPT_PREFIX);
+                $redis->setOption(\Redis::OPT_PREFIX, '');
+                $keys = $redis->keys($prefix . '*');
+                if ($keys) {
+                    $redis->del($keys);
+                }
+                $redis->setOption(\Redis::OPT_PREFIX, $prefix);
+            } catch (\Throwable) {
+            }
+        }
+
+        foreach (glob(Config::storage('cache/data') . '/*.cache') ?: [] as $file) {
+            @unlink($file);
+        }
+    }
+
+    public static function flush(): bool
+    {
+        self::clear();
+        return true;
+    }
+
+    /**
+     * Removes expired file cache entries (run from cron or `php cli.php cache:clear --expired`).
+     */
+    public static function prune(): int
+    {
+        $removed = 0;
+        foreach (glob(Config::storage('cache/data') . '/*.cache') ?: [] as $file) {
+            $data = @unserialize((string) @file_get_contents($file), ['allowed_classes' => false]);
+            if (!is_array($data) || ($data['expire'] !== 0 && $data['expire'] < time())) {
+                @unlink($file) && $removed++;
+            }
+        }
+        return $removed;
+    }
+
+    // ------------------------------------------------------------------
+    // File driver
+    // ------------------------------------------------------------------
+
     public static function fileSet(string $key, mixed $value, int $ttl = 300): bool
     {
-        $dir = Config::$DIR_CORE . '/cache/data';
-        if (!is_dir($dir)) {
-            @mkdir($dir, 0777, true);
+        $file = self::filePath($key);
+        $tmp = $file . '.' . bin2hex(random_bytes(4)) . '.tmp';
+        $data = serialize(['expire' => $ttl > 0 ? time() + $ttl : 0, 'payload' => $value]);
+        if (@file_put_contents($tmp, $data) === false) {
+            return false;
         }
-        $file = $dir . '/' . md5($key) . '.cache';
-        $data = [
-            'expire'  => $ttl === 0 ? 0 : time() + $ttl,
-            'payload' => $value
-        ];
-        return @file_put_contents($file, serialize($data), LOCK_EX) !== false;
+        return @rename($tmp, $file);
     }
 
     public static function fileGet(string $key, mixed $default = null): mixed
     {
-        $dir = Config::$DIR_CORE . '/cache/data';
-        $file = $dir . '/' . md5($key) . '.cache';
-        if (!file_exists($file)) {
+        $file = self::filePath($key, false);
+        $raw = is_file($file) ? @file_get_contents($file) : false;
+        if ($raw === false) {
             return $default;
         }
-        $content = @file_get_contents($file);
-        if ($content === false) {
-            return $default;
-        }
-        $data = @unserialize($content);
-        if (!is_array($data) || !isset($data['expire'], $data['payload'])) {
+        $data = @unserialize($raw, ['allowed_classes' => false]);
+        if (!is_array($data) || !array_key_exists('payload', $data)) {
             return $default;
         }
         if ($data['expire'] !== 0 && $data['expire'] < time()) {
@@ -140,189 +249,73 @@ class Cache
         return $data['payload'];
     }
 
-    public static function set(string $key, mixed $value, int $ttl = 300, string $driver = 'auto'): bool
+    private static function filePath(string $key, bool $ensureDir = true): string
     {
-        if ($driver === 'file') {
-            return self::fileSet($key, $value, $ttl);
+        $dir = Config::storage('cache/data');
+        if ($ensureDir && !is_dir($dir)) {
+            @mkdir($dir, 0775, true);
         }
+        return $dir . '/' . md5($key) . '.cache';
+    }
 
-        if ($driver === 'redis' || $driver === 'auto') {
-            $redis = self::getRedis();
-            if ($redis !== null) {
-                try {
-                    $serialized = is_scalar($value) ? (string) $value : json_encode($value, JSON_UNESCAPED_UNICODE);
-                    if ($ttl === 0) {
-                        return $redis->set($key, $serialized);
-                    }
-                    return $redis->setex($key, $ttl, $serialized);
-                } catch (RedisException $e) {
-                    Logger::warning("Redis store failure, falling back to next tier: " . $e->getMessage());
-                }
-            }
-            if ($driver === 'redis') {
-                return false;
-            }
-        }
+    // ------------------------------------------------------------------
+    // Drivers
+    // ------------------------------------------------------------------
 
-        if (function_exists('apcu_enabled') && apcu_enabled()) {
-            return apcu_store($key, $value, $ttl);
-        }
+    /**
+     * Resolves the effective driver, falling back to `file` when one is unavailable.
+     */
+    public static function resolve(?string $driver = null): string
+    {
+        $driver = strtolower($driver ?? Config::$CACHE_DRIVER);
 
         if ($driver === 'auto') {
-            return self::fileSet($key, $value, $ttl);
+            return self::apcuEnabled() ? 'apcu' : 'file';
         }
-
-        self::$memoryFallback[$key] = [
-            'data' => $value,
-            'expire' => $ttl === 0 ? 0 : time() + $ttl
-        ];
-        return true;
+        if ($driver === 'apcu') {
+            return self::apcuEnabled() ? 'apcu' : 'file';
+        }
+        if ($driver === 'redis') {
+            return self::getRedis() !== null ? 'redis' : 'file';
+        }
+        if ($driver === 'memory') {
+            return 'memory';
+        }
+        return 'file';
     }
 
-    public static function get(string $key, mixed $default = null, string $driver = 'auto'): mixed
+    public static function apcuEnabled(): bool
     {
-        if ($driver === 'file') {
-            return self::fileGet($key, $default);
-        }
-
-        if ($driver === 'redis' || $driver === 'auto') {
-            $redis = self::getRedis();
-            if ($redis !== null) {
-                try {
-                    $val = $redis->get($key);
-                    if ($val !== false && $val !== null) {
-                        $decoded = json_decode($val, true);
-                        if (json_last_error() === JSON_ERROR_NONE && (is_array($decoded) || $decoded === true || $decoded === false || ($decoded === null && $val === 'null'))) {
-                            return $decoded;
-                        }
-                        return $val;
-                    }
-                    if ($driver === 'redis') {
-                        return $default;
-                    }
-                } catch (RedisException $e) {
-                    Logger::warning("Redis get failure, falling back to next tier: " . $e->getMessage());
-                }
-            }
-        }
-
-        if (function_exists('apcu_enabled') && apcu_enabled()) {
-            $val = apcu_fetch($key, $success);
-            if ($success) {
-                return $val;
-            }
-            if ($driver === 'apcu') {
-                return $default;
-            }
-        }
-
-        if ($driver === 'auto') {
-            return self::fileGet($key, $default);
-        }
-
-        if (isset(self::$memoryFallback[$key])) {
-            $exp = self::$memoryFallback[$key]['expire'];
-            if ($exp === 0 || $exp > time()) {
-                return self::$memoryFallback[$key]['data'];
-            }
-        }
-
-        return $default;
+        static $enabled = null;
+        return $enabled ??= function_exists('apcu_enabled') && apcu_enabled();
     }
 
     /**
-     * Removes a key from APCu, memory fallback, or Redis cache tiers.
-     * 
-     * @param string $key Cache key identifier
-     * @param string $driver Target tier ('both', 'apcu', 'redis')
-     * @return void
+     * Lazily connects to Redis (once per process). Returns null when unavailable.
      */
-    public static function delete(string $key, string $driver = 'both'): void
-    {
-        if ($driver === 'both' || $driver === 'apcu') {
-            if (function_exists('apcu_enabled') && apcu_enabled()) {
-                apcu_delete($key);
-            }
-            unset(self::$memoryFallback[$key]);
-        }
-
-        if ($driver === 'both' || $driver === 'redis') {
-            $redis = self::getRedis();
-            if ($redis !== null) {
-                try {
-                    $redis->del($key);
-                } catch (RedisException $e) {
-                    Logger::warning("Redis delete failure: " . $e->getMessage());
-                }
-            }
-        }
-    }
-
-    /**
-     * Flushes all cached data across APCu, memory fallback, and Redis DB.
-     * 
-     * @return void
-     */
-    public static function clear(): void
-    {
-        if (function_exists('apcu_enabled') && apcu_enabled()) {
-            apcu_clear_cache();
-        }
-        self::$memoryFallback = [];
-
-        $redis = self::getRedis();
-        if ($redis !== null) {
-            try {
-                $redis->flushDB();
-            } catch (RedisException $e) {
-                Logger::warning("Redis flushDB failure: " . $e->getMessage());
-            }
-        }
-    }
-
-    /**
-     * Alias for clear() that returns a boolean status.
-     * 
-     * @return bool
-     */
-    public static function flush(): bool
-    {
-        self::clear();
-        return true;
-    }
-
-    /**
-     * Lazily connects and returns the Redis connection instance.
-     * 
-     * @return Redis|null
-     */
-    public static function getRedis(): ?Redis
+    public static function getRedis(): ?\Redis
     {
         if (self::$redisInstance !== null) {
             return self::$redisInstance;
         }
-
-        if (self::$redisAttempted || !class_exists('Redis')) {
+        if (self::$redisAttempted || !class_exists(\Redis::class)) {
             return null;
         }
-
         self::$redisAttempted = true;
 
         try {
-            $redis = new Redis();
-            $connected = @$redis->connect(Config::$REDIS_HOST, Config::$REDIS_PORT, 1.5);
-            if (!$connected) {
+            $redis = new \Redis();
+            if (!@$redis->connect(Config::$REDIS_HOST, Config::$REDIS_PORT, 0.5)) {
                 return null;
             }
-
             if (Config::$REDIS_PASSWORD !== '') {
                 $redis->auth(Config::$REDIS_PASSWORD);
             }
-
-            self::$redisInstance = $redis;
-            return self::$redisInstance;
-        } catch (RedisException $e) {
-            Logger::warning("Could not establish Redis connection to " . Config::$REDIS_HOST . ": " . $e->getMessage());
+            $prefix = (string) Config::get('REDIS_PREFIX', 'lila:' . substr(md5(Config::$DIR_PROJECT), 0, 6) . ':');
+            $redis->setOption(\Redis::OPT_PREFIX, $prefix);
+            return self::$redisInstance = $redis;
+        } catch (\Throwable $e) {
+            Logger::warning('Redis connection failed: ' . $e->getMessage());
             return null;
         }
     }

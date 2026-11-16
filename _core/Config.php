@@ -5,12 +5,13 @@ declare(strict_types=1);
 namespace Core;
 
 /**
- * High-performance configuration and environment variable loader.
- * 
- * Automatically loads .env configurations and caches parsed arrays for
- * zero-overhead OPcache memory loading in production environments.
- * 
- * @package Core
+ * Environment configuration loader.
+ *
+ * Parses `.env` once per process (compiled to `storage/cache/env.php` in production
+ * so OPcache keeps it in memory) and exposes typed static properties.
+ *
+ * Values live in a private static array instead of `$_ENV`, so they survive between
+ * requests in long-running runtimes (FrankenPHP worker mode) where superglobals are reset.
  */
 class Config
 {
@@ -18,34 +19,38 @@ class Config
     public static string $DIR_CORE = '';
     public static string $DIR_APP = '';
     public static string $DIR_PUBLIC = '';
-    public static string $DIR_BACKEND = '';
-    public static string $DIR_FRONTEND = '';
+    public static string $DIR_STORAGE = '';
+
     public static string $APP_NAME = 'LilaPHP';
     public static string $APP_ENV = 'development';
     public static bool $DEBUG = true;
-    public static string $APP_URL = 'http://localhost:8080';
-    public static int $HTTP_PORT = 8080;
-    public static int $PROD_HTTP_PORT = 80;
+    public static string $APP_URL = 'http://localhost:8000';
+    public static string $APP_LANG = 'es';
+    public static string $APP_MODE = 'web';
+    public static string $HOST = '127.0.0.1';
+    public static int $PORT = 8000;
 
-    public static string $DB_TYPE = 'mysql';
-    public static string $DB_HOST = 'mysql';
+    public static string $DB_TYPE = 'sqlite';
+    public static string $DB_HOST = '127.0.0.1';
     public static int $DB_PORT = 3306;
     public static string $DB_NAME = 'lilaphp';
     public static string $DB_USER = 'root';
-    public static string $DB_PASSWORD = 'secret';
+    public static string $DB_PASSWORD = '';
     public static string $DB_FILE = '';
 
-    public static string $REDIS_HOST = 'redis';
+    public static string $REDIS_HOST = '127.0.0.1';
     public static int $REDIS_PORT = 6379;
     public static string $REDIS_PASSWORD = '';
     public static string $CACHE_DRIVER = 'file';
-    public static string $DB_CACHE_DRIVER = 'file';
+    public static string $QUEUE_DRIVER = 'database';
 
     public static string $APP_KEY = '';
-    public static string $CORS_ALLOWED_ORIGINS = '*';
-    public static bool $LOG_ENABLED = false;
-    public static bool $DEBUG_LOGGING_ENABLED = false;
-    public static int $RATE_LIMIT = 200;
+    public static string $API_KEY = '';
+    public static string $DESKTOP_TOKEN = '';
+    public static string $CORS_ALLOWED_ORIGINS = '';
+    public static string $TRUSTED_PROXIES = '127.0.0.1,::1';
+    public static bool $LOG_ENABLED = true;
+    public static int $RATE_LIMIT = 0;
     public static int $RATE_LIMIT_WINDOW = 60;
 
     public static string $AI_PROVIDER = 'openai';
@@ -56,12 +61,12 @@ class Config
     public static string $ANTHROPIC_API_KEY = '';
     public static string $OLLAMA_BASE_URL = 'http://localhost:11434';
 
+    /** @var array<string, mixed> */
+    private static array $env = [];
     private static bool $loaded = false;
 
     /**
-     * Loads environment configurations from cache or .env file.
-     * 
-     * @return void
+     * Loads configuration once per process.
      */
     public static function load(): void
     {
@@ -69,211 +74,281 @@ class Config
             return;
         }
 
-        self::$DIR_PROJECT = dirname(__DIR__);
-        self::$DIR_CORE = self::$DIR_PROJECT . '/_core';
-        self::$DIR_APP = self::$DIR_PROJECT . '/app';
-        self::$DIR_PUBLIC = self::$DIR_PROJECT . '/public';
-        self::$DIR_BACKEND = self::$DIR_APP;
-        self::$DIR_FRONTEND = self::$DIR_PUBLIC;
+        self::initPaths();
 
-        $cacheFile = self::$DIR_CORE . '/cache/env.php';
-        $envFile = self::$DIR_PROJECT . '/.env';
+        $envFile = self::envFile();
+        $cacheFile = self::$DIR_STORAGE . '/cache/env.php';
+        $vars = null;
 
-        if (!file_exists($envFile) && file_exists(self::$DIR_APP . '/.env')) {
-            $envFile = self::$DIR_APP . '/.env';
+        if (is_file($cacheFile) && (!is_file($envFile) || filemtime($envFile) <= filemtime($cacheFile))) {
+            $cached = @include $cacheFile;
+            $vars = is_array($cached) ? $cached : null;
         }
 
-        $envVars = [];
-        $cacheLoaded = false;
-
-        if (file_exists($cacheFile)) {
-            if (file_exists($envFile) && filemtime($envFile) > filemtime($cacheFile)) {
-                @unlink($cacheFile);
-            } else {
-                $envVars = require $cacheFile;
-                $cacheLoaded = true;
+        if ($vars === null) {
+            $vars = is_file($envFile) ? self::parseEnvFile($envFile) : [];
+            $debug = filter_var($vars['APP_DEBUG'] ?? true, FILTER_VALIDATE_BOOLEAN);
+            if (!$debug || ($vars['APP_ENV'] ?? '') === 'production') {
+                self::saveCache($cacheFile, $vars);
             }
         }
 
-        if (!$cacheLoaded && file_exists($envFile)) {
-            $envVars = self::parseEnvFile($envFile);
-            if (!is_dir(self::$DIR_CORE . '/cache')) {
-                @mkdir(self::$DIR_CORE . '/cache', 0755, true);
+        // Real process environment variables (systemd Environment=, Tauri sidecar...) win over .env.
+        foreach ($vars as $key => $value) {
+            $real = getenv((string) $key);
+            if ($real !== false && $real !== '') {
+                $vars[$key] = self::castValue($real);
             }
-            
-            $isDebug = filter_var($envVars['APP_DEBUG'] ?? true, FILTER_VALIDATE_BOOLEAN);
-            $isProduction = ($envVars['APP_ENV'] ?? 'development') === 'production';
-            if (!$isDebug || $isProduction) {
-                self::saveCache($cacheFile, $envVars);
+        }
+        foreach (['APP_MODE', 'DATA_DIR', 'PORT', 'HOST', 'APP_ENV', 'APP_DEBUG', 'DESKTOP_TOKEN', 'DB_FILE', 'APP_URL'] as $key) {
+            $real = getenv($key);
+            if ($real !== false && $real !== '' && !array_key_exists($key, $vars)) {
+                $vars[$key] = self::castValue($real);
             }
         }
 
-        foreach ($envVars as $key => $value) {
-            $_ENV[$key] = $value;
-            $_SERVER[$key] = $value;
-        }
-
-        self::$APP_NAME = (string) ($_ENV['APP_NAME'] ?? 'LilaPHP');
-        self::$APP_ENV = (string) ($_ENV['APP_ENV'] ?? 'development');
-        self::$DEBUG = filter_var($_ENV['APP_DEBUG'] ?? true, FILTER_VALIDATE_BOOLEAN);
-        self::$APP_URL = rtrim((string) ($_ENV['APP_URL'] ?? 'http://localhost:8080'), '/');
-        self::$HTTP_PORT = (int) ($_ENV['HTTP_PORT'] ?? 8080);
-        self::$PROD_HTTP_PORT = (int) ($_ENV['PROD_HTTP_PORT'] ?? 80);
-
-        self::$DB_TYPE = strtolower((string) ($_ENV['DB_TYPE'] ?? 'mysql'));
-        self::$DB_HOST = (string) ($_ENV['DB_HOST'] ?? 'mysql');
-        self::$DB_PORT = (file_exists('/.dockerenv') && self::$DB_HOST === 'mysql') ? 3306 : (int) ($_ENV['DB_PORT'] ?? 3306);
-        self::$DB_NAME = (string) ($_ENV['DB_NAME'] ?? 'lilaphp');
-        self::$DB_USER = (string) ($_ENV['DB_USER'] ?? 'root');
-        self::$DB_PASSWORD = (string) ($_ENV['DB_PASSWORD'] ?? 'secret');
-        self::$DB_FILE = (string) ($_ENV['DB_FILE'] ?? (self::$DIR_APP . '/database/app.sqlite'));
-
-        self::$REDIS_HOST = (string) ($_ENV['REDIS_HOST'] ?? 'redis');
-        self::$REDIS_PORT = (int) ($_ENV['REDIS_PORT'] ?? 6379);
-        self::$REDIS_PASSWORD = (string) ($_ENV['REDIS_PASSWORD'] ?? '');
-
-        self::$CACHE_DRIVER = (string) ($_ENV['CACHE_DRIVER'] ?? (function_exists('apcu_fetch') ? 'apcu' : 'file'));
-        self::$DB_CACHE_DRIVER = (string) ($_ENV['DB_CACHE_DRIVER'] ?? 'file');
-        self::$APP_KEY = (string) ($_ENV['APP_KEY'] ?? '');
-        self::$CORS_ALLOWED_ORIGINS = (string) ($_ENV['CORS_ALLOWED_ORIGINS'] ?? '*');
-        self::$LOG_ENABLED = filter_var($_ENV['LOG_ENABLED'] ?? false, FILTER_VALIDATE_BOOLEAN);
-        self::$DEBUG_LOGGING_ENABLED = filter_var($_ENV['DEBUG_LOGGING_ENABLED'] ?? false, FILTER_VALIDATE_BOOLEAN);
-
-        $rateLimitVal = strtolower(trim((string) ($_ENV['RATE_LIMIT'] ?? '200')));
-        self::$RATE_LIMIT = in_array($rateLimitVal, ['false', '0', 'none', 'off', 'null'], true) ? 0 : (int) $rateLimitVal;
-        self::$RATE_LIMIT_WINDOW = (int) ($_ENV['RATE_LIMIT_WINDOW'] ?? 60);
-
-        self::$AI_PROVIDER = (string) ($_ENV['AI_PROVIDER'] ?? 'openai');
-        self::$AI_KEY = (string) ($_ENV['API_IA_KEY'] ?? $_ENV['AI_KEY'] ?? '');
-        self::$OPENAI_API_KEY = (string) ($_ENV['OPENAI_API_KEY'] ?? self::$AI_KEY);
-        self::$GEMINI_API_KEY = (string) ($_ENV['GEMINI_API_KEY'] ?? self::$AI_KEY);
-        self::$DEEPSEEK_API_KEY = (string) ($_ENV['DEEPSEEK_API_KEY'] ?? self::$AI_KEY);
-        self::$ANTHROPIC_API_KEY = (string) ($_ENV['ANTHROPIC_API_KEY'] ?? self::$AI_KEY);
-        self::$OLLAMA_BASE_URL = (string) ($_ENV['OLLAMA_BASE_URL'] ?? 'http://localhost:11434');
-
+        self::$env = $vars;
+        self::apply();
         self::$loaded = true;
     }
 
     /**
-     * Parses a .env file into an associative array without external library overhead.
-     * 
-     * @param string $path Absolute path to the .env file
+     * Returns a configuration value from the loaded environment.
+     */
+    public static function get(string $key, mixed $default = null): mixed
+    {
+        if (array_key_exists($key, self::$env)) {
+            return self::$env[$key];
+        }
+        $real = getenv($key);
+        return $real !== false ? $real : $default;
+    }
+
+    /**
+     * Overrides a value at runtime (tests, desktop shell...).
+     */
+    public static function set(string $key, mixed $value): void
+    {
+        self::$env[$key] = $value;
+        self::apply();
+    }
+
+    /**
+     * Absolute path inside the writable storage directory.
+     */
+    public static function storage(string $path = ''): string
+    {
+        return rtrim(self::$DIR_STORAGE . '/' . ltrim($path, '/'), '/');
+    }
+
+    /**
+     * True when the app runs as a desktop sidecar (APP_MODE=desktop).
+     */
+    public static function isDesktop(): bool
+    {
+        return self::$APP_MODE === 'desktop';
+    }
+
+    /**
+     * True for development environments with debug on (hot reload, verbose errors).
+     */
+    public static function isDev(): bool
+    {
+        return self::$DEBUG && in_array(strtolower(self::$APP_ENV), ['dev', 'development', 'local'], true);
+    }
+
+    public static function envFile(): string
+    {
+        if (self::$DIR_PROJECT === '') {
+            self::initPaths();
+        }
+        return self::$DIR_PROJECT . '/.env';
+    }
+
+    private static function initPaths(): void
+    {
+        self::$DIR_PROJECT = dirname(__DIR__);
+        self::$DIR_CORE = self::$DIR_PROJECT . '/_core';
+        self::$DIR_APP = self::$DIR_PROJECT . '/app';
+        self::$DIR_PUBLIC = self::$DIR_PROJECT . '/public';
+
+        $dataDir = getenv('DATA_DIR');
+        self::$DIR_STORAGE = ($dataDir !== false && $dataDir !== '')
+            ? rtrim($dataDir, '/\\')
+            : self::$DIR_PROJECT . '/storage';
+    }
+
+    private static function apply(): void
+    {
+        $e = self::$env;
+        $str = static fn (string $k, string $d = ''): string => (string) ($e[$k] ?? $d);
+        $bool = static fn (string $k, bool $d): bool => filter_var($e[$k] ?? $d, FILTER_VALIDATE_BOOLEAN);
+
+        if (!empty($e['DATA_DIR'])) {
+            self::$DIR_STORAGE = self::absolute((string) $e['DATA_DIR']);
+        }
+
+        self::$APP_NAME = $str('APP_NAME', 'LilaPHP');
+        self::$APP_ENV = $str('APP_ENV', 'development');
+        self::$DEBUG = $bool('APP_DEBUG', true);
+        self::$APP_URL = rtrim($str('APP_URL', 'http://localhost:8000'), '/');
+        self::$APP_LANG = $str('APP_LANG', $str('LANG_DEFAULT', 'es'));
+        self::$APP_MODE = strtolower($str('APP_MODE', 'web'));
+        self::$HOST = $str('HOST', '127.0.0.1');
+        self::$PORT = (int) ($e['PORT'] ?? $e['HTTP_PORT'] ?? 8000);
+
+        self::$DB_TYPE = strtolower($str('DB_TYPE', 'sqlite'));
+        self::$DB_HOST = $str('DB_HOST', '127.0.0.1');
+        self::$DB_PORT = (int) ($e['DB_PORT'] ?? (self::$DB_TYPE === 'pgsql' ? 5432 : 3306));
+        self::$DB_NAME = $str('DB_NAME', 'lilaphp');
+        self::$DB_USER = $str('DB_USER', 'root');
+        self::$DB_PASSWORD = $str('DB_PASSWORD');
+        $dbFile = $str('DB_FILE', 'storage/database/app.sqlite');
+        // `storage/...` always means the writable storage dir (DATA_DIR in desktop/binary builds).
+        self::$DB_FILE = str_starts_with($dbFile, 'storage/')
+            ? self::$DIR_STORAGE . substr($dbFile, 7)
+            : self::absolute($dbFile);
+
+        self::$REDIS_HOST = $str('REDIS_HOST', '127.0.0.1');
+        self::$REDIS_PORT = (int) ($e['REDIS_PORT'] ?? 6379);
+        self::$REDIS_PASSWORD = $str('REDIS_PASSWORD');
+        self::$CACHE_DRIVER = strtolower($str('CACHE_DRIVER', 'file'));
+        self::$QUEUE_DRIVER = strtolower($str('QUEUE_DRIVER', 'database'));
+
+        self::$APP_KEY = $str('APP_KEY');
+        self::$API_KEY = $str('API_KEY');
+        self::$DESKTOP_TOKEN = $str('DESKTOP_TOKEN');
+        self::$CORS_ALLOWED_ORIGINS = $str('CORS_ALLOWED_ORIGINS');
+        self::$TRUSTED_PROXIES = $str('TRUSTED_PROXIES', '127.0.0.1,::1');
+        self::$LOG_ENABLED = $bool('LOG_ENABLED', true);
+
+        $rate = strtolower(trim($str('RATE_LIMIT', '0')));
+        self::$RATE_LIMIT = in_array($rate, ['false', 'none', 'off', 'null', ''], true) ? 0 : (int) $rate;
+        self::$RATE_LIMIT_WINDOW = (int) ($e['RATE_LIMIT_WINDOW'] ?? 60);
+
+        self::$AI_PROVIDER = $str('AI_PROVIDER', 'openai');
+        self::$AI_KEY = (string) ($e['AI_KEY'] ?? $e['API_IA_KEY'] ?? '');
+        self::$OPENAI_API_KEY = $str('OPENAI_API_KEY', self::$AI_KEY);
+        self::$GEMINI_API_KEY = $str('GEMINI_API_KEY', self::$AI_KEY);
+        self::$DEEPSEEK_API_KEY = $str('DEEPSEEK_API_KEY', self::$AI_KEY);
+        self::$ANTHROPIC_API_KEY = $str('ANTHROPIC_API_KEY', self::$AI_KEY);
+        self::$OLLAMA_BASE_URL = $str('OLLAMA_BASE_URL', 'http://localhost:11434');
+    }
+
+    /**
+     * Resolves a path relative to the project root.
+     */
+    public static function absolute(string $path): string
+    {
+        if ($path === '' || $path === ':memory:') {
+            return $path;
+        }
+        if (str_starts_with($path, '/') || preg_match('/^[a-zA-Z]:[\\\\\/]/', $path)) {
+            return $path;
+        }
+        return self::$DIR_PROJECT . '/' . ltrim($path, './');
+    }
+
+    /**
+     * Parses a .env file without external dependencies.
+     *
      * @return array<string, string|bool|int|float>
      */
-    private static function parseEnvFile(string $path): array
+    public static function parseEnvFile(string $path): array
     {
-        $parsed = [];
-        $raw = file_get_contents($path);
+        $raw = @file_get_contents($path);
         if ($raw === false) {
             return [];
         }
 
-        $normalized = str_replace(["\r\n", "\r"], "\n", $raw);
-        $lines = array_filter(explode("\n", $normalized), static fn (string $l): bool => $l !== '');
-
-        foreach ($lines as $line) {
+        $parsed = [];
+        foreach (preg_split('/\R/', $raw) ?: [] as $line) {
             $line = trim($line);
-            if ($line === '' || str_starts_with($line, '#') || !str_contains($line, '=')) {
+            if ($line === '' || $line[0] === '#' || !str_contains($line, '=')) {
                 continue;
             }
-
+            if (str_starts_with($line, 'export ')) {
+                $line = substr($line, 7);
+            }
             [$key, $value] = explode('=', $line, 2);
             $key = trim($key);
             $value = trim($value);
 
-            if (
-                (str_starts_with($value, '"') && str_ends_with($value, '"')) ||
-                (str_starts_with($value, "'") && str_ends_with($value, "'"))
-            ) {
-                $value = substr($value, 1, -1);
+            $quoted = strlen($value) >= 2
+                && (($value[0] === '"' && str_ends_with($value, '"')) || ($value[0] === "'" && str_ends_with($value, "'")));
+            if ($quoted) {
+                $parsed[$key] = substr($value, 1, -1);
+                continue;
             }
 
-            if (strtolower($value) === 'true') {
-                $value = true;
-            } elseif (strtolower($value) === 'false') {
-                $value = false;
-            } elseif (strtolower($value) === 'null') {
-                $value = '';
-            } elseif (is_numeric($value) && ($value === '0' || !str_starts_with($value, '0') || str_starts_with($value, '0.'))) {
-                $value = str_contains($value, '.') ? (float) $value : (int) $value;
-            }
-
-            $parsed[$key] = $value;
+            // Strip trailing inline comments: VALUE # comment
+            $value = preg_replace('/\s+#.*$/', '', $value) ?? $value;
+            $parsed[$key] = self::castValue($value);
         }
 
         return $parsed;
     }
 
+    private static function castValue(string $value): string|bool|int|float
+    {
+        $lower = strtolower($value);
+        if ($lower === 'true') {
+            return true;
+        }
+        if ($lower === 'false') {
+            return false;
+        }
+        if ($lower === 'null') {
+            return '';
+        }
+        if (is_numeric($value) && ($value === '0' || !str_starts_with($value, '0') || str_starts_with($value, '0.'))) {
+            return str_contains($value, '.') ? (float) $value : (int) $value;
+        }
+        return $value;
+    }
+
     /**
-     * Saves parsed environment array into a PHP file for OPcache direct loading.
+     * Writes a PHP array file that OPcache can keep in shared memory.
      */
     public static function saveCache(string $path, array $data): bool
     {
-        try {
-            $export = var_export($data, true);
-            $content = "<?php\n\nreturn {$export};\n";
-            return file_put_contents($path, $content, LOCK_EX) !== false;
-        } catch (\Throwable $e) {
+        $dir = dirname($path);
+        if (!is_dir($dir) && !@mkdir($dir, 0775, true) && !is_dir($dir)) {
             return false;
         }
+        $tmp = $path . '.' . bin2hex(random_bytes(4)) . '.tmp';
+        $ok = @file_put_contents($tmp, "<?php\n\nreturn " . var_export($data, true) . ";\n", LOCK_EX) !== false;
+        return $ok && @rename($tmp, $path);
     }
 
     /**
-     * Compiles and caches environment configurations into _core/cache/env.php.
-     *
-     * @param string|null $envFile Custom .env path (optional)
-     * @return bool True on success, false on failure
+     * Compiles .env into storage/cache/env.php (php cli.php optimize).
      */
     public static function cache(?string $envFile = null): bool
     {
-        if (self::$DIR_PROJECT === '') {
-            self::$DIR_PROJECT = dirname(__DIR__);
-            self::$DIR_CORE = self::$DIR_PROJECT . '/_core';
-            self::$DIR_APP = self::$DIR_PROJECT . '/app';
-            self::$DIR_PUBLIC = self::$DIR_PROJECT . '/public';
-            self::$DIR_BACKEND = self::$DIR_APP;
-            self::$DIR_FRONTEND = self::$DIR_PUBLIC;
-        }
-
-        if ($envFile === null) {
-            $envFile = self::$DIR_PROJECT . '/.env';
-            if (!file_exists($envFile) && file_exists(self::$DIR_APP . '/.env')) {
-                $envFile = self::$DIR_APP . '/.env';
-            }
-        }
-
-        if (!file_exists($envFile)) {
+        $envFile ??= self::envFile();
+        if (!is_file($envFile)) {
             return false;
         }
+        return self::saveCache(self::$DIR_STORAGE . '/cache/env.php', self::parseEnvFile($envFile));
+    }
 
-        $envVars = self::parseEnvFile($envFile);
-
-        $cacheDir = self::$DIR_CORE . '/cache';
-        if (!is_dir($cacheDir)) {
-            @mkdir($cacheDir, 0755, true);
+    public static function clearCache(): bool
+    {
+        if (self::$DIR_STORAGE === '') {
+            self::initPaths();
         }
-
-        $cacheFile = $cacheDir . '/env.php';
-        return self::saveCache($cacheFile, $envVars);
+        $file = self::$DIR_STORAGE . '/cache/env.php';
+        return !is_file($file) || @unlink($file);
     }
 
     /**
-     * Clears the compiled configuration cache file.
-     *
-     * @return bool
+     * Reloads configuration from disk (used by CLI after editing .env).
      */
-    public static function clearCache(): bool
+    public static function reload(): void
     {
-        if (self::$DIR_CORE === '') {
-            self::$DIR_CORE = dirname(__DIR__) . '/_core';
-        }
-
-        $cacheFile = self::$DIR_CORE . '/cache/env.php';
-        if (file_exists($cacheFile)) {
-            return @unlink($cacheFile);
-        }
-
-        return true;
+        self::$loaded = false;
+        self::$env = [];
+        self::load();
     }
 }
-

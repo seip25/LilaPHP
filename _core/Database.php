@@ -86,18 +86,19 @@ class Database
             ];
 
             if ($this->driver === 'sqlite') {
-                $dbFile = $this->dbFile;
-                if ($dbFile !== ':memory:' && !str_starts_with($dbFile, '/') && !preg_match('/^[a-zA-Z]:[\\\\\/]/', $dbFile)) {
-                    $dbFile = Config::$DIR_PROJECT . '/' . ltrim($dbFile, '/');
-                }
+                $dbFile = Config::absolute($this->dbFile);
                 $dir = dirname($dbFile);
-                if (!is_dir($dir) && $dbFile !== ':memory:') {
-                    @mkdir($dir, 0755, true);
+                if ($dbFile !== ':memory:' && !is_dir($dir)) {
+                    @mkdir($dir, 0775, true);
                 }
 
                 $pdo = new PDO("sqlite:{$dbFile}", null, null, $options);
+                // WAL: readers never block the writer. busy_timeout: wait instead of failing with "database is locked".
                 $pdo->exec('PRAGMA journal_mode = WAL;');
+                $pdo->exec('PRAGMA synchronous = NORMAL;');
+                $pdo->exec('PRAGMA busy_timeout = 5000;');
                 $pdo->exec('PRAGMA foreign_keys = ON;');
+                $pdo->exec('PRAGMA cache_size = -8000;');
                 return $pdo;
             }
 
@@ -112,11 +113,11 @@ class Database
 
             return new PDO($dsn, $this->dbUser, $this->dbPassword, $options);
         } catch (PDOException $e) {
-            Logger::error('Database Connection Error: ' . $e->getMessage());
-            if (Config::$DEBUG) {
-                throw $e;
+            Logger::error('Database connection error: ' . $e->getMessage());
+            if (PHP_SAPI === 'cli') {
+                return null; // CLI commands report the failure themselves
             }
-            return null;
+            throw Config::$DEBUG ? $e : new \RuntimeException('Database connection failed.', 500, $e);
         }
     }
 
@@ -203,6 +204,10 @@ class Database
                 $type = strtolower($def['type'] ?? 'string');
                 $sqlType = match ($type) {
                     'int', 'integer' => $this->driver === 'sqlite' ? 'INTEGER' : 'INT',
+                    'bigint' => $this->driver === 'sqlite' ? 'INTEGER' : 'BIGINT',
+                    'decimal', 'money' => $this->driver === 'sqlite' ? 'NUMERIC' : 'DECIMAL(' . ($def['precision'] ?? 15) . ',' . ($def['scale'] ?? 2) . ')',
+                    'date' => $this->driver === 'sqlite' ? 'TEXT' : 'DATE',
+                    'json' => $this->driver === 'mysql' ? 'JSON' : 'TEXT',
                     'string', 'varchar' => ($this->driver === 'sqlite' ? 'TEXT' : 'VARCHAR(' . ($def['length'] ?? 255) . ')'),
                     'text' => 'TEXT',
                     'timestamp', 'datetime' => ($this->driver === 'sqlite' ? 'DATETIME' : 'TIMESTAMP'),
@@ -248,6 +253,7 @@ class Database
             $engine = $this->driver === 'mysql' ? ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci' : '';
             $createSql = "CREATE TABLE IF NOT EXISTS `{$safeTable}` (\n  {$colsSql}\n){$engine};";
             $this->db->exec($createSql);
+            $this->addMissingColumns($safeTable, $cols);
 
             foreach ($indexes as $idx) {
                 if ($this->driver === 'sqlite') {
@@ -269,6 +275,62 @@ class Database
         }
     }
 
+    /**
+     * Adds columns declared in the model schema that do not exist yet in the table,
+     * so `php cli.php migrate` evolves existing databases without data loss.
+     *
+     * @param array<int, string> $columnDefs Column SQL fragments built by createTable()
+     */
+    private function addMissingColumns(string $table, array $columnDefs): void
+    {
+        $existing = match ($this->driver) {
+            'sqlite' => array_column($this->db->query("PRAGMA table_info(`{$table}`)")->fetchAll(), 'name'),
+            'pgsql' => $this->db->query("SELECT column_name FROM information_schema.columns WHERE table_name = " . $this->db->quote($table))->fetchAll(PDO::FETCH_COLUMN),
+            default => array_column($this->db->query("SHOW COLUMNS FROM `{$table}`")->fetchAll(), 'Field'),
+        };
+        $existing = array_map('strtolower', $existing);
+
+        foreach ($columnDefs as $def) {
+            if (!preg_match('/^`([A-Za-z0-9_]+)`/', $def, $m) || in_array(strtolower($m[1]), $existing, true)) {
+                continue;
+            }
+            if (str_contains($def, 'AUTO') || str_starts_with($def, 'PRIMARY')) {
+                continue;
+            }
+            if ($this->driver === 'sqlite') {
+                // SQLite cannot add NOT NULL columns without default, nor non-constant defaults.
+                $def = str_replace('DEFAULT CURRENT_TIMESTAMP', '', $def);
+                if (str_contains($def, 'NOT NULL') && !str_contains($def, 'DEFAULT')) {
+                    $def = str_replace('NOT NULL', 'NULL', $def);
+                }
+            }
+            $this->db->exec("ALTER TABLE `{$table}` ADD COLUMN {$def}");
+            Logger::info("Column added: {$table}.{$m[1]}");
+        }
+    }
+
+    /**
+     * Validates and quotes a table/column identifier. Throws on anything that is not
+     * `[A-Za-z_][A-Za-z0-9_]*` (optionally `table.column`), so array keys coming from user
+     * input can never inject SQL through column names.
+     */
+    public static function ident(string $name): string
+    {
+        if (!preg_match('/^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)?$/', $name)) {
+            throw new \InvalidArgumentException("Invalid SQL identifier `{$name}`.");
+        }
+        $q = Config::$DB_TYPE === 'pgsql' ? '"' : '`';
+        return $q . str_replace('.', "{$q}.{$q}", $name) . $q;
+    }
+
+    /**
+     * Drops the shared connection (CLI driver switch, tests, desktop shutdown).
+     */
+    public static function disconnect(): void
+    {
+        self::$instance = null;
+    }
+
     // --------------------------------------------------------------------------
     // Fluent Static Query Helpers (`DB::query`, `DB::fetch`, etc.)
     // --------------------------------------------------------------------------
@@ -284,7 +346,7 @@ class Database
         }
 
         $stmt = $pdo->prepare($sql);
-        $stmt->execute($params);
+        $stmt->execute(self::normalizeValues($params));
         return $stmt;
     }
 
@@ -321,9 +383,8 @@ class Database
      */
     public static function count(string $table, string $where = '', array $params = []): int
     {
-        $safeTable = preg_replace('/[^a-zA-Z0-9_]/', '', $table);
         $whereSql = $where !== '' ? " WHERE {$where}" : '';
-        $sql = "SELECT COUNT(*) FROM `{$safeTable}`{$whereSql}";
+        $sql = 'SELECT COUNT(*) FROM ' . self::ident($table) . $whereSql;
         return (int) self::fetchColumn($sql, $params);
     }
 
@@ -345,14 +406,16 @@ class Database
             throw new \RuntimeException('Database connection is not available.');
         }
 
-        $safeTable = preg_replace('/[^a-zA-Z0-9_]/', '', $table);
-        $keys = array_keys($data);
-        $fields = implode(', ', array_map(fn($k) => "`{$k}`", $keys));
-        $placeholders = implode(', ', array_map(fn($k) => ":{$k}", $keys));
+        if ($data === []) {
+            throw new \InvalidArgumentException('DB::insert() requires at least one column.');
+        }
+        $keys = array_map('strval', array_keys($data));
+        $fields = implode(', ', array_map([self::class, 'ident'], $keys));
+        $placeholders = implode(', ', array_map(static fn (string $k): string => ':' . $k, $keys));
 
-        $sql = "INSERT INTO `{$safeTable}` ({$fields}) VALUES ({$placeholders})";
+        $sql = 'INSERT INTO ' . self::ident($table) . " ({$fields}) VALUES ({$placeholders})";
         $stmt = $pdo->prepare($sql);
-        $stmt->execute($data);
+        $stmt->execute(self::normalizeValues($data));
 
         return $pdo->lastInsertId();
     }
@@ -367,24 +430,22 @@ class Database
             throw new \RuntimeException('Database connection is not available.');
         }
 
-        $safeTable = preg_replace('/[^a-zA-Z0-9_]/', '', $table);
-        $keys = array_keys($data);
-        $fields = implode(', ', array_map(fn($k) => "`{$k}`", $keys));
-        $placeholders = implode(', ', array_map(fn($k) => ":{$k}", $keys));
+        $keys = array_map('strval', array_keys($data));
+        $fields = implode(', ', array_map([self::class, 'ident'], $keys));
+        $placeholders = implode(', ', array_map(static fn (string $k): string => ':' . $k, $keys));
+        $targetUpdates = $updateFields !== [] ? $updateFields : $keys;
+        $safeTable = self::ident($table);
 
-        $targetUpdates = !empty($updateFields) ? $updateFields : $keys;
-        $driver = Config::$DB_TYPE;
-
-        if ($driver === 'sqlite') {
-            $updates = implode(', ', array_map(fn($k) => "`{$k}` = excluded.`{$k}`", $targetUpdates));
-            $sql = "INSERT INTO `{$safeTable}` ({$fields}) VALUES ({$placeholders}) ON CONFLICT DO UPDATE SET {$updates}";
+        if (Config::$DB_TYPE === 'sqlite' || Config::$DB_TYPE === 'pgsql') {
+            $updates = implode(', ', array_map(static fn (string $k): string => self::ident($k) . ' = excluded.' . self::ident($k), $targetUpdates));
+            $sql = "INSERT INTO {$safeTable} ({$fields}) VALUES ({$placeholders}) ON CONFLICT DO UPDATE SET {$updates}";
         } else {
-            $updates = implode(', ', array_map(fn($k) => "`{$k}` = VALUES(`{$k}`)", $targetUpdates));
-            $sql = "INSERT INTO `{$safeTable}` ({$fields}) VALUES ({$placeholders}) ON DUPLICATE KEY UPDATE {$updates}";
+            $updates = implode(', ', array_map(static fn (string $k): string => self::ident($k) . ' = VALUES(' . self::ident($k) . ')', $targetUpdates));
+            $sql = "INSERT INTO {$safeTable} ({$fields}) VALUES ({$placeholders}) ON DUPLICATE KEY UPDATE {$updates}";
         }
 
         $stmt = $pdo->prepare($sql);
-        $stmt->execute($data);
+        $stmt->execute(self::normalizeValues($data));
 
         return $pdo->lastInsertId() ?: $stmt->rowCount();
     }
@@ -399,20 +460,24 @@ class Database
             throw new \RuntimeException('Database connection is not available.');
         }
 
-        $safeTable = preg_replace('/[^a-zA-Z0-9_]/', '', $table);
         $setParts = [];
         $params = [];
+        $positional = array_is_list($whereParams) && $whereParams !== [];
         foreach ($data as $key => $val) {
-            $paramName = "set_{$key}";
-            $setParts[] = "`{$key}` = :{$paramName}";
-            $params[$paramName] = $val;
+            $key = (string) $key;
+            if ($positional) {
+                $setParts[] = self::ident($key) . ' = ?';
+                $params[] = $val;
+            } else {
+                $setParts[] = self::ident($key) . ' = :set_' . $key;
+                $params['set_' . $key] = $val;
+            }
         }
 
-        $setSql = implode(', ', $setParts);
-        $sql = "UPDATE `{$safeTable}` SET {$setSql} WHERE {$where}";
+        $sql = 'UPDATE ' . self::ident($table) . ' SET ' . implode(', ', $setParts) . " WHERE {$where}";
 
         $stmt = $pdo->prepare($sql);
-        $stmt->execute(array_merge($params, $whereParams));
+        $stmt->execute(self::normalizeValues($positional ? array_merge($params, $whereParams) : array_merge($params, $whereParams)));
 
         return $stmt->rowCount();
     }
@@ -422,8 +487,7 @@ class Database
      */
     public static function delete(string $table, string $where, array $whereParams = []): int
     {
-        $safeTable = preg_replace('/[^a-zA-Z0-9_]/', '', $table);
-        $sql = "DELETE FROM `{$safeTable}` WHERE {$where}";
+        $sql = 'DELETE FROM ' . self::ident($table) . " WHERE {$where}";
         $stmt = self::query($sql, $whereParams);
         return $stmt->rowCount();
     }
@@ -438,15 +502,45 @@ class Database
             throw new \RuntimeException('Database connection is not available.');
         }
 
+        if ($pdo->inTransaction()) {
+            return $callback($pdo); // nested call: join the outer transaction
+        }
+
         $pdo->beginTransaction();
         try {
             $result = $callback($pdo);
             $pdo->commit();
             return $result;
+        } catch (HaltResponse $halt) {
+            // A response was sent from inside the callback (redirect, json): the work succeeded.
+            $pdo->commit();
+            throw $halt;
         } catch (\Throwable $e) {
-            $pdo->rollBack();
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
             throw $e;
         }
+    }
+
+    /**
+     * PDO cannot bind PHP booleans/arrays reliably across drivers: cast them.
+     *
+     * @param array<int|string, mixed> $values
+     * @return array<int|string, mixed>
+     */
+    private static function normalizeValues(array $values): array
+    {
+        foreach ($values as $k => $v) {
+            if (is_bool($v)) {
+                $values[$k] = $v ? 1 : 0;
+            } elseif (is_array($v) || (is_object($v) && !method_exists($v, '__toString'))) {
+                $values[$k] = json_encode($v, JSON_UNESCAPED_UNICODE);
+            } elseif ($v instanceof \DateTimeInterface) {
+                $values[$k] = $v->format('Y-m-d H:i:s');
+            }
+        }
+        return $values;
     }
 
     /**

@@ -7,91 +7,71 @@ namespace Cli;
 use Core\Config;
 
 /**
- * Dynamic Sitemap Generator CLI (`php cli.php sitemap`).
- * 
- * Inspects all web routes in app/routes/ (excluding API endpoints)
- * and generates a standard public/sitemap.xml file.
- * 
- * @package Cli
+ * `php cli.php sitemap` — builds public/sitemap.xml from app/pages.
+ *
+ * Skipped automatically: private files (`_404.php`), dynamic pages (`[id].php`) and pages that
+ * declare `'robots' => 'noindex'`, `middleware` or the admin layout.
+ * Dynamic URLs: create `app/sitemap.php` returning an array of paths, e.g.
+ *   return array_map(fn ($p) => '/blog/' . $p['slug'], DB::fetchAll('SELECT slug FROM posts'));
  */
 class Sitemap extends Command
 {
-    /**
-     * Executes sitemap generation.
-     * 
-     * @param array $args
-     * @return int
-     */
     public function run(array $args): int
     {
-        $this->banner("LilaPHP Dynamic Sitemap Generator");
+        $base = rtrim(Config::$APP_URL, '/');
+        $paths = [];
 
-        $routesDir = Config::$DIR_APP . '/routes';
-        $publicDir = Config::$DIR_PUBLIC;
-        $baseUrl = rtrim(Config::$APP_URL, '/');
-
-        if (!is_dir($routesDir)) {
-            $this->error("Routes directory `{$routesDir}` not found.");
-            return 1;
+        foreach (self::publicPages() as $path) {
+            $paths[$path] = true;
         }
 
-        $iterator = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($routesDir, \FilesystemIterator::SKIP_DOTS)
-        );
+        $extra = Config::$DIR_APP . '/sitemap.php';
+        if (is_file($extra)) {
+            foreach ((array) (require $extra) as $path) {
+                $paths['/' . ltrim((string) $path, '/')] = true;
+            }
+        }
 
-        $urls = [];
         $date = date('Y-m-d');
-
-        foreach ($iterator as $item) {
-            if (!$item->isFile() || $item->getExtension() !== 'php') {
-                continue;
-            }
-
-            $relPath = str_replace([$routesDir . DIRECTORY_SEPARATOR, $routesDir . '/'], '', $item->getPathname());
-            $relPath = str_replace(DIRECTORY_SEPARATOR, '/', $relPath);
-
-            if (str_starts_with($relPath, 'api/')) {
-                continue;
-            }
-
-            $routeCode = (string)file_get_contents($item->getPathname());
-            if (
-                preg_match('/\$noIndex\s*=\s*true/i', $routeCode) ||
-                preg_match('/\$protectedRoute\s*=\s*true/i', $routeCode)
-            ) {
-                continue;
-            }
-
-            $cleanRoute = preg_replace('/\.php$/', '', $relPath);
-            if ($cleanRoute === 'index') {
-                $cleanRoute = '';
-            }
-
-            $url = $baseUrl . '/' . ltrim($cleanRoute, '/');
-            $urls[] = $url;
+        $xml = '<?xml version="1.0" encoding="UTF-8"?>' . "\n" . '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' . "\n";
+        foreach (array_keys($paths) as $path) {
+            $loc = htmlspecialchars($base . ($path === '/' ? '/' : $path), ENT_XML1, 'UTF-8');
+            $priority = $path === '/' ? '1.0' : '0.8';
+            $xml .= "  <url><loc>{$loc}</loc><lastmod>{$date}</lastmod><priority>{$priority}</priority></url>\n";
         }
+        $xml .= "</urlset>\n";
 
-        $xml = '<?xml version="1.0" encoding="UTF-8"?>' . PHP_EOL;
-        $xml .= '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' . PHP_EOL;
-
-        foreach ($urls as $u) {
-            $xml .= '  <url>' . PHP_EOL;
-            $xml .= '    <loc>' . htmlspecialchars($u, ENT_XML1, 'UTF-8') . '</loc>' . PHP_EOL;
-            $xml .= '    <lastmod>' . $date . '</lastmod>' . PHP_EOL;
-            $xml .= '    <changefreq>weekly</changefreq>' . PHP_EOL;
-            $xml .= '    <priority>' . ($u === $baseUrl . '/' ? '1.0' : '0.8') . '</priority>' . PHP_EOL;
-            $xml .= '  </url>' . PHP_EOL;
-        }
-
-        $xml .= '</urlset>' . PHP_EOL;
-
-        $targetFile = $publicDir . '/sitemap.xml';
-        if (file_put_contents($targetFile, $xml) === false) {
-            $this->error("Failed to write sitemap to `{$targetFile}`.");
-            return 1;
-        }
-
-        $this->success("Generated sitemap with " . count($urls) . " URLs -> `public/sitemap.xml`");
+        file_put_contents(Config::$DIR_PUBLIC . '/sitemap.xml', $xml);
+        $this->success(count($paths) . ' URLs → public/sitemap.xml');
         return 0;
+    }
+
+    /**
+     * Indexable static page paths.
+     *
+     * @return array<int, string>
+     */
+    public static function publicPages(): array
+    {
+        $dir = Config::$DIR_APP . '/pages';
+        if (!is_dir($dir)) {
+            return [];
+        }
+        $out = [];
+        $it = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS));
+        foreach ($it as $file) {
+            $rel = str_replace('\\', '/', substr($file->getPathname(), strlen($dir) + 1));
+            if ($file->getExtension() !== 'php' || preg_match('#(^|/)(_|\[)#', $rel)) {
+                continue;
+            }
+            $code = (string) file_get_contents($file->getPathname());
+            if (preg_match("/noindex|'middleware'|\"middleware\"|'layout'\s*=>\s*'admin'/", $code)) {
+                continue;
+            }
+            $path = '/' . preg_replace(['#(^|/)index\.php$#', '#\.php$#'], ['', ''], $rel);
+            $out[] = rtrim((string) $path, '/') ?: '/';
+        }
+        sort($out);
+        return $out;
     }
 }

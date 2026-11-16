@@ -7,83 +7,29 @@ namespace Cli;
 use Core\Config;
 
 /**
- * Robots.txt Generator CLI (`php cli.php robots`).
- * 
- * Generates public/robots.txt referencing the dynamic sitemap
- * and disallowing API routes and protected web endpoints.
- * 
- * @package Cli
+ * `php cli.php robots` — writes public/robots.txt (blocks /api and protected sections).
  */
 class Robots extends Command
 {
-    /**
-     * Executes robots.txt generation.
-     * 
-     * @param array $args
-     * @return int
-     */
     public function run(array $args): int
     {
-        $this->banner("LilaPHP Robots.txt Generator");
-
-        $routesDir = Config::$DIR_APP . '/routes';
-        $publicDir = Config::$DIR_PUBLIC;
-        $baseUrl = rtrim(Config::$APP_URL, '/');
-
-        $disallowed = [
-            '/api/',
-        ];
-
-        if (is_dir($routesDir)) {
-            $iterator = new \RecursiveIteratorIterator(
-                new \RecursiveDirectoryIterator($routesDir, \FilesystemIterator::SKIP_DOTS)
-            );
-
-            foreach ($iterator as $item) {
-                if (!$item->isFile() || $item->getExtension() !== 'php') {
-                    continue;
-                }
-
-                $relPath = str_replace([$routesDir . DIRECTORY_SEPARATOR, $routesDir . '/'], '', $item->getPathname());
-                $relPath = str_replace(DIRECTORY_SEPARATOR, '/', $relPath);
-
-                if (str_starts_with($relPath, 'api/')) {
-                    continue;
-                }
-
-                $routeCode = (string)file_get_contents($item->getPathname());
-                if (
-                    preg_match('/\$noIndex\s*=\s*true/i', $routeCode) ||
-                    preg_match('/\$protectedRoute\s*=\s*true/i', $routeCode)
-                ) {
-                    $cleanRoute = preg_replace('/\.php$/', '', $relPath);
-                    $disallowed[] = '/' . ltrim($cleanRoute, '/');
-                }
+        $disallow = ['/api/', '/_lila/'];
+        foreach (glob(Config::$DIR_APP . '/pages/*', GLOB_ONLYDIR) ?: [] as $dir) {
+            $index = $dir . '/index.php';
+            if (is_file($index) && preg_match("/'middleware'|noindex|'layout'\s*=>\s*'admin'/", (string) file_get_contents($index))) {
+                $disallow[] = '/' . basename($dir) . '/';
             }
         }
 
-        $lines = [
-            'User-agent: *',
-        ];
-
-        foreach (array_unique($disallowed) as $dis) {
-            $lines[] = 'Disallow: ' . $dis;
+        $txt = "User-agent: *\n";
+        foreach (array_unique($disallow) as $path) {
+            $txt .= "Disallow: {$path}\n";
         }
+        $txt .= "\nSitemap: " . rtrim(Config::$APP_URL, '/') . "/sitemap.xml\n";
 
-        $lines[] = 'Allow: /';
-        $lines[] = '';
-        $lines[] = 'Sitemap: ' . $baseUrl . '/sitemap.xml';
-        $lines[] = '';
-
-        $content = implode(PHP_EOL, $lines);
-        $targetFile = $publicDir . '/robots.txt';
-
-        if (file_put_contents($targetFile, $content) === false) {
-            $this->error("Failed to write robots.txt to `{$targetFile}`.");
-            return 1;
-        }
-
-        $this->success("Generated robots file -> `public/robots.txt`");
+        file_put_contents(Config::$DIR_PUBLIC . '/robots.txt', $txt);
+        $this->success('public/robots.txt');
+        echo $txt;
         return 0;
     }
 }

@@ -7,74 +7,30 @@ namespace Cli;
 use Core\Config;
 
 /**
- * Database Engine Switcher CLI (`php cli.php db:switch sqlite|mysql`).
- * 
- * Dynamically switches the active database driver between MySQL and SQLite,
- * updates .env configuration, and flushes OPcache / APCu environment cache.
- * 
- * @package Cli
+ * `php cli.php db:switch sqlite|mysql|pgsql` — changes DB_TYPE in .env.
  */
 class DbSwitch extends Command
 {
-    /**
-     * Executes database driver switch.
-     * 
-     * @param array $args
-     * @return int
-     */
     public function run(array $args): int
     {
-        $targetDriver = strtolower(trim($args[0] ?? ''));
-
-        if (!in_array($targetDriver, ['mysql', 'sqlite'], true)) {
-            $this->error("Invalid database driver `{$targetDriver}`.");
-            echo "Usage:" . PHP_EOL;
-            echo "  php cli.php db:switch sqlite" . PHP_EOL;
-            echo "  php cli.php db:switch mysql" . PHP_EOL;
+        $driver = strtolower((string) ($args[0] ?? ''));
+        if (!in_array($driver, ['sqlite', 'mysql', 'pgsql'], true)) {
+            $this->error('Uso: php cli.php db:switch sqlite|mysql|pgsql');
             return 1;
         }
 
-        $envFile = dirname(__DIR__, 2) . '/.env';
-
-        if (!file_exists($envFile)) {
-            $this->error("Root .env file not found at: {$envFile}");
-            return 1;
+        $values = ['DB_TYPE' => $driver];
+        if ($driver === 'sqlite' && Config::get('DB_FILE', '') === '') {
+            $values['DB_FILE'] = 'storage/database/app.sqlite';
         }
-
-        $content = file_get_contents($envFile);
-        if ($content === false) {
-            $this->error("Unable to read .env file.");
-            return 1;
-        }
-
-        if (preg_match('/^DB_TYPE\s*=\s*.*$/m', $content)) {
-            $newContent = preg_replace('/^DB_TYPE\s*=\s*.*$/m', "DB_TYPE={$targetDriver}", $content);
-        } else {
-            $newContent = $content . PHP_EOL . "DB_TYPE={$targetDriver}";
-        }
-
-        if ($targetDriver === 'sqlite') {
-            $dbDir = Config::$DIR_APP . '/database';
-            if (!is_dir($dbDir)) {
-                @mkdir($dbDir, 0777, true);
-            }
-            if (!str_contains($newContent, 'DB_FILE=')) {
-                $newContent .= PHP_EOL . 'DB_FILE=' . Config::$DIR_APP . '/database/app.sqlite';
+        if ($driver !== 'sqlite') {
+            foreach (['DB_HOST' => '127.0.0.1', 'DB_PORT' => $driver === 'pgsql' ? '5432' : '3306', 'DB_NAME' => basename(Config::$DIR_PROJECT), 'DB_USER' => 'root', 'DB_PASSWORD' => ''] as $k => $default) {
+                $values[$k] = $this->ask($k, (string) Config::get($k, $default));
             }
         }
 
-        file_put_contents($envFile, $newContent);
-
-        Config::clearCache();
-        Config::cache($envFile);
-
-        $this->success("Database switched successfully to [{$targetDriver}].");
-        $this->info("Updated root `.env` and refreshed OPcache environment cache.");
-
-        if ($targetDriver === 'sqlite') {
-            $this->info("Standalone SQLite database storage path: `app/database/app.sqlite`");
-        }
-
+        $this->writeEnv($values);
+        $this->success($this->t("Base cambiada a {$driver}. Ejecutá: php cli.php migrate", "Database switched to {$driver}. Run: php cli.php migrate"));
         return 0;
     }
 }

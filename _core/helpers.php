@@ -3,194 +3,382 @@
 declare(strict_types=1);
 
 /**
- * LilaPHP Global Helper Functions (`KISS & Performance First`).
- * 
- * Clean, zero-overhead helper utilities for micro-API development.
+ * LilaPHP global helpers.
+ *
+ * Every helper is a thin wrapper over a Core class, so you can use either style.
  */
 
-if (!function_exists('json_response')) {
+use Core\Config;
+use Core\Page;
+use Core\Request;
+use Core\Response;
+use Core\Security;
+use Core\Session;
+use Core\Validate;
+use Core\View;
+
+// ----------------------------------------------------------------------
+// Pages
+// ----------------------------------------------------------------------
+
+if (!function_exists('page')) {
     /**
-     * Send a standardized JSON response with proper HTTP status and headers.
-     * 
-     * @param mixed $data Payload to serialize to JSON
-     * @param int $status HTTP status code (default: 200)
-     * @param array<string, string> $headers Additional HTTP headers
-     * @return never
+     * Sets page metadata/options (title, description, layout, cache, middleware...).
+     *
+     * @param array<string, mixed> $meta
      */
-    function json_response(mixed $data, int $status = 200, array $headers = []): never
+    function page(array $meta): void
     {
-        \Core\Response::json($data, $status, $headers);
-        exit;
+        Page::meta($meta);
     }
 }
 
+if (!function_exists('action')) {
+    /**
+     * Declares a server action for the current page (form `data-bb-action="name"`).
+     */
+    function action(string $name, callable $handler): void
+    {
+        Page::action($name, $handler);
+    }
+}
+
+if (!function_exists('param')) {
+    /**
+     * Route parameter (`[id].php` → param('id')).
+     */
+    function param(string $name, ?string $default = null): ?string
+    {
+        return Request::param($name, $default);
+    }
+}
+
+if (!function_exists('component')) {
+    /**
+     * Renders `app/components/{name}.php` and returns the HTML.
+     *
+     * @param array<string, mixed> $props
+     */
+    function component(string $name, array $props = [], string|callable|null $slot = null): string
+    {
+        return View::component($name, $props, $slot);
+    }
+}
+
+if (!function_exists('view')) {
+    /**
+     * Renders a template inside its layout and ends the request (used from route files).
+     *
+     * @param array<string, mixed> $data
+     * @param array<string, mixed> $options
+     */
+    function view(string $view, array $data = [], array $options = []): never
+    {
+        View::render($view, $data, $options);
+    }
+}
+
+// ----------------------------------------------------------------------
+// Responses
+// ----------------------------------------------------------------------
+
+if (!function_exists('json_response')) {
+    /**
+     * @param array<string, string> $headers
+     */
+    function json_response(mixed $data, int $status = 200, array $headers = []): never
+    {
+        Response::json($data, $status, $headers);
+    }
+}
+
+if (!function_exists('redirect')) {
+    /**
+     * Redirects (SPA-aware). Optional flash message shown as a toast on the next page.
+     */
+    function redirect(string $url, ?string $flash = null, string $type = 'success'): never
+    {
+        Response::redirect($url, 302, $flash, $type);
+    }
+}
+
+if (!function_exists('back')) {
+    function back(?string $flash = null, string $type = 'success'): never
+    {
+        Response::back('/', $flash, $type);
+    }
+}
+
+if (!function_exists('flash')) {
+    /**
+     * Queues a toast for the next rendered page (success | error | warning | info).
+     */
+    function flash(string $message, string $type = 'success', ?string $title = null): void
+    {
+        Session::flash($type, $message, $title);
+    }
+}
+
+if (!function_exists('abort')) {
+    /**
+     * Ends the request with an error page (HTML) or JSON error (API / fetch).
+     */
+    function abort(int $code = 404, string $message = ''): never
+    {
+        View::error($code, $message);
+    }
+}
+
+if (!function_exists('fail')) {
+    /**
+     * Fails a form/action.
+     *
+     * - fetch / Bluebird requests → JSON `{status: "error", message, errors}` (fields get highlighted)
+     * - plain HTML forms          → redirect back with old input + errors (see old(), field_error())
+     *
+     * @param array<string, mixed> $errors
+     */
+    function fail(string $message, array $errors = [], int $status = 422): never
+    {
+        if (Request::isBluebird() || Request::wantsJson()) {
+            Response::error($message, $status, $errors !== [] ? $errors : null);
+        }
+        Session::flashInput($errors, Request::all());
+        Session::flash('error', $message);
+        Response::back();
+    }
+}
+
+if (!function_exists('validate')) {
+    /**
+     * Validates input (current request by default) and returns only the validated fields.
+     * On failure calls fail() automatically.
+     *
+     * @param array<string, string|array<int, string>> $rules
+     * @param array<string, mixed>|null $data
+     * @return array<string, mixed>
+     */
+    function validate(array $rules, ?array $data = null, ?string $message = null): array
+    {
+        $data ??= Request::all();
+        $errors = Validate::check($data, $rules);
+        if ($errors !== []) {
+            fail($message ?? (Config::$APP_LANG === 'en' ? 'Please check the highlighted fields.' : 'Revisá los campos marcados.'), $errors);
+        }
+        return array_intersect_key(sanitize($data), $rules);
+    }
+}
+
+// ----------------------------------------------------------------------
+// Forms
+// ----------------------------------------------------------------------
+
+if (!function_exists('old')) {
+    /**
+     * Previous input value after a failed plain-form submission.
+     */
+    function old(string $key, mixed $default = ''): mixed
+    {
+        return Session::previousInput()['old'][$key] ?? $default;
+    }
+}
+
+if (!function_exists('errors')) {
+    /**
+     * Validation errors from the previous request: all, or the first message of a field.
+     *
+     * @return array<string, mixed>|string
+     */
+    function errors(?string $field = null): array|string
+    {
+        $errors = Session::previousInput()['errors'];
+        if ($field === null) {
+            return $errors;
+        }
+        $value = $errors[$field] ?? '';
+        return is_array($value) ? (string) ($value[0] ?? '') : (string) $value;
+    }
+}
+
+if (!function_exists('field_error')) {
+    /**
+     * Error slot for a field. Filled server-side (plain forms) or by bluebird-client.js (fetch forms).
+     */
+    function field_error(string $field, string $class = 'mt-1 text-sm text-red-400'): string
+    {
+        $msg = errors($field);
+        return '<p data-bb-error-for="' . e($field) . '" class="' . e($class) . ($msg === '' ? ' hidden' : '') . '">' . e($msg) . '</p>';
+    }
+}
+
+if (!function_exists('csrf_token')) {
+    function csrf_token(): string
+    {
+        return Security::getCsrfToken();
+    }
+}
+
+if (!function_exists('csrf_field')) {
+    function csrf_field(): string
+    {
+        return View::csrfField();
+    }
+}
+
+if (!function_exists('verify_csrf')) {
+    function verify_csrf(?string $token = null): bool
+    {
+        return Security::validateCsrfToken($token);
+    }
+}
+
+// ----------------------------------------------------------------------
+// Input
+// ----------------------------------------------------------------------
+
 if (!function_exists('sanitize')) {
     /**
-     * Recursively sanitize input data by stripping null bytes, trimming strings,
-     * and ensuring valid UTF-8 encoding.
-     * 
-     * @param mixed $input Input string, array, or object
-     * @return mixed Sanitized output
+     * Trims strings and removes null bytes recursively.
      */
     function sanitize(mixed $input): mixed
     {
         if (is_string($input)) {
-            $cleaned = str_replace(chr(0), '', $input);
-            return trim($cleaned);
+            return trim(str_replace(chr(0), '', $input));
         }
-
         if (is_array($input)) {
-            $sanitized = [];
+            $out = [];
             foreach ($input as $key => $value) {
-                $sanitizedKey = is_string($key) ? trim(str_replace(chr(0), '', $key)) : $key;
-                $sanitized[$sanitizedKey] = sanitize($value);
+                $out[is_string($key) ? trim(str_replace(chr(0), '', $key)) : $key] = sanitize($value);
             }
-            return $sanitized;
+            return $out;
         }
-
         return $input;
     }
 }
 
 if (!function_exists('input')) {
     /**
-     * Retrieve a sanitized input value from JSON payload, $_POST, or $_GET.
-     * 
-     * @param string|null $key Parameter key. If null, returns all combined inputs.
-     * @param mixed $default Fallback value if key is not found
-     * @return mixed
+     * Sanitized input value (JSON body, POST or query). Without key: all input.
      */
     function input(?string $key = null, mixed $default = null): mixed
     {
         if ($key === null) {
-            return sanitize(\Core\Request::all());
+            return sanitize(Request::all());
         }
-        $val = \Core\Request::input($key, $default);
-        return sanitize($val);
+        return sanitize(Request::input($key, $default));
     }
 }
 
-if (!function_exists('csrf_token')) {
-    /**
-     * Get or generate the active CSRF token for the current session.
-     */
-    function csrf_token(): string
-    {
-        return \Core\Security::getCsrfToken();
-    }
-}
+// ----------------------------------------------------------------------
+// Utilities
+// ----------------------------------------------------------------------
 
-if (!function_exists('csrf_field')) {
+if (!function_exists('e')) {
     /**
-     * Generate an HTML hidden input tag containing the active CSRF token.
+     * HTML-escapes a value.
      */
-    function csrf_field(): string
+    function e(mixed $value): string
     {
-        $token = htmlspecialchars(csrf_token(), ENT_QUOTES, 'UTF-8');
-        return '<input type="hidden" id="_csrf" name="_csrf" value="' . $token . '">';
-    }
-}
-
-if (!function_exists('view')) {
-    /**
-     * Render a view template.
-     * 
-     * @param string $view View template name
-     * @param array<string, mixed> $data Variables exposed to the view
-     * @param array<string, mixed> $options Rendering and layout options
-     * @return void
-     */
-    function view(string $view, array $data = [], array $options = []): void
-    {
-        \Core\View::render($view, $data, $options);
+        return View::escape($value);
     }
 }
 
 if (!function_exists('asset')) {
-    /**
-     * Return a cache-busted public asset URL.
-     * 
-     * @param string $path Asset path relative to public/
-     * @return string
-     */
     function asset(string $path): string
     {
-        return \Core\View::asset($path);
+        return View::asset($path);
     }
 }
 
-if (!function_exists('e')) {
+if (!function_exists('url')) {
     /**
-     * Escape a value safely for HTML output.
-     * 
-     * @param mixed $value
-     * @return string
+     * Absolute URL for a path (uses APP_URL).
+     *
+     * @param array<string, mixed> $query
      */
-    function e(mixed $value): string
+    function url(string $path = '/', array $query = []): string
     {
-        return \Core\View::escape($value);
+        return Config::$APP_URL . '/' . ltrim($path, '/') . ($query !== [] ? '?' . http_build_query($query) : '');
     }
 }
 
-if (!function_exists('verify_csrf')) {
+if (!function_exists('is_active')) {
     /**
-     * Verify the CSRF token submitted via POST body or `X-CSRF-TOKEN` header.
+     * True when the current path matches (prefix match unless $exact).
      */
-    function verify_csrf(?string $token = null): bool
+    function is_active(string $path, bool $exact = false): bool
     {
-        return \Core\Security::validateCsrfToken($token);
+        $current = Request::path();
+        $path = '/' . trim($path, '/');
+        if ($exact || $path === '/') {
+            return $current === $path;
+        }
+        return $current === $path || str_starts_with($current, $path . '/');
+    }
+}
+
+if (!function_exists('session')) {
+    /**
+     * Reads a session value, or writes several: session(['key' => 'value']).
+     *
+     * @param string|array<string, mixed>|null $key
+     */
+    function session(string|array|null $key = null, mixed $default = null): mixed
+    {
+        if (is_array($key)) {
+            foreach ($key as $k => $v) {
+                Session::set((string) $k, $v);
+            }
+            return null;
+        }
+        return $key === null ? null : Session::get($key, $default);
     }
 }
 
 if (!function_exists('env')) {
-    /**
-     * Get the value of an environment variable with a fallback default.
-     */
     function env(string $key, mixed $default = null): mixed
     {
-        if (isset($_ENV[$key])) {
-            return $_ENV[$key];
-        }
-        if (isset($_SERVER[$key])) {
-            return $_SERVER[$key];
-        }
-        $val = getenv($key);
-        return $val !== false ? $val : $default;
+        return Config::get($key, $default);
     }
 }
 
-if (!function_exists('abort')) {
-    /**
-     * Abort request execution with a JSON error response.
-     * 
-     * @param int $code HTTP error status code (400, 401, 403, 404, 500, etc.)
-     * @param string $message Error message
-     * @return never
-     */
-    function abort(int $code = 404, string $message = ''): never
+if (!function_exists('config')) {
+    function config(string $key, mixed $default = null): mixed
     {
-        $msg = $message !== '' ? $message : match ($code) {
-            400 => 'Bad Request',
-            401 => 'Unauthorized',
-            403 => 'Forbidden',
-            404 => 'Not Found',
-            405 => 'Method Not Allowed',
-            429 => 'Too Many Requests',
-            default => 'Internal Server Error'
-        };
-        json_response(['error' => true, 'code' => $code, 'message' => $msg], $code);
+        return Config::get($key, $default);
+    }
+}
+
+if (!function_exists('storage_path')) {
+    function storage_path(string $path = ''): string
+    {
+        return Config::storage($path);
+    }
+}
+
+if (!function_exists('dd')) {
+    /**
+     * Dumps values and ends the request (debug only).
+     */
+    function dd(mixed ...$values): never
+    {
+        $out = '';
+        foreach ($values as $v) {
+            $out .= '<pre style="background:#111827;color:#e5e7eb;padding:12px;border-radius:8px;overflow:auto">' . e(print_r($v, true)) . '</pre>';
+        }
+        if (PHP_SAPI === 'cli') {
+            var_dump(...$values);
+            exit(1);
+        }
+        Response::html($out, 500);
     }
 }
 
 if (!function_exists('ai')) {
     /**
-     * Universal AI Prompt helper for generating text or structured JSON from LLMs.
-     * 
-     * @param string $prompt Prompt text
-     * @param array<string, mixed> $options Provider, model, temperature, json_mode, system
-     * @param string|null $apiKey Explicit API key override
-     * @return string Generated AI response text
-     * @example $answer = ai("Write a haiku about high-performance PHP APIs.");
+     * One-shot LLM prompt: `ai('Resumí este texto: ...')`.
+     *
+     * @param array<string, mixed> $options
      */
     function ai(string $prompt, array $options = [], ?string $apiKey = null): string
     {

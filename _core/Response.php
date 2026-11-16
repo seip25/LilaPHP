@@ -5,87 +5,233 @@ declare(strict_types=1);
 namespace Core;
 
 /**
- * High-performance API Response handler.
- * 
- * Specialized for JSON serialization, CORS headers, HTTP status codes,
- * and binary/stream responses without template or UI engine overhead.
- * 
- * @package Core
+ * HTTP response emitter.
+ *
+ * Every terminal method writes the response and throws {@see HaltResponse}
+ * instead of calling `exit`, so code after it never runs and long-running
+ * runtimes (FrankenPHP worker mode) keep the process alive.
  */
 class Response
 {
-    /**
-     * Sends a JSON response with proper CORS and content headers and terminates execution.
-     * 
-     * @param array|object $data Data payload to encode as JSON
-     * @param int $status HTTP status code (default: 200)
-     * @param array<string, string> $headers Additional custom HTTP headers
-     * @return void
-     * @example \Core\Response::json(['status' => 'success', 'data' => $user], 200);
-     */
-    public static function json(array|object $data, int $status = 200, array $headers = []): void
+    /** Output buffer level that belongs to the server, recorded by App at request start. */
+    public static int $baseObLevel = 0;
+
+    /** @var array{status:int, headers:array<string,string>, body:string}|null Last response sent (used by route cache). */
+    public static ?array $last = null;
+
+    /** @var array<string, string> Headers queued to be sent with the next response (Vary, toasts...). */
+    private static array $queued = [];
+
+    public static function reset(): void
     {
-        if (Request::hasActiveRouteCache()) {
-            [$key, $ttl, $driver] = Request::getActiveRouteCache();
-            Cache::set($key, ['payload' => $data, 'status' => $status, 'headers' => $headers], $ttl, $driver);
-            Request::clearActiveRouteCache();
+        self::$last = null;
+        self::$queued = [];
+    }
+
+    /**
+     * Queues a header that will be attached to the response when it is sent.
+     */
+    public static function header(string $name, string $value): void
+    {
+        self::$queued[$name] = $value;
+        if (!headers_sent()) {
+            header("{$name}: {$value}");
         }
+    }
+
+    /**
+     * Low level sender: discards pending output, writes status, headers and body, then halts.
+     *
+     * @param array<string, string> $headers
+     */
+    public static function send(string $body, int $status = 200, array $headers = []): never
+    {
+        self::discardOutput();
 
         if (!headers_sent()) {
             http_response_code($status);
-            header('Content-Type: application/json; charset=utf-8');
-            self::applyCorsHeaders();
-
-            foreach ($headers as $key => $value) {
-                header("{$key}: {$value}");
+            foreach ($headers as $name => $value) {
+                header("{$name}: {$value}");
             }
         }
 
-        $flags = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES;
+        self::$last = ['status' => $status, 'headers' => $headers, 'body' => $body];
+
+        if (Request::getMethod() !== 'HEAD') {
+            echo $body;
+        }
+
+        throw new HaltResponse();
+    }
+
+    /**
+     * Sends a JSON response.
+     *
+     * @param array<string, string> $headers
+     */
+    public static function json(mixed $data, int $status = 200, array $headers = []): never
+    {
+        $flags = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE;
         if (Config::$DEBUG) {
             $flags |= JSON_PRETTY_PRINT;
         }
 
         $json = json_encode($data, $flags);
         if ($json === false) {
-            http_response_code(500);
-            echo json_encode(['error' => 'JSON encoding failure: ' . json_last_error_msg(), 'code' => 500]);
-            exit;
+            $json = (string) json_encode(['status' => 'error', 'code' => 500, 'message' => 'JSON encoding failure: ' . json_last_error_msg()]);
+            $status = 500;
         }
 
-        echo $json;
-        exit;
+        self::applyCorsHeaders();
+        self::send($json, $status, ['Content-Type' => 'application/json; charset=utf-8'] + $headers);
     }
 
     /**
-     * Sends a standardized JSON error response.
-     * 
-     * @param string $message Error description
-     * @param int $status HTTP error code (default: 400)
-     * @param array|null $errors Detailed validation errors or debugging trace
-     * @return void
-     * @example \Core\Response::error('User not found', 404);
+     * Sends a standardized JSON error: `{status: "error", code, message, errors?}`.
      */
-    public static function error(string $message, int $status = 400, ?array $errors = null): void
+    public static function error(string $message, int $status = 400, ?array $errors = null): never
     {
-        $payload = [
-            'status' => 'error',
-            'code' => $status,
-            'message' => $message,
-        ];
-
+        $payload = ['status' => 'error', 'code' => $status, 'message' => $message];
         if ($errors !== null) {
             $payload['errors'] = $errors;
         }
-
         self::json($payload, $status);
     }
 
     /**
-     * Applies CORS (Cross-Origin Resource Sharing) headers based on environment configuration.
-     * 
-     * @return void
-     * @example \Core\Response::applyCorsHeaders();
+     * Sends an HTML response.
+     *
+     * @param array<string, string> $headers
+     */
+    public static function html(string $html, int $status = 200, array $headers = []): never
+    {
+        self::send($html, $status, ['Content-Type' => 'text/html; charset=utf-8'] + $headers);
+    }
+
+    /**
+     * Sends a plain text response.
+     */
+    public static function text(string $text, int $status = 200): never
+    {
+        self::send($text, $status, ['Content-Type' => 'text/plain; charset=utf-8']);
+    }
+
+    /**
+     * Sends an empty 204 response.
+     */
+    public static function noContent(): never
+    {
+        self::send('', 204);
+    }
+
+    /**
+     * Redirects the browser.
+     *
+     * For Bluebird SPA requests (fetch) it answers 200 + `X-Bluebird-Redirect`, so the
+     * client navigates without a full reload. An optional flash message is shown as a toast.
+     */
+    public static function redirect(string $url, int $status = 302, ?string $flash = null, string $flashType = 'success'): never
+    {
+        if ($flash !== null && $flash !== '') {
+            Session::flash($flashType, $flash);
+        }
+
+        $url = self::safeUrl($url);
+
+        if (Request::isBluebird()) {
+            self::json(['status' => 'success', 'redirect' => $url], 200, ['X-Bluebird-Redirect' => $url]);
+        }
+
+        self::send('', $status, ['Location' => $url]);
+    }
+
+    /**
+     * Redirects to the previous page (same-origin Referer) or to a fallback.
+     */
+    public static function back(string $fallback = '/', ?string $flash = null, string $flashType = 'success'): never
+    {
+        $ref = (string) ($_SERVER['HTTP_REFERER'] ?? '');
+        $target = $fallback;
+        if ($ref !== '') {
+            $parts = parse_url($ref);
+            $host = $_SERVER['HTTP_HOST'] ?? '';
+            if (($parts['host'] ?? '') !== '' && isset($parts['port'])) {
+                $parts['host'] .= ':' . $parts['port'];
+            }
+            if (($parts['host'] ?? '') === $host) {
+                $target = ($parts['path'] ?? '/') . (isset($parts['query']) ? '?' . $parts['query'] : '');
+            }
+        }
+        self::redirect($target, 302, $flash, $flashType);
+    }
+
+    /**
+     * Only allows relative URLs or absolute URLs pointing to this app (prevents open redirects).
+     */
+    public static function safeUrl(string $url): string
+    {
+        $url = str_replace(["\r", "\n"], '', $url);
+        if ($url === '' || (str_starts_with($url, '/') && !str_starts_with($url, '//') && !str_starts_with($url, '/\\'))) {
+            return $url === '' ? '/' : $url;
+        }
+
+        $host = parse_url($url, PHP_URL_HOST);
+        $appHost = parse_url(Config::$APP_URL, PHP_URL_HOST);
+        $reqHost = explode(':', (string) ($_SERVER['HTTP_HOST'] ?? ''))[0];
+        if ($host !== null && ($host === $appHost || $host === $reqHost)) {
+            return $url;
+        }
+        return '/';
+    }
+
+    /**
+     * Streams output produced by a callback (Server-Sent Events, large exports...).
+     */
+    public static function stream(callable $callback, int $status = 200, string $contentType = 'text/plain; charset=utf-8'): never
+    {
+        self::discardOutput();
+        if (!headers_sent()) {
+            http_response_code($status);
+            header("Content-Type: {$contentType}");
+            header('Cache-Control: no-cache');
+            header('X-Accel-Buffering: no');
+        }
+        self::applyCorsHeaders();
+        flush();
+        $callback();
+        flush();
+        throw new HaltResponse();
+    }
+
+    /**
+     * Sends a file from disk.
+     */
+    public static function file(string $filePath, ?string $downloadName = null, bool $inline = false): never
+    {
+        if (!is_file($filePath) || !is_readable($filePath)) {
+            self::error('File not found', 404);
+        }
+
+        self::discardOutput();
+        $mime = mime_content_type($filePath) ?: 'application/octet-stream';
+        $name = str_replace(['"', "\r", "\n"], '', $downloadName ?? basename($filePath));
+
+        if (!headers_sent()) {
+            http_response_code(200);
+            header("Content-Type: {$mime}");
+            header(($inline ? 'Content-Disposition: inline' : 'Content-Disposition: attachment') . "; filename=\"{$name}\"; filename*=UTF-8''" . rawurlencode($name));
+            header('Content-Length: ' . filesize($filePath));
+            header('X-Content-Type-Options: nosniff');
+        }
+
+        if (Request::getMethod() !== 'HEAD') {
+            readfile($filePath);
+        }
+        throw new HaltResponse();
+    }
+
+    /**
+     * Applies CORS headers. Empty CORS_ALLOWED_ORIGINS = same-origin only (no header).
      */
     public static function applyCorsHeaders(): void
     {
@@ -93,148 +239,72 @@ class Response
             return;
         }
 
-        $origin = $_SERVER['HTTP_ORIGIN'] ?? '*';
-        $allowed = Config::$CORS_ALLOWED_ORIGINS;
+        $allowed = trim(Config::$CORS_ALLOWED_ORIGINS);
+        if ($allowed === '') {
+            return;
+        }
 
-        if ($allowed === '*' || $allowed === '') {
+        $origin = (string) ($_SERVER['HTTP_ORIGIN'] ?? '');
+        if ($allowed === '*') {
             header('Access-Control-Allow-Origin: *');
-        } elseif (str_contains($allowed, ',')) {
+        } else {
             $origins = array_map('trim', explode(',', $allowed));
-            if (in_array($origin, $origins, true)) {
-                header("Access-Control-Allow-Origin: {$origin}");
+            if ($origin === '' || !in_array($origin, $origins, true)) {
+                return;
             }
-        } elseif ($allowed === $origin) {
             header("Access-Control-Allow-Origin: {$origin}");
+            header('Access-Control-Allow-Credentials: true');
+            header('Vary: Origin', false);
         }
 
         header('Access-Control-Allow-Methods: GET, POST, PUT, DELETE, PATCH, OPTIONS');
-        header('Access-Control-Allow-Headers: Content-Type, Authorization, X-Requested-With, X-API-Key');
+        header('Access-Control-Allow-Headers: Content-Type, Authorization, X-Requested-With, X-API-Key, X-CSRF-Token');
         header('Access-Control-Max-Age: 86400');
     }
 
     /**
-     * Applies HTTP headers to explicitly disable caching for private/authenticated responses.
-     * 
-     * @return void
-     * @example \Core\Response::setPrivateCache();
-     */
-    public static function setPrivateCache(): void
-    {
-        header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0, private');
-        header('Pragma: no-cache');
-        header('Expires: 0');
-    }
-
-    /**
-     * Handles HTTP OPTIONS preflight request.
-     * 
-     * @return void
-     * @example \Core\Response::handlePreflight();
+     * Answers CORS preflight requests.
      */
     public static function handlePreflight(): void
     {
-        if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'OPTIONS') {
+        if (Request::getMethod() === 'OPTIONS' && isset($_SERVER['HTTP_ACCESS_CONTROL_REQUEST_METHOD'])) {
             self::applyCorsHeaders();
-            http_response_code(204);
-            exit;
+            self::send('', 204);
         }
     }
 
     /**
-     * Streams binary content or large data directly without buffering.
-     * 
-     * @param callable $callback Generator or stream writer
-     * @param int $status HTTP status code (default: 200)
-     * @param string $contentType MIME content type
-     * @return void
-     * @example \Core\Response::stream(fn() => echo "chunk", 200, 'text/event-stream');
+     * Disables browser/proxy caching for private responses.
      */
-    public static function stream(callable $callback, int $status = 200, string $contentType = 'text/plain; charset=utf-8'): void
+    public static function setPrivateCache(): void
     {
-        http_response_code($status);
-        header("Content-Type: {$contentType}");
-        header('Cache-Control: no-cache');
-        header('X-Accel-Buffering: no');
-        self::applyCorsHeaders();
-
-        while (ob_get_level() > 0) {
-            ob_end_flush();
+        if (!headers_sent()) {
+            header('Cache-Control: no-store, private');
         }
-        flush();
-
-        $callback();
-        flush();
-        exit;
     }
 
     /**
-     * Sends a file directly to the client.
-     * 
-     * @param string $filePath Absolute path to the file on disk
-     * @param string|null $downloadName Optional filename for download prompt
-     * @param bool $inline Whether to display inline or as attachment
-     * @param int $status HTTP status code
-     * @return void
-     * @example \Core\Response::file('/path/to/report.pdf', 'report.pdf', false);
+     * Throws HaltResponse without writing anything else (output already echoed).
      */
-    public static function file(string $filePath, ?string $downloadName = null, bool $inline = false, int $status = 200): void
+    public static function halt(): never
     {
-        if (!file_exists($filePath) || !is_readable($filePath)) {
-            self::error('File not found or unreadable', 404);
-        }
-
-        http_response_code($status);
-        self::applyCorsHeaders();
-
-        $mimeType = mime_content_type($filePath) ?: 'application/octet-stream';
-        header("Content-Type: {$mimeType}");
-
-        $disposition = $inline ? 'inline' : 'attachment';
-        $filename = $downloadName ?? basename($filePath);
-        header("Content-Disposition: {$disposition}; filename=\"{$filename}\"");
-        header('Content-Length: ' . filesize($filePath));
-
-        $handle = fopen($filePath, 'rb');
-        if ($handle !== false) {
-            while (!feof($handle)) {
-                echo fread($handle, 8192);
-                flush();
-            }
-            fclose($handle);
-        }
-        exit;
+        throw new HaltResponse();
     }
 
-    /**
-     * Redirects to a specified URL.
-     * 
-     * @param string $url Destination URL or path
-     * @param int $status HTTP redirect status code (301 or 302)
-     * @return void
-     * @example \Core\Response::redirect('/api/v1/health', 302);
-     */
-    public static function redirect(string $url, int $status = 302): void
+    private static function discardOutput(): void
     {
-        http_response_code($status);
-        header("Location: {$url}");
-        exit;
+        while (ob_get_level() > self::$baseObLevel) {
+            ob_end_clean();
+        }
     }
 
-    /**
-     * Proxy for `\Core\Request::assertMethod()`.
-     * 
-     * @param string ...$allowedMethods
-     */
+    /** @deprecated Kept for backward compatibility. */
     public static function assertMethod(string ...$allowedMethods): void
     {
         Request::assertMethod(...$allowedMethods);
     }
 
-    /**
-     * Proxy for `\Core\Request::getMethod()`.
-     * 
-     * @return string
-     */
+    /** @deprecated Use Request::getMethod(). */
     public static function getMethod(): string
     {
         return Request::getMethod();

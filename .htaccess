@@ -1,17 +1,13 @@
+# Apache fallback when the document root is the project folder.
+# Recommended: point the virtual host DocumentRoot to /path/to/project/public instead.
 <IfModule mod_rewrite.c>
     RewriteEngine On
     RewriteBase /
 
-    RewriteRule ^(_core|app|docker|vendor|node_modules|cli\.php|composer\.json|\.env|\.gitignore|README\.md|LICENSE|composer\.lock) - [F,L]
+    # Never expose internal folders or files
+    RewriteRule ^(_core|app|storage|vendor|node_modules|desktop|docs|deploy|\.env|\.git|cli\.php|worker\.php|composer\.(json|lock)) - [F,L,NC]
 
-    RewriteCond %{REQUEST_FILENAME} !-d
-    RewriteCond %{REQUEST_URI} ^/(.+)/$
-    RewriteRule ^ /%1 [L,R=301]
-
-    RewriteCond %{REQUEST_FILENAME} -f [OR]
-    RewriteCond %{REQUEST_FILENAME} -d
-    RewriteRule ^ - [L]
-
+    # Serve real files from public/
     RewriteCond %{DOCUMENT_ROOT}/public/$1 -f
     RewriteRule ^(.*)$ public/$1 [L]
 

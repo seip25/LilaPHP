@@ -8,7 +8,7 @@ namespace Core;
  * High-performance API Input Validation engine.
  * 
  * Free of Twig or Session translation dependencies. Resolves validation messages
- * directly using `$_REQUEST['lang'] ?? 'en'` and caches them in memory.
+ * using APP_LANG from .env and caches them in memory.
  * 
  * @package Core
  */
@@ -24,7 +24,7 @@ class Validate
      */
     public static function getMessages(?string $lang = null): array
     {
-        $lang = $lang ?? (string) ($_REQUEST['lang'] ?? 'en');
+        $lang = $lang ?? Config::$APP_LANG;
         $lang = strtolower(trim($lang));
 
         if (!in_array($lang, ['en', 'es', 'pt-br', 'pt'], true)) {
@@ -141,6 +141,11 @@ class Validate
             'in' => !in_array((string)$value, explode(',', (string)$parameter), true) ? self::formatMessage("Field ':field' must be one of: {$parameter}", $field) : null,
             'regex' => preg_match((string)$parameter, (string)$value) !== 1 ? self::formatMessage($messages['regex'] ?? "Invalid format", $field) : null,
             'json' => !is_string($value) || (function_exists('json_validate') ? !json_validate($value) : (json_decode($value) === null && json_last_error() !== JSON_ERROR_NONE)) ? self::formatMessage($messages['json'] ?? "Invalid JSON", $field) : null,
+            'date' => strtotime((string)$value) === false ? self::formatMessage($messages['date'] ?? "Invalid date", $field) : null,
+            'same' => $value !== ($data[(string)$parameter] ?? null) ? self::formatMessage($messages['confirmed'] ?? "Field ':field' does not match", $field) : null,
+            'accepted' => !in_array($value, ['1', 1, true, 'on', 'yes', 'true'], true) ? self::formatMessage($messages['required'] ?? "Field ':field' must be accepted", $field) : null,
+            'unique' => self::existsInDb((string)$parameter, $field, $value) ? self::formatMessage($messages['unique'] ?? "The ':field' is already taken", $field) : null,
+            'exists' => !self::existsInDb((string)$parameter, $field, $value) ? self::formatMessage($messages['exists'] ?? "The selected ':field' is invalid", $field) : null,
             'uuid' => preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', (string)$value) !== 1 ? self::formatMessage($messages['uuid'] ?? "Invalid UUID", $field) : null,
             'confirmed' => (function() use ($field, $value, $parameter, $data, $messages) {
                 $confirmField = $parameter ?? "{$field}_confirmation";
@@ -149,6 +154,25 @@ class Validate
             })(),
             default => null
         };
+    }
+
+    /**
+     * DB lookup for `unique:table,column,exceptId` and `exists:table,column`.
+     */
+    private static function existsInDb(string $parameter, string $field, mixed $value): bool
+    {
+        $parts = array_map('trim', explode(',', $parameter));
+        $table = $parts[0] ?? '';
+        $column = ($parts[1] ?? '') !== '' ? $parts[1] : $field;
+        $except = $parts[2] ?? null;
+
+        $sql = 'SELECT 1 FROM ' . Database::ident($table) . ' WHERE ' . Database::ident($column) . ' = ?';
+        $params = [$value];
+        if ($except !== null && $except !== '') {
+            $sql .= ' AND ' . Database::ident($parts[3] ?? 'id') . ' <> ?';
+            $params[] = $except;
+        }
+        return Database::fetch($sql . ' LIMIT 1', $params) !== null;
     }
 
     /**

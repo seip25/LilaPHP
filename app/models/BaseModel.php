@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Models;
 
 use Core\Database;
@@ -194,8 +196,8 @@ abstract class BaseModel implements JsonSerializable
             $whereClause .= " AND `deleted_at` IS NULL";
         }
         $sql = "SELECT * FROM `{$instance->table}` WHERE {$whereClause}{$trailingClauses}";
-        if ($limit) {
-            $sql .= " LIMIT {$limit}";
+        if ($limit !== null) {
+            $sql .= ' LIMIT ' . max(0, (int) $limit);
         }
         $rows = Database::fetchAll($sql, $params);
 
@@ -252,11 +254,21 @@ abstract class BaseModel implements JsonSerializable
             }
         }
 
+        // Only persist columns declared in the schema (prevents mass-assignment / SQL injection via keys).
+        $columns = array_keys(static::getSchema());
+        if (count($columns) > 1) {
+            $columns = array_merge($columns, ['created_at', 'updated_at', 'deleted_at']);
+            $data = array_intersect_key($data, array_flip($columns));
+        }
+
         $pk = $this->primaryKey;
         $id = $data[$pk] ?? null;
 
         if ($id !== null && self::find($id, true) !== null) {
-            unset($data[$pk]);
+            unset($data[$pk], $data['created_at']);
+            if (in_array('updated_at', $columns, true)) {
+                $data['updated_at'] = date('Y-m-d H:i:s');
+            }
             $updated = Database::update($this->table, $data, "`{$pk}` = ?", [$id]);
             return $updated >= 0;
         }
@@ -300,7 +312,8 @@ abstract class BaseModel implements JsonSerializable
 
         $rawSort = (string) \Core\Request::input('sort', $pk);
         $sort = preg_replace('/[^a-zA-Z0-9_]/', '', $rawSort);
-        if ($sort === '') {
+        $sortable = array_keys(static::getSchema());
+        if ($sort === '' || (count($sortable) > 1 && !in_array($sort, $sortable, true))) {
             $sort = $pk;
         }
         $order = strtoupper((string) \Core\Request::input('order', 'DESC')) === 'ASC' ? 'ASC' : 'DESC';
@@ -327,7 +340,7 @@ abstract class BaseModel implements JsonSerializable
 
         foreach ($customFilters as $col => $val) {
             if (is_array($val) && !empty($val)) {
-                $cleanCol = preg_replace('/[^a-zA-Z0-9_]/', '', $col);
+                $cleanCol = preg_replace('/[^a-zA-Z0-9_]/', '', (string) $col);
                 $placeholders = implode(', ', array_fill(0, count($val), '?'));
                 $where[] = "`{$cleanCol}` IN ({$placeholders})";
                 foreach ($val as $v) {
@@ -363,7 +376,7 @@ abstract class BaseModel implements JsonSerializable
         };
 
         if ($cacheTtl > 0) {
-            $raw = \Core\Cache::db($cacheKey, $executor, $cacheTtl);
+            $raw = \Core\Cache::remember($cacheKey, $cacheTtl, $executor);
         } else {
             $raw = $executor();
         }

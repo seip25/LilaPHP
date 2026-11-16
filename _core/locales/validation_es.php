@@ -26,4 +26,6 @@ return [
     'mac_address' => "El campo ':field' debe ser una dirección MAC válida",
     'json' => "El campo ':field' debe ser una cadena JSON válida",
     'base64' => "El campo ':field' debe ser una cadena Base64 válida",
+    'unique' => "El valor de ':field' ya está registrado",
+    'exists' => "El valor seleccionado en ':field' no es válido",
 ];

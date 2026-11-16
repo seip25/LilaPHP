@@ -5,143 +5,256 @@ declare(strict_types=1);
 namespace Core;
 
 /**
- * Ultra-fast Dual Route Dispatcher (REST API & Web Views).
- * 
- * Maps `/api/*` requests to `app/routes/api/*.php` and web requests to `app/routes/*.php`
- * with parameter extraction, automatic 405 Method Not Allowed detection, and preflight CORS.
- * 
- * @package Core
+ * File-system router.
+ *
+ * Two trees, resolved in this order:
+ *   1. app/pages/   → HTML pages (most of the app)          /clientes → pages/clientes/index.php
+ *   2. app/routes/  → everything else (JSON APIs, webhooks)  /api/users → routes/api/users.php
+ *                                                           /v2/api/product → routes/v2/api/product.php
+ *
+ * Static matches beat dynamic ones (`[id].php`), and pages beat routes at the same level.
+ * Route files also accept trailing segments as parameters (`/api/users/5` → users.php, param `id` = 5).
+ * When no handler of a route file matches the HTTP verb, a 405 with `Allow` is sent automatically.
  */
 class Dispatcher
 {
-    /**
-     * Dispatches the incoming HTTP request to an API or View route.
-     * 
-     * @return void
-     */
-    public static function dispatch(): void
+    /** 'pages' | 'routes' | null — which tree is serving the current request. */
+    public static ?string $context = null;
+
+    /** @var array<string, array<int, string>> Directory listing cache (per process). */
+    private static array $dirCache = [];
+
+    public static function dispatch(): never
     {
-        Response::handlePreflight();
-        Security::applyGeneralSecurityHeaders();
+        self::$context = null;
+        $path = Request::path();
 
-        $rawUri = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?? '/';
-        $uri = trim($rawUri, '/');
-        $isApi = false;
-
-        if (str_starts_with($uri, 'api/')) {
-            $uri = substr($uri, 4);
-            $isApi = true;
-        } elseif ($uri === 'api') {
-            $uri = '';
-            $isApi = true;
+        if (str_starts_with($path, '/_lila/')) {
+            self::internal($path);
         }
 
-        if ($uri === '' || $uri === 'index') {
-            $uri = 'index';
+        $segments = $path === '/' ? [] : explode('/', ltrim($path, '/'));
+        foreach ($segments as $seg) {
+            if ($seg === '' || $seg[0] === '.' || $seg[0] === '_' || str_contains($seg, '..') || str_contains($seg, "\0")) {
+                View::error(404, 'Not Found');
+            }
         }
 
-        $baseDir = $isApi ? (Config::$DIR_APP . '/routes/api') : (Config::$DIR_APP . '/routes');
+        $match = self::resolve($segments);
+        if ($match === null) {
+            View::error(404, 'La página que buscás no existe.');
+        }
 
-        Request::resetRouteState();
+        [$tree, $file, $params] = $match;
+        self::$context = $tree;
 
-        $targetFile = "{$baseDir}/{$uri}.php";
-        $targetIndex = "{$baseDir}/{$uri}/index.php";
-        $matchedFile = null;
+        if ($tree === 'pages') {
+            Page::run($file, $params);
+        }
 
-        if (file_exists($targetFile)) {
-            $_SERVER['ROUTE_PARTS'] = explode('/', $uri);
-            $_SERVER['ROUTE_PARAMS'] = [];
-            $matchedFile = $targetFile;
-        } elseif (file_exists($targetIndex)) {
-            $_SERVER['ROUTE_PARTS'] = explode('/', $uri);
-            $_SERVER['ROUTE_PARAMS'] = [];
-            $matchedFile = $targetIndex;
-        } else {
-            $parts = explode('/', $uri);
-            $totalParts = count($parts);
+        self::runRouteFile($file, $params);
+    }
 
-            for ($i = $totalParts - 1; $i >= 1; $i--) {
-                $prefix = implode('/', array_slice($parts, 0, $i));
-                $controllerFile = "{$baseDir}/{$prefix}.php";
-                $controllerIndex = "{$baseDir}/{$prefix}/index.php";
+    /**
+     * Finds the file serving the given path segments.
+     *
+     * @param array<int, string> $segments
+     * @return array{0: string, 1: string, 2: array<string, string>}|null [tree, file, params]
+     */
+    public static function resolve(array $segments): ?array
+    {
+        $pagesDir = Config::$DIR_APP . '/pages';
+        $routesDir = Config::$DIR_APP . '/routes';
 
-                if (file_exists($controllerFile) || file_exists($controllerIndex)) {
-                    $params = array_slice($parts, $i);
-                    $_SERVER['ROUTE_PARTS'] = $parts;
-                    $_SERVER['ROUTE_PARAMS'] = $params;
+        $page = is_dir($pagesDir) ? self::match($pagesDir, $segments) : null;
+        if ($page !== null && $page[1] === []) {
+            return ['pages', $page[0], []];
+        }
 
-                    if (!empty($params)) {
-                        $paramValue = $params[0];
-                        if ($paramValue !== '') {
-                            $_GET['id'] = $paramValue;
-                            $_SERVER['ROUTE_ID'] = $paramValue;
-                            $_SERVER['ROUTE_PARAM'] = $paramValue;
+        $route = is_dir($routesDir) ? self::match($routesDir, $segments) : null;
+        if ($route !== null && $route[1] === []) {
+            return ['routes', $route[0], []];
+        }
+
+        if ($page !== null) {
+            return ['pages', $page[0], $page[1]];
+        }
+        if ($route !== null) {
+            return ['routes', $route[0], $route[1]];
+        }
+
+        // Legacy REST style: /api/users/5 → routes/api/users.php with id=5 (sub=next segment)
+        if (is_dir($routesDir)) {
+            for ($i = count($segments) - 1; $i >= 1; $i--) {
+                $prefix = implode('/', array_slice($segments, 0, $i));
+                foreach (["{$routesDir}/{$prefix}.php", "{$routesDir}/{$prefix}/index.php"] as $file) {
+                    if (is_file($file)) {
+                        $rest = array_slice($segments, $i);
+                        $params = ['id' => $rest[0]];
+                        if (isset($rest[1])) {
+                            $params['sub'] = $rest[1];
                         }
-                        if (isset($params[1])) {
-                            $_SERVER['ROUTE_SUB'] = $params[1];
+                        if (count($rest) > 1) {
+                            $params['rest'] = implode('/', $rest);
                         }
+                        return ['routes', $file, $params];
                     }
+                }
+            }
+        }
 
-                    $matchedFile = file_exists($controllerFile) ? $controllerFile : $controllerIndex;
-                    break;
+        return null;
+    }
+
+    /**
+     * Recursive matcher for one tree.
+     *
+     * @param array<int, string> $segments
+     * @param array<string, string> $params
+     * @return array{0: string, 1: array<string, string>}|null
+     */
+    private static function match(string $dir, array $segments, array $params = []): ?array
+    {
+        if ($segments === []) {
+            $index = "{$dir}/index.php";
+            return is_file($index) ? [$index, $params] : null;
+        }
+
+        $seg = $segments[0];
+        $rest = array_slice($segments, 1);
+
+        if ($seg !== 'index') {
+            if ($rest === [] && is_file("{$dir}/{$seg}.php")) {
+                return ["{$dir}/{$seg}.php", $params];
+            }
+            if (is_dir("{$dir}/{$seg}") && !str_starts_with($seg, '[')) {
+                $found = self::match("{$dir}/{$seg}", $rest, $params);
+                if ($found !== null) {
+                    return $found;
                 }
             }
         }
 
-        if ($matchedFile !== null) {
-            require $matchedFile;
+        $catchAll = null;
+        foreach (self::listDynamic($dir) as $entry) {
+            if (str_starts_with($entry, '[...')) {
+                $catchAll ??= $entry;
+                continue;
+            }
+            $isFile = str_ends_with($entry, '.php');
+            $name = substr($entry, 1, strpos($entry, ']') - 1);
+            if ($isFile && $rest === []) {
+                return ["{$dir}/{$entry}", $params + [$name => $seg]];
+            }
+            if (!$isFile) {
+                $found = self::match("{$dir}/{$entry}", $rest, $params + [$name => $seg]);
+                if ($found !== null) {
+                    return $found;
+                }
+            }
+        }
 
-            if (!Request::wasHandled()) {
-                $allowed = Request::getAllowedMethods();
-                $currentMethod = Request::getMethod();
+        if ($catchAll !== null && str_ends_with($catchAll, '.php')) {
+            $name = substr($catchAll, 4, strpos($catchAll, ']') - 4);
+            return ["{$dir}/{$catchAll}", $params + [$name => implode('/', $segments)]];
+        }
 
-                if (!empty($allowed)) {
-                    $uniqueAllowed = array_values(array_unique($allowed));
-                    if (!headers_sent()) {
-                        header('Allow: ' . implode(', ', $uniqueAllowed));
-                    }
+        return null;
+    }
 
-                    if ($isApi) {
-                        Response::error("Method `{$currentMethod}` not allowed. Allowed: " . implode(', ', $uniqueAllowed), 405);
-                    } else {
-                        if (!headers_sent()) {
-                            http_response_code(405);
-                        }
-                        $view405 = Config::$DIR_APP . '/views/405.php';
-                        if (file_exists($view405)) {
-                            View::render('405', ['method' => $currentMethod, 'allowed' => $uniqueAllowed]);
-                        } else {
-                            if (!headers_sent()) {
-                                header('Content-Type: text/html; charset=utf-8');
-                            }
-                            $methodEscaped = htmlspecialchars($currentMethod, ENT_QUOTES, 'UTF-8');
-                            $allowedEscaped = htmlspecialchars(implode(', ', $uniqueAllowed), ENT_QUOTES, 'UTF-8');
-                            echo "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"UTF-8\"><title>405 Method Not Allowed</title><style>body{font-family:sans-serif;padding:50px;background:#0f172a;color:#f8fafc;text-align:center;}h1{color:#ef4444;}</style></head><body><h1>405 Method Not Allowed</h1><p>Method <code>{$methodEscaped}</code> is not permitted on this route.</p><p>Allowed: <code>{$allowedEscaped}</code></p></body></html>";
-                        }
-                        exit;
+    /**
+     * Lists `[param].php`, `[param]/` and `[...slug].php` entries of a directory.
+     *
+     * @return array<int, string>
+     */
+    private static function listDynamic(string $dir): array
+    {
+        if (isset(self::$dirCache[$dir]) && !Config::isDev()) {
+            return self::$dirCache[$dir];
+        }
+        $entries = [];
+        foreach (@scandir($dir) ?: [] as $entry) {
+            if (preg_match('/^\[(\.\.\.)?[A-Za-z_][A-Za-z0-9_]*\](\.php)?$/', $entry)) {
+                $entries[] = $entry;
+            }
+        }
+        sort($entries);
+        return self::$dirCache[$dir] = $entries;
+    }
+
+    /**
+     * Runs a route file and applies the automatic 405 handling.
+     *
+     * @param array<string, string> $params
+     */
+    private static function runRouteFile(string $file, array $params): never
+    {
+        Request::setParams($params);
+
+        ob_start();
+        $result = (static function (string $__file, array $params): mixed {
+            extract($params, EXTR_SKIP);
+            return require $__file;
+        })($file, $params);
+        $output = (string) ob_get_clean();
+
+        $allowed = array_values(array_unique(Request::getAllowedMethods()));
+        if ($allowed !== []) {
+            Response::header('Allow', implode(', ', $allowed));
+            View::error(405, 'Method `' . Request::getMethod() . '` not allowed. Allowed: ' . implode(', ', $allowed));
+        }
+
+        // Plain route script without verb handlers: return an array (JSON) or echo output.
+        if (is_array($result)) {
+            Response::json($result);
+        }
+        if ($output !== '') {
+            Response::html($output);
+        }
+        View::error(404, 'Not Found');
+    }
+
+    /**
+     * Framework endpoints under `/_lila/`.
+     */
+    private static function internal(string $path): never
+    {
+        if ($path === '/_lila/reload' && Config::isDev()) {
+            Response::json(['stamp' => self::devStamp()], 200, ['Cache-Control' => 'no-store']);
+        }
+        if ($path === '/_lila/ping') {
+            Response::json(['status' => 'ok', 'time' => time()], 200, ['Cache-Control' => 'no-store']);
+        }
+        View::error(404, 'Not Found');
+    }
+
+    /**
+     * Latest modification time of watched files (hot reload).
+     *
+     * @return array{views: int, assets: int}
+     */
+    public static function devStamp(): array
+    {
+        $scan = static function (array $dirs): int {
+            $latest = 0;
+            foreach ($dirs as $dir) {
+                if (!is_dir($dir)) {
+                    continue;
+                }
+                $it = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS));
+                foreach ($it as $f) {
+                    if ($f->isFile() && ($m = $f->getMTime()) > $latest) {
+                        $latest = $m;
                     }
                 }
             }
-            exit;
-        }
+            return $latest;
+        };
 
-        if ($isApi) {
-            Response::error(Config::$DEBUG ? "API endpoint `/{$uri}` not found" : 'Endpoint not found', 404);
-        } else {
-            if (!headers_sent()) {
-                http_response_code(404);
-            }
-            $view404 = Config::$DIR_APP . '/views/404.php';
-            if (file_exists($view404)) {
-                View::render('404', ['uri' => $uri]);
-            } else {
-                if (!headers_sent()) {
-                    header('Content-Type: text/html; charset=utf-8');
-                }
-                $uriEscaped = htmlspecialchars($uri, ENT_QUOTES, 'UTF-8');
-                echo "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"UTF-8\"><title>404 Not Found</title><style>body{font-family:sans-serif;padding:50px;background:#0f172a;color:#f8fafc;text-align:center;}h1{color:#38bdf8;}</style></head><body><h1>404 Not Found</h1><p>The requested page <code>/{$uriEscaped}</code> could not be found.</p></body></html>";
-            }
-            exit;
-        }
+        $app = Config::$DIR_APP;
+        return [
+            'views' => $scan(["{$app}/pages", "{$app}/layouts", "{$app}/components", "{$app}/routes", "{$app}/models", "{$app}/services"]),
+            'assets' => $scan([Config::$DIR_PUBLIC . '/css', Config::$DIR_PUBLIC . '/js']),
+        ];
     }
 }

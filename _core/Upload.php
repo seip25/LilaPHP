@@ -76,7 +76,7 @@ class Upload
             return false;
         }
 
-        $destDir = rtrim($destinationDir ?? (Config::$DIR_APP . '/uploads'), '/');
+        $destDir = rtrim($destinationDir ?? (Config::storage('uploads')), '/');
         if (!is_dir($destDir)) {
             @mkdir($destDir, 0755, true);
         }
@@ -101,7 +101,7 @@ class Upload
     public static function delete(string $filename, ?string $directory = null): bool
     {
         $cleanName = basename($filename);
-        $dir = rtrim($directory ?? (Config::$DIR_APP . '/uploads'), '/');
+        $dir = rtrim($directory ?? (Config::storage('uploads')), '/');
         $path = "{$dir}/{$cleanName}";
 
         if (file_exists($path) && is_file($path)) {

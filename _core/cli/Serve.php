@@ -1,0 +1,45 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Cli;
+
+use Core\Config;
+
+/**
+ * `php cli.php serve [--port=8000] [--host=127.0.0.1] [--worker] [--php]`
+ *
+ * Runs the app with FrankenPHP when the `frankenphp` binary is available (recommended for
+ * production and desktop), otherwise with the PHP built-in server.
+ */
+class Serve extends Command
+{
+    public function run(array $args): int
+    {
+        $port = (int) ($this->option($args, 'port') ?: Config::$PORT);
+        $host = (string) ($this->option($args, 'host') ?: Config::$HOST);
+        $public = Config::$DIR_PUBLIC;
+        $franken = $this->hasFlag($args, 'php') ? null : $this->which('frankenphp');
+
+        if ($franken !== null) {
+            $this->banner("FrankenPHP · http://{$host}:{$port}");
+            $cmd = escapeshellarg($franken) . ' php-server --listen ' . escapeshellarg("{$host}:{$port}") . ' --root ' . escapeshellarg($public);
+            if ($this->hasFlag($args, 'worker')) {
+                $cmd .= ' --worker ' . escapeshellarg(Config::$DIR_PROJECT . '/worker.php');
+            }
+            passthru($cmd, $code);
+            return (int) $code;
+        }
+
+        $this->banner("PHP built-in server · http://{$host}:{$port}");
+        $this->warning($this->t(
+            'FrankenPHP no encontrado: usando php -S (válido para tráfico bajo). Instalalo: curl https://frankenphp.dev/install.sh | sh',
+            'FrankenPHP not found: using php -S (fine for low traffic). Install: curl https://frankenphp.dev/install.sh | sh'
+        ));
+        if (PHP_OS_FAMILY !== 'Windows') {
+            putenv('PHP_CLI_SERVER_WORKERS=' . max(1, (int) ($this->option($args, 'workers') ?: 4)));
+        }
+        passthru(escapeshellarg(PHP_BINARY) . ' -S ' . escapeshellarg("{$host}:{$port}") . ' -t ' . escapeshellarg($public) . ' ' . escapeshellarg($public . '/index.php'), $code);
+        return (int) $code;
+    }
+}

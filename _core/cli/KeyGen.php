@@ -1,49 +1,37 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Cli;
 
 use Core\Config;
 
 /**
- * Security Key Generation Command (`php cli.php key:generate`).
- * 
- * Generates and saves a cryptographic 256-bit base64 key into `.env`.
- * 
- * @package Cli
+ * `php cli.php key:generate [--force]` — creates APP_KEY (sessions/encryption/JWT).
+ * Rotating an existing key invalidates encrypted data and JWTs, so it asks first.
  */
 class KeyGen extends Command
 {
-    /**
-     * Generates secure encryption key and modifies `.env`.
-     * 
-     * @param array $args Command arguments
-     * @return int
-     */
+    public static function newKey(): string
+    {
+        return 'base64:' . base64_encode(random_bytes(32));
+    }
+
     public function run(array $args): int
     {
-        $this->banner("LilaPHP Key Generation");
-
-        $envPath = dirname(__DIR__, 2) . '/.env';
-        if (!file_exists($envPath)) {
-            $this->error("Environment file `.env` not found.");
+        if (!is_file(Config::envFile())) {
+            $this->error($this->t('No existe .env. Copiá .env_example a .env.', '.env not found. Copy .env_example to .env.'));
             return 1;
         }
 
-        $key = 'base64:' . base64_encode(random_bytes(32));
-        $content = file_get_contents($envPath);
-
-        if (preg_match('/^APP_KEY=/m', $content)) {
-            $content = preg_replace('/^APP_KEY=.*$/m', "APP_KEY={$key}", $content);
-        } else {
-            $content .= "\nAPP_KEY={$key}\n";
+        if (strlen(Config::$APP_KEY) >= 32 && !$this->hasFlag($args, 'force')
+            && !$this->confirm($this->t('Ya existe APP_KEY. ¿Reemplazarla? (invalida datos cifrados y tokens)', 'APP_KEY already set. Replace it? (invalidates encrypted data and tokens)'), false)) {
+            $this->info($this->t('Sin cambios.', 'No changes.'));
+            return 0;
         }
 
-        file_put_contents($envPath, $content);
-        $this->success("Generated new APP_KEY: {$key}");
-
-        Config::cache();
-        $this->info("Updated configuration cache `_core/cache/env.php` automatically.");
-
+        $this->writeEnv(['APP_KEY' => self::newKey()]);
+        $this->success($this->t('APP_KEY generada en .env', 'APP_KEY written to .env'));
         return 0;
     }
 }

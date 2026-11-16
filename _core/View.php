@@ -5,397 +5,439 @@ declare(strict_types=1);
 namespace Core;
 
 /**
- * Ultra-fast Native PHP View Engine.
- * 
- * Supports layouts, partials, tiered caching (APCu -> Redis -> FileCache),
- * asset fingerprinting, SEO metadata, PWA capabilities, and development hot reload.
- * 
- * @package Core
+ * Native PHP view engine.
+ *
+ * Directory conventions:
+ *   app/pages/       routable pages (see Core\Page)
+ *   app/layouts/     layouts (`app.php` is the default)
+ *   app/components/  reusable components rendered with `component('name', [...])`
+ *
+ * Rendering modes (driven by bluebird-client.js headers):
+ *   - full document  → normal browser request
+ *   - shell          → SPA navigation inside the same layout: only <head> tags + outlet
+ *   - partial        → `X-Bluebird-Partial: 1`: only the page fragment
+ *
+ * A layout must print `$head` inside <head>, `$bodyAttrs` on <body> and `$outlet` where the page goes.
  */
 class View
 {
-    private static ?string $currentRenderingView = null;
+    public const CSRF_PLACEHOLDER = '%%LILA_CSRF_TOKEN%%';
+    public const FLASH_PLACEHOLDER = '<!--lila:flash-->';
+
+    /** When true, CSRF tokens are rendered as placeholders (page output will be cached). */
+    private static bool $cacheMode = false;
+    /** @var array<string, string> */
+    private static array $assetVersions = [];
+
+    public static function reset(): void
+    {
+        self::$cacheMode = false;
+    }
+
+    public static function setCacheMode(bool $on): void
+    {
+        self::$cacheMode = $on;
+    }
+
+    // ------------------------------------------------------------------
+    // Public rendering API
+    // ------------------------------------------------------------------
 
     /**
-     * Renders a view template with context variables and options.
+     * Renders a template (from app/pages or app/components) inside its layout and sends it.
      *
-     * @param string             $viewName  View name relative to app/views
-     * @param array<string,mixed> $data      Variables exposed to the view
-     * @param array<string,mixed> $options   Rendering, caching, SEO, and layout options:
-     *   - cache      (bool)         Enable HTML output caching (disabled in dev mode automatically)
-     *   - cacheTtl   (int)          Cache TTL in seconds (default: 3600)
-     *   - driver     (string)       Cache driver override: 'apcu', 'redis', 'file', 'auto'
-     *                               Defaults to Config::$CACHE_DRIVER from .env
-     *   - userKey    (string|null)  Scope the cache key per user/session to prevent cross-user
-     *                               HTML leaks. Pass a unique per-user identifier such as the
-     *                               user ID or a session token fragment.
-     *                               Example: 'userKey' => (string)($_SESSION['user_id'] ?? '')
-     *   - layout     (string|false) Layout name or false to disable layout wrapping
-     *   - title      (string)       HTML <title> tag content
-     *   - description (string)      Meta description
-     *   - keywords   (string)       Meta keywords
-     *   - canonical  (string)       Canonical URL
-     *   - jsonLD     (array|null)   JSON-LD structured data array
-     *   - pwa        (bool)         Inject PWA install handler and manifest link
-     *   - stream     (bool)         Stream the output in chunks instead of buffering
+     * Options: title, description, keywords, canonical, image, jsonLD, robots, layout (string|false),
+     * cache (seconds), userKey, status. Any key is also available in the layout as `$meta[key]`.
      *
-     * @warning SESSION / USER DATA SAFETY
-     *   View caching stores the fully rendered HTML string — including any user-specific
-     *   content interpolated from $data or $_SESSION. If two users request the same route
-     *   while caching is active, the first rendered HTML is returned to all subsequent
-     *   callers until the TTL expires, potentially exposing private data.
-     *
-     *   Rules of thumb:
-     *   - Never enable 'cache' => true for pages that render user-specific data
-     *     (dashboards, profile pages, authenticated views, shopping carts, etc.)
-     *   - If you need per-user caching (e.g. personalised but cacheable fragments),
-     *     always supply 'userKey' => $userId to namespace the cache key per user.
-     *   - For purely public pages with no session-dependent content (landing pages,
-     *     blog posts, product listings) view caching is safe and recommended.
-     *
-     * @return void
+     * @param array<string, mixed> $data
+     * @param array<string, mixed> $options
      */
-    public static function render(string $viewName, array $data = [], array $options = []): void
+    public static function render(string $viewName, array $data = [], array $options = []): never
     {
-        $appEnv = Config::$APP_ENV;
-        $isDev = Config::$DEBUG && in_array(strtolower($appEnv), ['dev', 'development', 'local'], true);
-        $useCache = !$isDev && !empty($options['cache']);
-        $cacheTtl = (int)($options['cacheTtl'] ?? $options['ttl'] ?? 3600);
-        $cacheDriver = (string)($options['driver'] ?? Config::$CACHE_DRIVER);
-        $userKey = (string)($options['userKey'] ?? '');
-
-        $cacheKey = 'lila_view_' . md5($viewName . $userKey . serialize($options));
-
-        if ($useCache) {
-            $cached = Cache::get($cacheKey, null, $cacheDriver);
-            if ($cached !== null && is_string($cached)) {
-                if (!headers_sent()) {
-                    header('Content-Type: text/html; charset=utf-8');
-                    header('X-Lila-View-Cache: HIT');
-                }
-                echo $cached;
-                return;
-            }
-        }
-
-        $context = self::buildContext($data, $options);
-        $viewFile = self::resolveViewPath($viewName);
-
-        self::$currentRenderingView = $viewName;
-        $content = self::evaluateFile($viewFile, $context);
-        self::$currentRenderingView = null;
-
-        $layoutName = self::resolveLayoutName($options);
-
-        if ($layoutName !== null) {
-            $layoutFile = self::resolveViewPath($layoutName);
-            $layoutContext = array_merge($context, [
-                'content'     => $content,
-                'title'       => (string)($options['title'] ?? $data['title'] ?? Config::$APP_NAME),
-                'description' => (string)($options['description'] ?? $data['description'] ?? ''),
-                'keywords'    => (string)($options['keywords'] ?? $data['keywords'] ?? ''),
-                'canonical'   => (string)($options['canonical'] ?? $data['canonical'] ?? ''),
-                'jsonLD'      => $options['jsonLD'] ?? $data['jsonLD'] ?? null,
-                'manifest'    => (string)($options['manifest'] ?? (file_exists(Config::$DIR_PUBLIC . '/manifest.json') ? '/manifest.json' : '')),
-                'pwa'         => !empty($options['pwa']),
-            ]);
-
-            $finalHtml = self::evaluateFile($layoutFile, $layoutContext);
-        } else {
-            $finalHtml = $content;
-        }
-
-        if ($isDev) {
-            $finalHtml = self::injectDevReloadScript($finalHtml);
-        }
-
-        if (!empty($options['pwa'])) {
-            $finalHtml = self::injectPwaScript($finalHtml, (string)($options['manifest'] ?? '/manifest.json'));
-        }
-
-        if ($useCache) {
-            Cache::set($cacheKey, $finalHtml, $cacheTtl, $cacheDriver);
-        }
-
-        if (!headers_sent()) {
-            header('Content-Type: text/html; charset=utf-8');
-            header('X-Lila-View-Cache: ' . ($useCache ? 'MISS' : 'BYPASS'));
-        }
-
-        if (!empty($options['stream'])) {
-            self::stream($finalHtml);
-            return;
-        }
-
-        echo $finalHtml;
+        $file = self::resolveTemplate($viewName);
+        Page::reset();
+        Page::meta($options + array_intersect_key($data, array_flip(['title', 'description', 'keywords', 'canonical', 'image', 'jsonLD'])));
+        $content = self::evaluate($file, $data);
+        self::sendPage($content, (int) ($options['status'] ?? http_response_code() ?: 200));
     }
 
     /**
-     * Renders or returns an HTML string directly with optional caching and layout.
-     * 
-     * @param string|callable $htmlOrCallable HTML string or closure returning HTML string
-     * @param array<string, mixed> $options Rendering and caching options
-     * @return string
+     * Renders a component from app/components and returns its HTML.
+     *
+     * Inside the component, props are local variables and `$slot` holds inner content.
+     *
+     * @param array<string, mixed> $props
+     */
+    public static function component(string $name, array $props = [], string|callable|null $slot = null): string
+    {
+        $name = self::safeName($name);
+        $candidates = [
+            Config::$DIR_APP . "/components/{$name}.php",
+            Config::$DIR_APP . "/components/{$name}/index.php",
+            Config::$DIR_APP . "/views/partials/{$name}.php",
+        ];
+        foreach ($candidates as $file) {
+            if (is_file($file)) {
+                if (is_callable($slot)) {
+                    $slot = (string) $slot();
+                }
+                $props['slot'] = $slot ?? ($props['slot'] ?? '');
+                return self::evaluate($file, $props);
+            }
+        }
+        throw new \RuntimeException("Component `{$name}` not found in app/components/.");
+    }
+
+    /** Alias of component() (backward compatibility). */
+    public static function partial(string $name, array $data = []): string
+    {
+        return self::component($name, $data);
+    }
+
+    /**
+     * Returns HTML from a string or closure (kept for heredoc-style templates).
      */
     public static function html(string|callable $htmlOrCallable, array $options = []): string
     {
-        $html = is_callable($htmlOrCallable) ? (string)$htmlOrCallable() : $htmlOrCallable;
+        return is_callable($htmlOrCallable) ? (string) $htmlOrCallable() : $htmlOrCallable;
+    }
 
-        if (self::$currentRenderingView !== null) {
-            return $html;
+    /**
+     * Wraps the page content with the right document shape and sends it.
+     */
+    public static function sendPage(string $content, int $status = 200): never
+    {
+        $meta = Page::getMeta();
+        $layout = self::resolveLayoutName($meta);
+        $flash = self::FLASH_PLACEHOLDER;
+
+        if (Request::isPartial()) {
+            $html = $flash . $content;
+        } elseif ($layout === null) {
+            $html = str_contains($content, '</body>')
+                ? str_replace('</body>', $flash . '</body>', $content)
+                : $flash . $content;
+            if (str_contains($html, '</head>')) {
+                $html = str_replace('</head>', self::head($meta, true) . '</head>', $html);
+            }
+        } else {
+            $head = self::head($meta);
+            $bodyAttrs = 'data-layout="' . self::escape($layout) . '"';
+            $outlet = '<div data-bb-outlet>' . $flash . $content . '</div>';
+
+            if (Request::isBluebird() && Request::clientLayout() === $layout) {
+                // SPA navigation inside the same layout: the client only swaps the outlet.
+                $html = "<!DOCTYPE html>\n<html><head>{$head}</head><body {$bodyAttrs}>{$outlet}</body></html>";
+            } else {
+                $html = self::evaluate(self::layoutFile($layout), [
+                    'head' => $head,
+                    'bodyAttrs' => $bodyAttrs,
+                    'outlet' => $outlet,
+                    'content' => $content,
+                    'layout' => $layout,
+                    'meta' => $meta,
+                    'title' => (string) ($meta['title'] ?? Config::$APP_NAME),
+                ]);
+            }
         }
 
-        if (!empty($options['direct'])) {
-            header('Content-Type: text/html; charset=utf-8');
-            echo $html;
-            exit;
+        Page::storeInCache($html, $status);
+
+        self::sendHtml($html, $status);
+    }
+
+    /**
+     * Sends rendered (possibly cached) HTML after injecting per-request values.
+     */
+    public static function sendHtml(string $html, int $status = 200, bool $cacheHit = false): never
+    {
+        $headers = [
+            'Vary' => 'X-Bluebird-Layout, X-Bluebird-Partial',
+            'Cache-Control' => 'no-cache, private',
+        ];
+        if ($cacheHit) {
+            $headers['X-Lila-Cache'] = 'HIT';
+        }
+        Response::html(self::finalize($html), $status, $headers);
+    }
+
+    /**
+     * Replaces per-request placeholders (CSRF token, flash toasts).
+     */
+    public static function finalize(string $html): string
+    {
+        if (str_contains($html, self::CSRF_PLACEHOLDER)) {
+            $html = str_replace(self::CSRF_PLACEHOLDER, self::escape(Security::getCsrfToken()), $html);
+        }
+
+        if (str_contains($html, self::FLASH_PLACEHOLDER)) {
+            $flash = Session::takeFlash();
+            $tag = $flash === []
+                ? ''
+                : '<template data-bb-flash>' . self::escape((string) json_encode($flash, JSON_UNESCAPED_UNICODE)) . '</template>';
+            $pos = strpos($html, self::FLASH_PLACEHOLDER);
+            $html = substr_replace($html, $tag, (int) $pos, strlen(self::FLASH_PLACEHOLDER));
+            $html = str_replace(self::FLASH_PLACEHOLDER, '', $html);
         }
 
         return $html;
     }
 
     /**
-     * Evaluates and returns the HTML output of a reusable partial view.
-     * 
-     * @param string $name Partial name relative to app/views/partials/ or app/views/
-     * @param array<string, mixed> $data Variables to pass to the partial
-     * @return string
+     * Builds SEO <head> tags from page metadata.
+     *
+     * @param array<string, mixed> $meta
      */
-    public static function partial(string $name, array $data = []): string
+    public static function head(array $meta, bool $minimal = false): string
     {
-        $context = self::buildContext($data);
-        $candidates = [
-            Config::$DIR_APP . "/views/partials/{$name}.php",
-            Config::$DIR_APP . "/views/{$name}.php",
-            Config::$DIR_APP . "/views/{$name}/index.php",
-        ];
+        $tags = [];
+        $title = (string) ($meta['title'] ?? Config::$APP_NAME);
 
-        foreach ($candidates as $candidate) {
-            if (file_exists($candidate)) {
-                return self::evaluateFile($candidate, $context);
+        if (!$minimal) {
+            $tags[] = '<title>' . self::escape($title) . '</title>';
+        }
+
+        foreach (['description', 'keywords', 'robots', 'author'] as $name) {
+            if (!empty($meta[$name])) {
+                $tags[] = '<meta name="' . $name . '" content="' . self::escape($meta[$name]) . '">';
             }
         }
 
-        throw new \RuntimeException("Partial view `{$name}` not found.");
+        $canonical = $meta['canonical'] ?? null;
+        if ($canonical === true) {
+            $canonical = Config::$APP_URL . Request::path();
+        }
+        if (is_string($canonical) && $canonical !== '') {
+            $tags[] = '<link rel="canonical" href="' . self::escape($canonical) . '">';
+        }
+
+        if (!empty($meta['description']) || !empty($meta['image'])) {
+            $tags[] = '<meta property="og:title" content="' . self::escape($meta['og_title'] ?? $title) . '">';
+            $tags[] = '<meta property="og:type" content="' . self::escape($meta['og_type'] ?? 'website') . '">';
+            if (!empty($meta['description'])) {
+                $tags[] = '<meta property="og:description" content="' . self::escape($meta['description']) . '">';
+            }
+            if (!empty($meta['image'])) {
+                $image = (string) $meta['image'];
+                if (str_starts_with($image, '/')) {
+                    $image = Config::$APP_URL . $image;
+                }
+                $tags[] = '<meta property="og:image" content="' . self::escape($image) . '">';
+                $tags[] = '<meta name="twitter:card" content="summary_large_image">';
+            }
+            if (is_string($canonical) && $canonical !== '') {
+                $tags[] = '<meta property="og:url" content="' . self::escape($canonical) . '">';
+            }
+        }
+
+        if (!empty($meta['jsonLD'])) {
+            $json = is_array($meta['jsonLD'])
+                ? (string) json_encode($meta['jsonLD'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG)
+                : str_replace('</', '<\/', (string) $meta['jsonLD']);
+            $tags[] = '<script type="application/ld+json">' . $json . '</script>';
+        }
+
+        $tags[] = '<meta name="csrf-token" content="' . self::csrfValue() . '">';
+
+        if (Config::isDev()) {
+            $tags[] = '<meta name="lila-dev" content="1">';
+        }
+
+        if (!empty($meta['head']) && is_string($meta['head'])) {
+            $tags[] = $meta['head'];
+        }
+
+        return implode("\n    ", $tags);
     }
 
     /**
-     * Generates a version-fingerprinted public asset URL for robust cache busting.
-     * 
-     * @param string $path Asset path relative to public/ (e.g. '/css/bluebird.css')
-     * @return string
+     * CSRF token for HTML output (placeholder when the page is going to be cached).
+     */
+    public static function csrfValue(): string
+    {
+        return self::$cacheMode ? self::CSRF_PLACEHOLDER : self::escape(Security::getCsrfToken());
+    }
+
+    /**
+     * Hidden CSRF input for forms.
+     */
+    public static function csrfField(): string
+    {
+        return '<input type="hidden" name="_csrf" value="' . self::csrfValue() . '">';
+    }
+
+    /**
+     * Cache-busted public asset URL (`/css/app.css?v=1a2b3c`). Version = file mtime + size,
+     * memoized per process, so no file hashing happens on each request.
      */
     public static function asset(string $path): string
     {
-        $cleanPath = '/' . ltrim($path, '/');
-        $filePath = Config::$DIR_PUBLIC . $cleanPath;
-
-        if (file_exists($filePath)) {
-            $hash = substr(md5_file($filePath) ?: (string)filemtime($filePath), 0, 8);
-            return "{$cleanPath}?v={$hash}";
+        $clean = '/' . ltrim($path, '/');
+        if (isset(self::$assetVersions[$clean]) && !Config::isDev()) {
+            return self::$assetVersions[$clean];
         }
-
-        return $cleanPath;
+        $file = Config::$DIR_PUBLIC . $clean;
+        $url = $clean;
+        if (is_file($file)) {
+            $url .= (str_contains($clean, '?') ? '&' : '?') . 'v=' . base_convert((string) (filemtime($file) . filesize($file)), 10, 36);
+        }
+        return self::$assetVersions[$clean] = $url;
     }
 
     /**
-     * Escapes a value safely for HTML output to prevent XSS.
-     * 
-     * @param mixed $value Value to escape
-     * @return string
+     * Tailwind tags for layouts.
+     *
+     * Production with a compiled `public/css/app.css` (php cli.php css:build) → <link>.
+     * Otherwise → browser build `public/js/tailwind.js` + app/assets/app.css inlined as text/tailwindcss.
      */
+    public static function tailwind(): string
+    {
+        $compiled = Config::$DIR_PUBLIC . '/css/app.css';
+        if (!Config::isDev() && is_file($compiled)) {
+            return '<link rel="stylesheet" href="' . self::escape(self::asset('/css/app.css')) . '">';
+        }
+
+        static $inline = null;
+        if ($inline === null || Config::isDev()) {
+            $source = Config::$DIR_APP . '/assets/app.css';
+            $css = is_file($source) ? (string) file_get_contents($source) : '';
+            // The browser build already includes Tailwind and scans the DOM: drop build-only directives.
+            $css = (string) preg_replace(['#/\*.*?\*/#s', '/^\s*@(import\s+["\']tailwindcss["\']|source\s).*$/m'], '', $css);
+            $inline = trim($css);
+        }
+
+        return '<script src="' . self::escape(self::asset('/js/tailwind.js')) . '" data-persist="true"></script>'
+            . ($inline !== '' ? "\n    <style type=\"text/tailwindcss\">{$inline}</style>" : '');
+    }
+
     public static function escape(mixed $value): string
     {
-        return htmlspecialchars((string)$value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        if ($value === null || is_array($value) || is_object($value) && !method_exists($value, '__toString')) {
+            return '';
+        }
+        return htmlspecialchars((string) $value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     }
 
     /**
-     * Streams large HTML responses in memory-efficient chunks.
-     * 
-     * @param string $html Full HTML payload
-     * @param int $chunkSize Buffer size per chunk in bytes
-     * @return void
+     * Sends an error response: JSON for API routes / fetch clients, otherwise the
+     * `app/pages/_{status}.php` (or `_error.php`) page inside its layout.
      */
-    public static function stream(string $html, int $chunkSize = 8192): void
+    public static function error(int $status, string $message = '', ?array $errors = null): never
     {
-        $length = strlen($html);
-        for ($i = 0; $i < $length; $i += $chunkSize) {
-            echo substr($html, $i, $chunkSize);
-            if (ob_get_level() > 0) {
-                ob_flush();
+        $message = $message !== '' ? $message : self::statusText($status);
+
+        if (Dispatcher::$context === 'routes' || Request::wantsJson()
+            || (Dispatcher::$context === null && str_starts_with(Request::path(), '/api'))) {
+            Response::error($message, $status, $errors);
+        }
+
+        $dir = Config::$DIR_APP . '/pages';
+        foreach (["{$dir}/_{$status}.php", "{$dir}/_error.php"] as $file) {
+            if (is_file($file)) {
+                Page::reset();
+                Page::meta(['title' => $status . ' · ' . self::statusText($status), 'robots' => 'noindex']);
+                http_response_code($status);
+                $content = self::evaluate($file, ['status' => $status, 'message' => $message, 'errors' => $errors ?? []]);
+                self::sendPage($content, $status);
             }
-            flush();
         }
+
+        $title = self::escape($status . ' ' . self::statusText($status));
+        $msg = self::escape($message);
+        Response::html(
+            "<!DOCTYPE html><html lang=\"es\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>{$title}</title>"
+            . '<style>body{font-family:system-ui,sans-serif;background:#0b1020;color:#e2e8f0;display:grid;place-items:center;min-height:100vh;margin:0}main{text-align:center;padding:2rem}h1{font-size:3rem;margin:0 0 .5rem;color:#a78bfa}a{color:#38bdf8}</style>'
+            . "</head><body><main><h1>{$title}</h1><p>{$msg}</p><p><a href=\"/\">Volver al inicio</a></p></main></body></html>",
+            $status
+        );
     }
 
-    /**
-     * Builds default context variables including CSRF and application metadata.
-     * 
-     * @param array<string, mixed> $data
-     * @param array<string, mixed> $options
-     * @return array<string, mixed>
-     */
-    private static function buildContext(array $data = [], array $options = []): array
+    public static function statusText(int $status): string
     {
-        $csrfToken = Security::getCsrfToken();
-
-        $defaults = [
-            'csrf_token' => $csrfToken,
-            'csrf_input' => '<input type="hidden" id="_csrf" name="_csrf" value="' . self::escape($csrfToken) . '">',
-            'csrf_meta'  => '<meta name="csrf-token" id="_csrf" content="' . self::escape($csrfToken) . '">',
-            'app_name'   => Config::$APP_NAME,
-            'app_env'    => Config::$APP_ENV,
-            'app_url'    => Config::$APP_URL,
-        ];
-
-        return array_merge($defaults, $data);
+        return match ($status) {
+            400 => 'Bad Request',
+            401 => 'Unauthorized',
+            403 => 'Forbidden',
+            404 => 'Not Found',
+            405 => 'Method Not Allowed',
+            419 => 'Session Expired',
+            422 => 'Unprocessable Content',
+            429 => 'Too Many Requests',
+            503 => 'Service Unavailable',
+            default => $status >= 500 ? 'Server Error' : 'Error',
+        };
     }
 
-    /**
-     * Resolves the view file path supporting direct files and directory indexes.
-     * 
-     * @param string $viewName
-     * @return string
-     */
-    private static function resolveViewPath(string $viewName): string
-    {
-        $baseDir = Config::$DIR_APP . '/views';
-        $directFile = "{$baseDir}/{$viewName}.php";
-        $indexFile = "{$baseDir}/{$viewName}/index.php";
-
-        if (file_exists($directFile)) {
-            return $directFile;
-        }
-
-        if (file_exists($indexFile)) {
-            return $indexFile;
-        }
-
-        throw new \RuntimeException("View template `{$viewName}` not found in `{$baseDir}`.");
-    }
+    // ------------------------------------------------------------------
+    // Internals
+    // ------------------------------------------------------------------
 
     /**
-     * Determines the active layout name based on options and filesystem presence.
-     * 
-     * @param array<string, mixed> $options
-     * @return string|null
+     * Evaluates a PHP template in an isolated scope and returns its output.
+     *
+     * @param array<string, mixed> $__vars
      */
-    private static function resolveLayoutName(array $options): ?string
+    public static function evaluate(string $__file, array $__vars = []): string
     {
-        if (array_key_exists('layout', $options)) {
-            if ($options['layout'] === false || $options['layout'] === null || $options['layout'] === '') {
-                return null;
-            }
-            return (string)$options['layout'];
-        }
-
-        $defaultLayout = Config::$DIR_APP . '/views/layout.php';
-        if (file_exists($defaultLayout)) {
-            return 'layout';
-        }
-
-        return null;
-    }
-
-    /**
-     * Evaluates a PHP template file in an isolated variable scope.
-     * 
-     * @param string $filePath
-     * @param array<string, mixed> $context
-     * @return string
-     */
-    private static function evaluateFile(string $filePath, array $context): string
-    {
-        extract($context, EXTR_SKIP);
-
+        extract($__vars, EXTR_SKIP);
+        $__level = ob_get_level();
         ob_start();
         try {
-            require $filePath;
-            return (string)ob_get_clean();
+            require $__file;
         } catch (\Throwable $e) {
-            ob_end_clean();
+            while (ob_get_level() > $__level) {
+                ob_end_clean();
+            }
             throw $e;
         }
+        return (string) ob_get_clean();
     }
 
     /**
-     * Injects client development hot reload script.
-     * 
-     * @param string $html
-     * @return string
+     * Resolves a template name to a file in app/pages, app/components or legacy app/views.
      */
-    private static function injectDevReloadScript(string $html): string
+    public static function resolveTemplate(string $name): string
     {
-        $script = <<<'HTML'
-<script>
-(function() {
-    let lastModified = null;
-    async function checkReload() {
-        try {
-            const res = await fetch('/api/dev/reload', { cache: 'no-store' });
-            if (res.ok) {
-                const data = await res.json();
-                if (lastModified === null) {
-                    lastModified = data.timestamp;
-                } else if (data.timestamp > lastModified) {
-                    location.reload();
-                }
+        $name = self::safeName($name);
+        $candidates = [
+            Config::$DIR_APP . "/pages/{$name}.php",
+            Config::$DIR_APP . "/pages/{$name}/index.php",
+            Config::$DIR_APP . "/components/{$name}.php",
+            Config::$DIR_APP . "/views/{$name}.php",
+            Config::$DIR_APP . "/views/{$name}/index.php",
+        ];
+        foreach ($candidates as $file) {
+            if (is_file($file)) {
+                return $file;
             }
-        } catch (e) {}
-    }
-    setInterval(checkReload, 1000);
-})();
-</script>
-HTML;
-
-        if (str_contains($html, '</body>')) {
-            return str_replace('</body>', $script . '</body>', $html);
         }
-
-        return $html . $script;
+        throw new \RuntimeException("View `{$name}` not found.");
     }
 
     /**
-     * Injects PWA install handler script.
-     * 
-     * @param string $html
-     * @param string $manifestPath
-     * @return string
+     * @param array<string, mixed> $meta
      */
-    private static function injectPwaScript(string $html, string $manifestPath): string
+    public static function resolveLayoutName(array $meta): ?string
     {
-        $manifestLink = '<link rel="manifest" href="' . self::escape($manifestPath) . '">';
-        $script = <<<'HTML'
-<script>
-(function() {
-    let deferredPrompt;
-    window.addEventListener('beforeinstallprompt', (e) => {
-        e.preventDefault();
-        deferredPrompt = e;
-        window.LilaPWA = {
-            install: async () => {
-                if (deferredPrompt) {
-                    deferredPrompt.prompt();
-                    const choice = await deferredPrompt.userChoice;
-                    deferredPrompt = null;
-                    return choice;
-                }
-            }
-        };
-        window.dispatchEvent(new CustomEvent('lilapwa:ready'));
-    });
-})();
-</script>
-HTML;
-
-        if (str_contains($html, '</head>')) {
-            $html = str_replace('</head>', $manifestLink . '</head>', $html);
+        $layout = $meta['layout'] ?? 'app';
+        if ($layout === false || $layout === null || $layout === '') {
+            return null;
         }
+        $layout = self::safeName((string) $layout);
+        return is_file(self::layoutFile($layout)) ? $layout : null;
+    }
 
-        if (str_contains($html, '</body>')) {
-            return str_replace('</body>', $script . '</body>', $html);
+    public static function layoutFile(string $layout): string
+    {
+        return Config::$DIR_APP . '/layouts/' . $layout . '.php';
+    }
+
+    private static function safeName(string $name): string
+    {
+        $name = trim(str_replace('\\', '/', $name), '/');
+        if ($name === '' || str_contains($name, '..') || str_contains($name, "\0")) {
+            throw new \InvalidArgumentException("Invalid view name `{$name}`.");
         }
-
-        return $html . $script;
+        return $name;
     }
 }
