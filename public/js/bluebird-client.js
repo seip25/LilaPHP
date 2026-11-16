@@ -2435,13 +2435,21 @@ function bluebird(component, options) {
     const tabsContainer = targetContent.closest(".tabs") || document.body;
     const allTriggers = tabsContainer.querySelectorAll(".tab-trigger, [data-tab-target]");
     const allContents = tabsContainer.querySelectorAll(".tab-content, [data-tab-content]");
+    const activeClasses = ["active", "border-sky-500", "text-sky-400"];
+    const inactiveClasses = [
+      "border-transparent",
+      "text-slate-500",
+      "hover:text-slate-700",
+      "dark:hover:text-slate-200",
+    ];
 
     allContents.forEach((c) => {
       c.classList.remove("active", "block");
       c.classList.add("hidden");
     });
     allTriggers.forEach((t) => {
-      t.classList.remove("active", "border-sky-500", "text-sky-400");
+      t.classList.remove(...activeClasses);
+      t.classList.add(...inactiveClasses);
       t.setAttribute("aria-selected", "false");
     });
 
@@ -2454,7 +2462,8 @@ function bluebird(component, options) {
         t.getAttribute("href") === `#${targetId}`
     );
     if (matchingTrigger) {
-      matchingTrigger.classList.add("active", "border-sky-500", "text-sky-400");
+      matchingTrigger.classList.remove(...inactiveClasses);
+      matchingTrigger.classList.add(...activeClasses);
       matchingTrigger.setAttribute("aria-selected", "true");
     }
   }
@@ -3035,6 +3044,7 @@ const DEFAULT_SPINNER_SVG =
         e.preventDefault();
         bluebird("tab", { id: targetId });
       }
+      return;
     }
 
     const popoverTrigger = e.target.closest("[data-popover-target]");

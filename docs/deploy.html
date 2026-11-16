@@ -1,53 +1,62 @@
 <!doctype html>
 <html lang="es" data-theme="dark">
+
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Deploy en VPS · LilaPHP</title>
-  <meta name="description" content="sudo php cli.php deploy:setup: systemd + Nginx + HTTPS con Certbot. Varias apps en un VPS sin Docker, una por puerto, cada una independiente.">
+  <meta name="description"
+    content="sudo php cli.php deploy:setup: systemd + Nginx + HTTPS con Certbot. Varias apps en un VPS sin Docker, una por puerto, cada una independiente.">
   <link rel="canonical" href="https://seip25.github.io/LilaPHP/deploy.html">
   <meta property="og:title" content="Deploy en VPS · LilaPHP">
-  <meta property="og:description" content="sudo php cli.php deploy:setup: systemd + Nginx + HTTPS con Certbot. Varias apps en un VPS sin Docker, una por puerto, cada una independiente.">
+  <meta property="og:description"
+    content="sudo php cli.php deploy:setup: systemd + Nginx + HTTPS con Certbot. Varias apps en un VPS sin Docker, una por puerto, cada una independiente.">
   <meta property="og:image" content="https://seip25.github.io/LilaPHP/assets/lila.png">
   <link rel="icon" href="favicon.ico">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
+    rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
   <link rel="stylesheet" href="assets/docs.css">
-  <script>try{var t=localStorage.getItem('lila-docs-theme');if(t)document.documentElement.setAttribute('data-theme',t);else if(matchMedia('(prefers-color-scheme: light)').matches)document.documentElement.setAttribute('data-theme','light')}catch(e){}</script>
+  <script>try { var t = localStorage.getItem('lila-docs-theme'); if (t) document.documentElement.setAttribute('data-theme', t); else if (matchMedia('(prefers-color-scheme: light)').matches) document.documentElement.setAttribute('data-theme', 'light') } catch (e) { }</script>
 </head>
+
 <body>
-<header id="d-header"></header>
-<div class="d-layout">
-  <aside class="d-sidebar" id="d-sidebar"></aside>
-  <main class="d-main">
-    <article class="d-content">
-<h1>Deploy en VPS</h1>
-<p class="lead">Sin Docker. Cada app es un servicio de systemd en su propio puerto local, detrás del Nginx que ya tenés. Crear, actualizar o borrar una app nunca toca a las demás.</p>
+  <header id="d-header"></header>
+  <div class="d-layout">
+    <aside class="d-sidebar" id="d-sidebar"></aside>
+    <main class="d-main">
+      <article class="d-content">
+        <h1>Deploy en VPS</h1>
+        <p class="lead">Sin Docker. Cada app es un servicio de systemd en su propio puerto local, detrás del Nginx por
+          ejemplo. Crear, actualizar o borrar una app nunca toca a las demás.</p>
 
-<h2>Arquitectura</h2>
-<div class="code" data-lang="plaintext"><textarea>
+        <h2>Arquitectura</h2>
+        <div class="code" data-lang="plaintext"><textarea>
 Internet ──► Nginx :80/:443 (HTTPS, archivos estáticos de public/)
-               ├── tienda.com   ──► 127.0.0.1:3001  tienda.service   (FrankenPHP o php -S)
+               ├── tienda.com   ──► 127.0.0.1:3001  tienda.service   (FrankenPHP o php-fpm)
                ├── panel.com    ──► 127.0.0.1:3002  panel.service
-               └── otra-app.com ──► 127.0.0.1:3000  (tu Next.js de antes, sigue igual)
+               └── otra-app.com ──► 127.0.0.1:3000  (Nextjs )
 </textarea></div>
-<ul>
-  <li>Nginx sirve CSS, JS e imágenes directo del disco (con caché larga) y le pasa el resto a la app.</li>
-  <li>Cada app corre con su propio usuario de Linux si querés aislarlas, con su <code>storage/</code> (base SQLite, sesiones, logs) adentro del proyecto.</li>
-  <li>Reiniciar <code>tienda.service</code> no afecta a <code>panel.service</code>. No hay un php-fpm compartido que recargar.</li>
-</ul>
+        <ul>
+          <li>Nginx sirve CSS, JS e imágenes directo del disco (con caché larga) y le pasa el resto a la app.</li>
+          <li>Cada app corre con su propio usuario de Linux si querés aislarlas, con su <code>storage/</code> (base
+            SQLite, sesiones, logs) adentro del proyecto.</li>
+          <li>Reiniciar <code>tienda.service</code> no afecta a <code>panel.service</code>. No hay un php-fpm compartido
+            que recargar.</li>
+        </ul>
 
-<h2>Asistente: deploy:setup</h2>
-<p>Desde la raíz del proyecto en el servidor (Ubuntu/Debian, también RHEL):</p>
-<div class="code" data-lang="bash" data-title="Terminal (VPS)"><textarea>
+        <h2>Asistente: deploy:setup</h2>
+        <p>Desde la raíz del proyecto en el servidor (Ubuntu/Debian, también RHEL):</p>
+        <div class="code" data-lang="bash" data-title="Terminal (VPS)"><textarea>
 cd /srv/tienda
 git clone https://github.com/tu-usuario/tienda.git .
 sudo php cli.php deploy:setup
 </textarea></div>
-<p>Pregunta de a una cosa (Enter acepta el valor que leyó del <code>.env</code>):</p>
-<div class="code" data-lang="plaintext" data-title="Sesión de ejemplo"><textarea>
+        <p>Pregunta de a una cosa (Enter acepta el valor que leyó del <code>.env</code>):</p>
+        <div class="code" data-lang="plaintext" data-title="Sesión de ejemplo"><textarea>
 🌸 Configuración de producción (Linux)
 
 ? APP_DEBUG está en true. ¿Poner APP_DEBUG=false para producción? [S/n]
@@ -58,7 +67,7 @@ sudo php cli.php deploy:setup
 ? Nombre del servicio systemd [tienda]
 ? Servidor PHP
   ● 1) FrankenPHP (/usr/local/bin/frankenphp) [recomendado]
-    2) PHP built-in server (php -S, tráfico bajo, sin dependencias)
+    2) PHP built-in server (php , tráfico bajo, sin dependencias)
 ? Usuario Linux que ejecuta la app [deploy]
 ? Hilos/workers PHP (más = más RAM) [2]
 ? ¿Activar worker mode de FrankenPHP? (más rápido, experimental) [s/N]
@@ -112,7 +121,10 @@ Resumen
 <div class="code" data-lang="bash"><textarea>
 sudo php cli.php deploy:update
 </textarea></div>
-<p><code>git pull --ff-only</code> → <code>migrate</code> → <code>css:build</code> → <code>sitemap</code> → <code>optimize</code> → reinicia <strong>solo</strong> el servicio de esta app (y su worker) → verifica que responda. Con <code>--no-pull</code> si subís los archivos de otra forma.</p>
+        <p><code>git pull --ff-only</code> → <code>migrate</code> → <code>css:build</code> → <code>sitemap</code> →
+          <code>optimize</code> → reinicia <strong>solo</strong> el servicio de esta app (y su worker) → verifica que
+          responda. Con <code>--no-pull</code> si subís los archivos de otra forma.
+        </p>
 
 <h2>Gestionar la app</h2>
 <p>Desde la carpeta del proyecto (usan <code>SERVICE_NAME</code> y <code>APP_URL</code> del <code>.env</code>, así que solo tocan esta app):</p>
@@ -156,11 +168,14 @@ php cli.php doctor              # lista las que faltan
 
 <div class="callout"><strong>¿Y php-fpm?</strong><p>También funciona (document root <code>public/</code>, front controller <code>public/index.php</code>). Un php-fpm con <code>pm = ondemand</code> es lo que menos RAM usa con muchas apps casi sin tráfico, a cambio de compartir un proceso y recargarlo al agregar pools. LilaPHP no depende del servidor: elegí lo que te resulte más cómodo de operar.</p></div>
 
-<h3>Worker mode</h3>
-<p>Con worker mode FrankenPHP arranca el framework una vez y lo reutiliza entre requests (<code>worker.php</code>). LilaPHP está preparado: no usa <code>exit()</code> y resetea su estado en cada request. Tu código también tiene que evitar guardar datos del usuario en variables <code>static</code> o globales. Si algo se comporta raro, desactivalo: el modo clásico ya es rápido con OPcache.</p>
+        <h3>Worker mode</h3>
+        <p>Con worker mode FrankenPHP arranca el framework una vez y lo reutiliza entre requests
+          (<code>worker.php</code>). LilaPHP está preparado: no usa <code>exit()</code> y resetea su estado en cada
+          request. Tu código también tiene que evitar guardar datos del usuario en variables <code>static</code> o
+          globales. Si algo se comporta raro, desactivalo: el modo clásico ya es rápido con OPcache.</p>
 
-<h2>Archivos generados</h2>
-<div class="code" data-lang="ini" data-title="deploy/tienda.service"><textarea>
+        <h2>Archivos generados</h2>
+        <div class="code" data-lang="ini" data-title="deploy/tienda.service"><textarea>
 [Unit]
 Description=tienda (LilaPHP)
 After=network.target
@@ -183,7 +198,7 @@ ProtectSystem=full
 WantedBy=multi-user.target
 </textarea></div>
 
-<div class="code" data-lang="plaintext" data-title="deploy/Caddyfile"><textarea>
+        <div class="code" data-lang="plaintext" data-title="deploy/Caddyfile"><textarea>
 {
 	admin off
 	auto_https off
@@ -200,7 +215,7 @@ WantedBy=multi-user.target
 }
 </textarea></div>
 
-<div class="code" data-lang="nginx" data-title="deploy/tienda.com.nginx.conf (antes de Certbot)"><textarea>
+        <div class="code" data-lang="nginx" data-title="deploy/tienda.com.nginx.conf (antes de Certbot)"><textarea>
 server {
     listen 80;
     listen [::]:80;
@@ -266,4 +281,5 @@ server {
 <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/nginx.min.js"></script>
 <script src="assets/docs.js"></script>
 </body>
+
 </html>

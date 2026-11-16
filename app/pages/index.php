@@ -40,9 +40,12 @@ $features = [
 ];
 ?>
 <section class="py-10 text-center sm:py-16">
-    <span class="inline-flex items-center gap-2 rounded-full border border-violet-500/30 bg-violet-500/10 px-3 py-1 text-xs font-medium text-violet-300">PHP 8.3+ · sin build · sin Docker</span>
+    <span
+        class="inline-flex items-center gap-2 rounded-full border border-violet-500/30 bg-violet-500/10 px-3 py-1 text-xs font-medium text-violet-300">PHP
+        8.3+ · sin build · sin Docker</span>
     <h1 class="mx-auto mt-6 max-w-3xl text-4xl font-bold tracking-tight text-slate-900 sm:text-6xl dark:text-white">
-        Apps web en PHP que se sienten <span class="bg-gradient-to-r from-violet-400 to-sky-400 bg-clip-text text-transparent">como una SPA</span>
+        Apps web en PHP que se sienten <span
+            class="bg-gradient-to-r from-violet-400 to-sky-400 bg-clip-text text-transparent">como una SPA</span>
     </h1>
     <p class="mx-auto mt-5 max-w-2xl text-lg text-slate-500 dark:text-slate-400">
         Escribí el 90% en PHP. Bluebird se encarga de la navegación sin recarga, formularios, toasts, tablas y modales.
@@ -65,12 +68,13 @@ $features = [
         '<div class="grid h-48 place-items-center rounded-xl bg-gradient-to-br from-violet-600 to-indigo-700 text-2xl font-semibold text-white">UI::carousel()</div>',
         '<div class="grid h-48 place-items-center rounded-xl bg-gradient-to-br from-sky-600 to-cyan-700 text-2xl font-semibold text-white">UI::datatable()</div>',
         '<div class="grid h-48 place-items-center rounded-xl bg-gradient-to-br from-emerald-600 to-teal-700 text-2xl font-semibold text-white">UI::form() + action()</div>',
-    ], ['autoplay' => true, 'interval' => 4000]) ?>
+    ], ['autoplay' => true, 'interval' => 3000]) ?>
 </section>
 
 <section class="mx-auto mt-16 max-w-xl">
     <?= UI::card('Contacto', function () { ?>
-        <p class="mb-4">Este formulario se envía sin recargar, valida en el servidor y marca los campos con error. Sin JavaScript también funciona.</p>
+        <p class="mb-4">Este formulario se envía sin recargar, valida en el servidor y marca los campos con error. Sin
+            JavaScript también funciona.</p>
         <?= UI::form(['action' => 'contacto', 'reset' => true, 'loading' => 'Enviando...'], function () { ?>
             <?= UI::input('nombre', 'Nombre', ['required' => true, 'autocomplete' => 'name']) ?>
             <?= UI::input('email', 'Email', ['type' => 'email', 'required' => true, 'autocomplete' => 'email']) ?>
