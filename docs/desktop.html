@@ -29,9 +29,9 @@
 <h2>Arquitectura</h2>
 <div class="code" data-lang="plaintext"><textarea>
 Ventana Tauri (WebView2 en Windows / WebKit en macOS-Linux, instalador de pocos MB)
-  └─ sidecar: php estático (static-php-cli)  →  php -S 127.0.0.1:<puerto aleatorio>
+  └─ PHP portable (windows.php.net) o estático (static-php-cli)  →  php -S 127.0.0.1:<puerto aleatorio>
        └─ tu app LilaPHP con APP_MODE=desktop
-            └─ DATA_DIR = carpeta de datos del usuario (%APPDATA%\com.tu.app\)
+            └─ DATA_DIR = carpeta de datos del usuario (%APPDATA%\com.tu.app\data\)
                  ├── database/app.sqlite
                  ├── sessions/  cache/  logs/  uploads/
 </textarea></div>
@@ -58,23 +58,31 @@ cargo install tauri-cli --version "^2"
 </textarea></div>
   </li>
   <li>
-    <p><strong>PHP estático</strong>: descargá un PHP CLI de <a href="https://dl.static-php.dev/static-php-cli/common/">dl.static-php.dev</a> (o compilalo con <a href="https://static-php.dev">static-php-cli</a>) y guardalo con el "target triple" de Rust:</p>
+    <p><strong>PHP para la app</strong>: elegí una de las dos opciones.</p>
+    <p><strong>a) PHP portable (lo más fácil en Windows).</strong> Bajá de <a href="https://windows.php.net/download">windows.php.net/download</a> el zip <em>VS17 x64 Non Thread Safe</em> de PHP 8.4 u 8.5 (parcheado contra PHP2Shell: 8.4.27+ / 8.5.12+) y descomprimilo para que exista <code>desktop/src-tauri/php/php.exe</code>. <code>desktop:build</code> crea el <code>php.ini</code> con <code>pdo_sqlite</code>, <code>sqlite3</code>, <code>mbstring</code>, <code>openssl</code>, <code>fileinfo</code> y <code>curl</code>. Necesita el Visual C++ Redistributable, que casi todas las PC ya tienen; para ir a lo seguro copiá <code>vcruntime140.dll</code> junto a <code>php.exe</code>.</p>
+    <p><strong>b) PHP estático (un solo archivo)</strong> compilado con <a href="https://static-php.dev">static-php-cli</a>, guardado con el "target triple" de Rust:</p>
     <table>
       <tr><th>Sistema</th><th>Archivo</th></tr>
       <tr><td>Windows x64</td><td><code>desktop/src-tauri/binaries/php-x86_64-pc-windows-msvc.exe</code></td></tr>
       <tr><td>Linux x64</td><td><code>desktop/src-tauri/binaries/php-x86_64-unknown-linux-gnu</code></td></tr>
       <tr><td>macOS Apple Silicon</td><td><code>desktop/src-tauri/binaries/php-aarch64-apple-darwin</code></td></tr>
     </table>
-    <p>Usá una versión parcheada contra PHP2Shell: <strong>8.3.36+, 8.4.27+ o 8.5.12+</strong>. Extensiones necesarias: <code>ctype, fileinfo, filter, mbstring, openssl, pdo, pdo_sqlite, session, sqlite3, tokenizer</code>.</p>
+    <p>Si están las dos, se usa la carpeta portable.</p>
   </li>
   <li>
     <p><strong>Íconos</strong>: <code>cd desktop/src-tauri && cargo tauri icon ../../public/images/lila.png</code></p>
   </li>
   <li>
-    <p><strong>Compilar el instalador</strong></p>
-    <div class="code" data-lang="bash"><textarea>
-php cli.php desktop:build      # copia la app a build/app y ejecuta cargo tauri build
+    <p><strong>Preparar y compilar</strong></p>
+    <div class="code" data-lang="bash" data-title="WSL o Windows"><textarea>
+php cli.php desktop:build --prepare   # copia la app a build/app y configura tauri.conf.json
 </textarea></div>
+    <div class="code" data-lang="powershell" data-title="PowerShell (Windows)"><textarea>
+cd desktop\src-tauri
+cargo tauri dev      # abre la app
+cargo tauri build    # genera el instalador
+</textarea></div>
+    <p>Después de cambiar código PHP, volvé a correr <code>desktop:build --prepare</code>.</p>
     <p>El instalador queda en <code>desktop/src-tauri/target/release/bundle/</code> (<code>.msi</code>/<code>.exe</code> en Windows, <code>.dmg</code> en macOS, <code>.deb</code>/<code>.AppImage</code> en Linux).</p>
   </li>
 </ol>
@@ -123,7 +131,7 @@ DATA_DIR=./datos ./build/mi-app php-server --root public/ --listen 127.0.0.1:800
 <h2>Alternativas</h2>
 <table>
   <tr><th>Opción</th><th>Cuándo</th></tr>
-  <tr><td>Tauri + PHP sidecar (este camino)</td><td>Instalador liviano, misma lógica PHP, offline</td></tr>
+  <tr><td>Tauri + PHP (portable o estático)</td><td>Instalador liviano, misma lógica PHP, offline</td></tr>
   <tr><td>Electron + PHP sidecar</td><td>Si ya tenés tooling de Electron (pesa ~100 MB más)</td></tr>
   <tr><td>Boson PHP</td><td>Escritorio 100% PHP sin Rust; proyecto joven, probalo antes de un producto comercial</td></tr>
   <tr><td>PWA</td><td>Si alcanza con "instalable" pero no necesitás offline real con SQLite</td></tr>
