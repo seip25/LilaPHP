@@ -199,6 +199,11 @@
       prefetchCache.clear();
     },
 
+    /** Clears prefetched pages in every open tab (call after login/logout done in custom JS). */
+    sessionChanged() {
+      announceSessionChange();
+    },
+
     /**
      * Registers a callback executed both on initial page load and after every SPA transition.
      * Replaces DOMContentLoaded for Vanilla JavaScript components, sliders, and event listeners.
@@ -318,7 +323,14 @@
             headers: routerHeaders(),
             credentials: "include",
           });
-          if (!res.ok && !(res.headers.get("content-type") || "").includes("text/html")) {
+          if (res.headers.get("X-Bluebird-Session")) announceSessionChange();
+          const redirectTo = res.headers.get("X-Bluebird-Redirect");
+          if (redirectTo) {
+            await Bluebird.navigate(redirectTo, { ...options, replace: true });
+            return;
+          }
+          if (!(res.headers.get("content-type") || "").includes("text/html")) {
+            // Not a page (JSON, file...): let the browser handle it.
             window.location.href = url;
             return;
           }
@@ -437,6 +449,7 @@
         credentials: "include",
       });
 
+      if (res.headers.get("X-Bluebird-Session")) announceSessionChange();
       const redirectHeader = res.headers.get("X-Bluebird-Redirect");
       if (redirectHeader) {
         await Bluebird.navigate(redirectHeader);
@@ -811,7 +824,32 @@
     return true;
   }
 
+  /**
+   * Only cache successful HTML pages that were not redirected (e.g. to /login after the session expired).
+   * @param {Response} res
+   * @returns {boolean}
+   */
+  function isPrefetchable(res) {
+    return (
+      res.ok &&
+      !res.redirected &&
+      !res.headers.get("X-Bluebird-Redirect") &&
+      (res.headers.get("content-type") || "").includes("text/html")
+    );
+  }
+
   let viewportPrefetchObserver = null;
+  let sessionChannel = null;
+
+  /**
+   * Tells other tabs that the session changed (called when the auth state cookie changes).
+   */
+  function announceSessionChange() {
+    prefetchCache.clear();
+    try {
+      sessionChannel && sessionChannel.postMessage("changed");
+    } catch {}
+  }
 
   /**
    * Observes <a data-prefetch="viewport"> links and prefetches their HTML when visible.
@@ -830,7 +868,7 @@
             const url = anchor.href;
             if (!getPrefetchedHtml(url)) {
               fetch(url, { headers: routerHeaders({ "X-Bluebird-Prefetch": "1" }), credentials: "include" })
-                .then((r) => (r.ok ? r.text() : null))
+                .then((r) => (isPrefetchable(r) ? r.text() : null))
                 .then((html) => {
                   if (html) setPrefetchedHtml(url, html);
                 })
@@ -893,7 +931,7 @@
         const url = anchor.href;
         if (!getPrefetchedHtml(url)) {
           fetch(url, { headers: routerHeaders({ "X-Bluebird-Prefetch": "1" }), credentials: "include" })
-            .then((r) => (r.ok ? r.text() : null))
+            .then((r) => (isPrefetchable(r) ? r.text() : null))
             .then((html) => {
               if (html) setPrefetchedHtml(url, html);
             })
@@ -902,6 +940,16 @@
       },
       { passive: true }
     );
+
+    // Prefetched pages may belong to an old session (logout/login in another tab):
+    // drop them when the tab becomes visible again or when another tab announces a session change.
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") prefetchCache.clear();
+    });
+    if ("BroadcastChannel" in window) {
+      sessionChannel = new BroadcastChannel("bluebird-session");
+      sessionChannel.onmessage = () => prefetchCache.clear();
+    }
 
     window.addEventListener("popstate", () => {
       Bluebird.navigate(window.location.href, { replace: true, scroll: false });
@@ -2230,6 +2278,7 @@
    */
   function triggerInitialLoad() {
     initLinkInterception();
+    if (document.querySelector('meta[name="bb-session-changed"]')) announceSessionChange();
     Bluebird.init(document);
     syncActiveNavLinks(window.location.href);
     initDevReload();

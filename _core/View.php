@@ -170,8 +170,13 @@ class View
             $html = str_replace(self::CSRF_PLACEHOLDER, self::escape(Security::getCsrfToken()), $html);
         }
 
+        // One-shot marker after login/logout: the client clears prefetched pages in every tab.
+        if (str_contains($html, '</head>') && !Request::isPrefetch() && Session::hasCookie() && Session::pull('_session_changed')) {
+            $html = (string) preg_replace('#</head>#', '<meta name="bb-session-changed" content="1"></head>', $html, 1);
+        }
+
         if (str_contains($html, self::FLASH_PLACEHOLDER)) {
-            $flash = Session::takeFlash();
+            $flash = Request::isPrefetch() ? [] : Session::takeFlash();
             $tag = $flash === []
                 ? ''
                 : '<template data-bb-flash>' . self::escape((string) json_encode($flash, JSON_UNESCAPED_UNICODE)) . '</template>';

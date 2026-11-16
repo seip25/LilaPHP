@@ -33,7 +33,7 @@
   <li>Bluebird reemplaza solo el <code>[data-bb-outlet]</code> (o el <code>&lt;body&gt;</code> si cambió el layout), actualiza <code>title</code>, meta, canonical y JSON-LD, ejecuta los scripts nuevos y hace <code>pushState</code>.</li>
   <li>Muestra los toasts que dejó el servidor (<code>flash()</code>, <code>redirect('/x', 'Mensaje')</code>).</li>
 </ol>
-<p>Al pasar el mouse por un link se precarga (30 s de vida). Si JavaScript falla o está desactivado, todo sigue funcionando como un sitio PHP clásico.</p>
+<p>Al pasar el mouse por un link se precarga (30 s de vida). Solo se guardan páginas HTML sin redirección, y la caché se vacía al volver a la pestaña o cuando otra pestaña inicia o cierra sesión, así nunca ves contenido de una sesión vieja. Si JavaScript falla o está desactivado, todo sigue funcionando como un sitio PHP clásico.</p>
 
 <h3>Protocolo (por si querés depurar)</h3>
 <table>
@@ -42,7 +42,8 @@
   <tr><td><code>X-Bluebird-Partial: 1</code></td><td>Solo el HTML de la página</td></tr>
   <tr><td><code>X-Bluebird-Action: crear</code> + <code>X-CSRF-Token</code></td><td>Ejecuta <code>action('crear')</code></td></tr>
   <tr><td><code>X-Bluebird-Prefetch: 1</code></td><td>Página normal (para caché)</td></tr>
-  <tr><td>—</td><td><code>X-Bluebird-Redirect: /url</code> → el cliente navega</td></tr>
+  <tr><td>—</td><td><code>X-Bluebird-Redirect: /url</code> (respuesta a acciones/POST) → el cliente navega. En navegaciones GET el servidor manda un 302 normal y el cliente muestra la página final</td></tr>
+  <tr><td>—</td><td><code>X-Bluebird-Session: changed</code> (login/logout) → todas las pestañas descartan sus páginas precargadas</td></tr>
 </table>
 
 <h2>Links</h2>
