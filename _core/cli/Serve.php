@@ -23,6 +23,14 @@ class Serve extends Command
 
         if ($franken !== null) {
             $this->banner("FrankenPHP · http://{$host}:{$port}");
+            $missing = Doctor::frankenphpMissingExtensions($franken);
+            if ($missing !== []) {
+                $this->warning($this->t(
+                    'Al PHP de FrankenPHP le faltan: ' . implode(', ', $missing) . ' (el PHP del sistema no cuenta: FrankenPHP trae el suyo).',
+                    'FrankenPHP\'s PHP is missing: ' . implode(', ', $missing) . ' (system PHP does not count: FrankenPHP ships its own).'
+                ));
+                $this->line('  sudo apt install ' . implode(' ', array_map(static fn ($e) => 'php-zts-' . str_replace('_', '-', $e), $missing)) . '   ' . $this->t('o', 'or') . '   php cli.php serve --php');
+            }
             $cmd = escapeshellarg($franken) . ' php-server --listen ' . escapeshellarg("{$host}:{$port}") . ' --root ' . escapeshellarg($public);
             if ($this->hasFlag($args, 'worker')) {
                 $cmd .= ' --worker ' . escapeshellarg(Config::$DIR_PROJECT . '/worker.php');

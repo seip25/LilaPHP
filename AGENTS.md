@@ -1,6 +1,6 @@
 # LilaPHP — Guide for AI agents and developers
 
-LilaPHP is a minimal PHP framework (PHP 8.3.36+ / 8.4.27+ / 8.5.12+: earlier patch releases are vulnerable to PHP2Shell, CVE-2026-109618/109619; see `Cli\Doctor::SECURE_PHP`). Most of an app is **pages** (`app/pages`), each one a single
+LilaPHP is a minimal PHP framework (PHP 8.3+. Releases before 8.3.36 / 8.4.27 / 8.5.12 are vulnerable to PHP2Shell, CVE-2026-109618/109619, unless the distro backported the fix; `Cli\Doctor` checks both. composer.json only requires >=8.3 because Composer cannot see distro backports). Most of an app is **pages** (`app/pages`), each one a single
 PHP file with route + logic + server actions + HTML. `public/js/bluebird-client.js` turns them into a SPA
 (partial navigation, declarative forms/buttons, toasts) without writing JavaScript.
 
@@ -75,10 +75,12 @@ CSRF applies to unsafe verbs when the request carries the session cookie and no 
 ## CLI (`php cli.php help`)
 
 dev · serve · routes · make:{page,route,api,model,crud,component,middleware,job} · migrate · seed · db:switch ·
-db:backup · deploy:setup · deploy:update · optimize · cache:clear · key:generate · css:build · sitemap · robots ·
+db:backup · deploy:setup · deploy:update · deploy:{status,restart,stop,start,logs,remove} · optimize · cache:clear · key:generate · css:build · sitemap · robots ·
 doctor · build:binary · desktop:init · desktop:build · task:work · task:run · ws:serve · benchmark.
 
-Commands live in `_core/cli/` and extend `Cli\Command` (`ask`, `confirm`, `choice`, `option`, `writeEnv`).
+Commands live in `_core/cli/` and extend `Cli\Command` (`ask`, `confirm`, `choice`, `option`, `writeEnv`, `phpCommand`).
+`cli.php` re-runs itself with `frankenphp php-cli` when the system `php` lacks pdo/driver/mbstring (env `LILA_PHP_CMD`);
+use `phpCommand()`/`phpExec()` (not `PHP_BINARY`) when a command spawns PHP.
 
 ## Deployment model
 

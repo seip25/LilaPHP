@@ -162,6 +162,24 @@ abstract class Command
     }
 
     /**
+     * Shell prefix to run PHP CLI scripts with the same PHP that runs this command
+     * (`'/usr/bin/php8.4'` or `'/usr/bin/frankenphp' php-cli`).
+     */
+    protected function phpCommand(): string
+    {
+        $prefix = getenv('LILA_PHP_CMD');
+        return is_string($prefix) && $prefix !== '' ? $prefix : escapeshellarg(PHP_BINARY);
+    }
+
+    /**
+     * Same as phpCommand() but without shell quotes, for systemd ExecStart lines.
+     */
+    protected function phpExec(): string
+    {
+        return str_replace("'", '', $this->phpCommand());
+    }
+
+    /**
      * True when a binary exists in PATH.
      */
     protected function which(string $binary): ?string

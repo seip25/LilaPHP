@@ -102,71 +102,23 @@ Resumen
 ✔ 🚀 ¡Listo! Tu sitio: https://tienda.com
 </textarea></div>
 
-        <table>
-          <tr>
-            <th>Paso</th>
-            <th>Qué hace</th>
-          </tr>
-          <tr>
-            <td><code>.env</code></td>
-            <td><code>APP_DEBUG=false</code>, <code>APP_ENV=production</code>, <code>PORT</code>,
-              <code>SERVICE_NAME</code>, <code>APP_URL</code> (https si usás Certbot). Guarda el anterior en
-              <code>.env.bak</code>. Nunca rota una <code>APP_KEY</code> existente
-            </td>
-          </tr>
-          <tr>
-            <td>Build</td>
-            <td>Migraciones, Tailwind compilado, sitemap, robots y caché de configuración</td>
-          </tr>
-          <tr>
-            <td>systemd</td>
-            <td><code>&lt;servicio&gt;.service</code> y opcionalmente <code>-worker.service</code> y
-              <code>-backup.timer</code> (todos los días 03:30)
-            </td>
-          </tr>
-          <tr>
-            <td>Nginx</td>
-            <td>Escribe <code>sites-available</code> + symlink (o <code>conf.d</code> en RHEL), corre
-              <code>nginx -t</code> y si falla deshabilita el sitio nuevo para no romper los demás
-            </td>
-          </tr>
-          <tr>
-            <td>HTTPS</td>
-            <td>Instala certbot si falta y pide el certificado con redirección HTTP→HTTPS. El DNS ya tiene que apuntar
-              al servidor</td>
-          </tr>
-          <tr>
-            <td>Permisos</td>
-            <td><code>chown</code> del proyecto/storage al usuario del servicio, <code>chmod 600 .env</code>,
-              <code>o+x</code> en carpetas padre para que Nginx lea <code>public/</code>
-            </td>
-          </tr>
-          <tr>
-            <td>Chequeo</td>
-            <td>Llama a <code>/_lila/ping</code> en el puerto interno</td>
-          </tr>
-        </table>
-        <p>Opciones: <code>--dry-run</code> genera los archivos en <code>deploy/</code> y muestra los comandos sin
-          ejecutarlos (también pasa si no sos root). <code>--yes</code> acepta todo por defecto (requiere
-          <code>APP_URL</code> con dominio real).
-        </p>
+<table>
+  <tr><th>Paso</th><th>Qué hace</th></tr>
+  <tr><td><code>.env</code></td><td><code>APP_DEBUG=false</code>, <code>APP_ENV=production</code>, <code>PORT</code>, <code>SERVICE_NAME</code>, <code>APP_URL</code> (https si usás Certbot). Guarda el anterior en <code>.env.bak</code>. Nunca rota una <code>APP_KEY</code> existente</td></tr>
+  <tr><td>Build</td><td>Migraciones, Tailwind compilado, sitemap, robots y caché de configuración</td></tr>
+  <tr><td>systemd</td><td><code>&lt;servicio&gt;.service</code> y opcionalmente <code>-worker.service</code> y <code>-backup.timer</code> (todos los días 03:30)</td></tr>
+  <tr><td>Nginx</td><td>Escribe <code>sites-available</code> + symlink (o <code>conf.d</code> en RHEL), corre <code>nginx -t</code> y si falla deshabilita el sitio nuevo para no romper los demás</td></tr>
+  <tr><td>HTTPS</td><td>Instala certbot si falta y pide el certificado con redirección HTTP→HTTPS. El DNS ya tiene que apuntar al servidor</td></tr>
+  <tr><td>Permisos</td><td><code>chown</code> del proyecto/storage al usuario del servicio, <code>chmod 600 .env</code>, <code>o+x</code> en carpetas padre para que Nginx lea <code>public/</code></td></tr>
+  <tr><td>Chequeo</td><td>Llama a <code>/_lila/ping</code> en el puerto interno</td></tr>
+</table>
+<p>Opciones: <code>--dry-run</code> genera los archivos en <code>deploy/</code> y muestra los comandos sin ejecutarlos (también pasa si no sos root). <code>--yes</code> acepta todo por defecto (requiere <code>APP_URL</code> con dominio real).</p>
 
-        <div class="callout danger"><strong>Versiones de PHP seguras (PHP2Shell)</strong>
-          <p>Las versiones anteriores a <strong>8.3.36</strong>, <strong>8.4.27</strong> y <strong>8.5.12</strong> son
-            vulnerables a PHP2Shell (CVE-2026-109618 y CVE-2026-109619). Usá esas versiones o superiores, también en el
-            PHP que trae FrankenPHP y en el PHP estático del escritorio. <code>php cli.php doctor</code> y
-            <code>deploy:setup</code> lo verifican.
-          </p>
-        </div>
-        <p>Si el PHP elegido (el del sistema para <code>php </code>, o el que trae FrankenPHP según
-          <code>frankenphp version</code>) es vulnerable, el asistente lo avisa y por defecto no sigue. Para actualizar
-          FrankenPHP volvé a correr <code>curl https://frankenphp.dev/install.sh | sh</code> y reemplazá
-          <code>/usr/local/bin/frankenphp</code>; para PHP del sistema, <code>apt upgrade</code> (o el PPA de Ondřej
-          Surý en Ubuntu).
-        </p>
+<div class="callout danger"><strong>Versiones de PHP seguras (PHP2Shell)</strong><p>Las versiones anteriores a <strong>8.3.36</strong>, <strong>8.4.27</strong> y <strong>8.5.12</strong> son vulnerables a PHP2Shell (CVE-2026-109618 y CVE-2026-109619), salvo que tu distribución haya aplicado el parche: Ubuntu y Debian lo hacen sin cambiar el número de versión (por ejemplo <code>8.5.4-0ubuntu1.5</code>). <code>php cli.php doctor</code> y <code>deploy:setup</code> lo verifican leyendo el changelog del paquete. Revisá también el PHP que trae FrankenPHP (<code>frankenphp version</code>) y el PHP estático del escritorio.</p></div>
+<p>Si el PHP elegido (el del sistema para <code>php -S</code>, o el que trae FrankenPHP según <code>frankenphp version</code>) es vulnerable, el asistente lo avisa y por defecto no sigue. Para actualizar FrankenPHP volvé a correr <code>curl https://frankenphp.dev/install.sh | sh</code> y reemplazá <code>/usr/local/bin/frankenphp</code>; para PHP del sistema, <code>apt upgrade</code> (o el PPA de Ondřej Surý en Ubuntu).</p>
 
-        <h2>Actualizar</h2>
-        <div class="code" data-lang="bash"><textarea>
+<h2>Actualizar</h2>
+<div class="code" data-lang="bash"><textarea>
 sudo php cli.php deploy:update
 </textarea></div>
         <p><code>git pull --ff-only</code> → <code>migrate</code> → <code>css:build</code> → <code>sitemap</code> →
@@ -174,51 +126,47 @@ sudo php cli.php deploy:update
           responda. Con <code>--no-pull</code> si subís los archivos de otra forma.
         </p>
 
-        <h2>Borrar una app</h2>
-        <div class="code" data-lang="bash"><textarea>
-sudo systemctl disable --now tienda.service tienda-worker.service tienda-backup.timer
-sudo rm /etc/systemd/system/tienda*.{service,timer} /etc/nginx/sites-enabled/tienda.com.conf
-sudo systemctl daemon-reload && sudo systemctl reload nginx
+<h2>Gestionar la app</h2>
+<p>Desde la carpeta del proyecto (usan <code>SERVICE_NAME</code> y <code>APP_URL</code> del <code>.env</code>, así que solo tocan esta app):</p>
+<div class="code" data-lang="bash"><textarea>
+php cli.php deploy:status            # estado, RAM, si responde en su puerto, sitio de Nginx
+sudo php cli.php deploy:restart      # reinicia la app y su worker
+sudo php cli.php deploy:stop         # la detiene (deploy:start la vuelve a levantar)
+php cli.php deploy:logs              # journalctl en vivo
 </textarea></div>
 
-        <h2>FrankenPHP o php </h2>
-        <table>
-          <tr>
-            <th></th>
-            <th>FrankenPHP</th>
-            <th>PHP built-in (<code>php</code>)</th>
-          </tr>
-          <tr>
-            <td>Instalación</td>
-            <td>Un binario: <code>curl https://frankenphp.dev/install.sh | sh</code> (el asistente lo hace)</td>
-            <td>Viene con PHP</td>
-          </tr>
-          <tr>
-            <td>Rendimiento</td>
-            <td>Alto; worker mode opcional</td>
-            <td>Suficiente para tráfico bajo (decenas de usuarios)</td>
-          </tr>
-          <tr>
-            <td>Concurrencia</td>
-            <td>Hilos (<code>num_threads</code>)</td>
-            <td><code>PHP_CLI_SERVER_WORKERS</code> procesos</td>
-          </tr>
-          <tr>
-            <td>Recomendado para</td>
-            <td>Producción en general</td>
-            <td>Apps internas chicas, entornos sin permisos para instalar</td>
-          </tr>
-        </table>
-        <p>El servicio de FrankenPHP usa un <code>Caddyfile</code> propio por app (<code>deploy/Caddyfile</code>) con la
-          API admin desactivada y escuchando solo en <code>127.0.0.1</code>, para que muchas apps convivan sin chocar.
-        </p>
+<h3>Quitar una app del servidor</h3>
+<div class="code" data-lang="bash"><textarea>
+sudo php cli.php deploy:remove                  # pregunta antes
+sudo php cli.php deploy:remove --yes --delete-cert
+</textarea></div>
+<p>Detiene y borra sus servicios de systemd (app, worker y backup), quita su sitio de Nginx (verifica con <code>nginx -t</code> y recarga) y opcionalmente borra el certificado de Let's Encrypt. <strong>No borra</strong> el proyecto, el <code>.env</code>, la base de datos ni los backups: si querés eliminar todo, después hacés <code>rm -rf</code> de la carpeta.</p>
 
-        <div class="callout"><strong>¿Y php-fpm?</strong>
-          <p>También funciona (document root <code>public/</code>, front controller <code>public/index.php</code>). Un
-            php-fpm con <code>pm = ondemand</code> es lo que menos RAM usa con muchas apps casi sin tráfico, a cambio de
-            compartir un proceso y recargarlo al agregar pools. LilaPHP no depende del servidor: elegí lo que te resulte
-            más cómodo de operar.</p>
-        </div>
+<h2>FrankenPHP o php -S</h2>
+<table>
+  <tr><th></th><th>FrankenPHP</th><th>PHP built-in (<code>php -S</code>)</th></tr>
+  <tr><td>Instalación</td><td>Un binario: <code>curl https://frankenphp.dev/install.sh | sh</code> (el asistente lo hace)</td><td>Viene con PHP</td></tr>
+  <tr><td>Rendimiento</td><td>Alto; worker mode opcional</td><td>Suficiente para tráfico bajo (decenas de usuarios)</td></tr>
+  <tr><td>Concurrencia</td><td>Hilos (<code>num_threads</code>)</td><td><code>PHP_CLI_SERVER_WORKERS</code> procesos</td></tr>
+  <tr><td>Recomendado para</td><td>Producción en general</td><td>Apps internas chicas, entornos sin permisos para instalar</td></tr>
+</table>
+<p>El servicio de FrankenPHP usa un <code>Caddyfile</code> propio por app (<code>deploy/Caddyfile</code>) con la API admin desactivada y escuchando solo en <code>127.0.0.1</code>, para que muchas apps convivan sin chocar.</p>
+
+<h3 id="frankenphp-extensiones">Extensiones de FrankenPHP</h3>
+<p>FrankenPHP trae <strong>su propio PHP</strong>: las extensiones que instalaste para el PHP del sistema (<code>php8.x-sqlite3</code>, etc.) no cuentan. Si ves <code>Class "PDO" not found</code>, revisá qué tiene:</p>
+<div class="code" data-lang="bash"><textarea>
+frankenphp php-cli -m          # módulos del PHP de FrankenPHP
+php cli.php doctor              # lista las que faltan
+</textarea></div>
+<p>Según cómo lo instalaste:</p>
+<ul>
+  <li><strong>Paquete apt/dnf de FrankenPHP</strong> (<code>/usr/bin/frankenphp</code>): las extensiones son paquetes aparte con prefijo <code>php-zts-</code>. Buscalas con <code>apt search php-zts</code> e instalá las que falten, por ejemplo <code>sudo apt install php-zts-pdo-sqlite php-zts-mbstring</code>.</li>
+  <li><strong>Binario estático</strong> (<code>curl https://frankenphp.dev/install.sh | sh</code>): ya incluye <code>pdo_sqlite</code>, <code>pdo_mysql</code>, <code>mbstring</code>, <code>openssl</code> y las demás que usa LilaPHP.</li>
+</ul>
+<p><code>php cli.php serve</code> y <code>deploy:setup</code> avisan si falta alguna antes de arrancar.</p>
+<div class="callout tip"><strong>PHP del sistema vs PHP de FrankenPHP</strong><p>Puede pasar que el sitio funcione (FrankenPHP tiene sus extensiones) pero el <code>php</code> de la terminal no tenga <code>pdo_sqlite</code> o <code>mbstring</code>. En ese caso <code>cli.php</code> se re-ejecuta solo con <code>frankenphp php-cli</code>, así <code>migrate</code>, los backups y el worker usan el mismo PHP que el sitio. Verás el aviso "usando el PHP de FrankenPHP". Para forzar el PHP del sistema: <code>--system-php</code>.</p></div>
+
+<div class="callout"><strong>¿Y php-fpm?</strong><p>También funciona (document root <code>public/</code>, front controller <code>public/index.php</code>). Un php-fpm con <code>pm = ondemand</code> es lo que menos RAM usa con muchas apps casi sin tráfico, a cambio de compartir un proceso y recargarlo al agregar pools. LilaPHP no depende del servidor: elegí lo que te resulte más cómodo de operar.</p></div>
 
         <h3>Worker mode</h3>
         <p>Con worker mode FrankenPHP arranca el framework una vez y lo reutiliza entre requests
@@ -304,117 +252,34 @@ server {
 }
 </textarea></div>
 
-        <h2>Operación diaria</h2>
-        <table>
-          <tr>
-            <th>Comando</th>
-            <th>Para qué</th>
-          </tr>
-          <tr>
-            <td><code>journalctl -u tienda -f</code></td>
-            <td>Logs del servidor en vivo</td>
-          </tr>
-          <tr>
-            <td><code>tail -f storage/logs/$(date +%F)/error.log</code></td>
-            <td>Errores de la app</td>
-          </tr>
-          <tr>
-            <td><code>systemctl status tienda</code></td>
-            <td>Estado y RAM usada</td>
-          </tr>
-          <tr>
-            <td><code>systemctl restart tienda</code></td>
-            <td>Reiniciar solo esta app</td>
-          </tr>
-          <tr>
-            <td><code>systemctl list-timers | grep backup</code></td>
-            <td>Próximo backup</td>
-          </tr>
-          <tr>
-            <td><code>php cli.php doctor</code></td>
-            <td>Chequeo de configuración, permisos y base</td>
-          </tr>
-        </table>
+<h2>Operación diaria</h2>
+<table>
+  <tr><th>Comando</th><th>Para qué</th></tr>
+  <tr><td><code>journalctl -u tienda -f</code></td><td>Logs del servidor en vivo</td></tr>
+  <tr><td><code>tail -f storage/logs/$(date +%F)/error.log</code></td><td>Errores de la app</td></tr>
+  <tr><td><code>systemctl status tienda</code></td><td>Estado y RAM usada</td></tr>
+  <tr><td><code>systemctl restart tienda</code></td><td>Reiniciar solo esta app</td></tr>
+  <tr><td><code>systemctl list-timers | grep backup</code></td><td>Próximo backup</td></tr>
+  <tr><td><code>php cli.php doctor</code></td><td>Chequeo de configuración, permisos y base</td></tr>
+</table>
 
-        <h2>Si falla <code>php cli.php doctor</code></h2>
-        <p>En un VPS nuevo (Ubuntu/Debian), los fallos más comunes al correr <code>php cli.php doctor</code> son por
-          extensiones PHP faltantes o permisos iniciales:</p>
-
-        <h3>Extensiones PHP (<code>mbstring</code>, <code>pdo_sqlite</code>, <code>curl</code>)</h3>
-        <p>LilaPHP requiere <code>pdo</code>, <code>mbstring</code>, <code>openssl</code>, <code>json</code>,
-          <code>fileinfo</code>, <code>session</code> y el driver de tu <code>DB_TYPE</code> (<code>pdo_sqlite</code>
-          por defecto, o <code>pdo_mysql</code> / <code>pdo_pgsql</code>). Además recomienda <code>curl</code> para
-          <code>Http</code> y proveedores de IA.
-        </p>
-        <p>Si instalaste PHP/FrankenPHP desde el repositorio de paquetes <strong><code>php-zts-*</code></strong>
-          (Ubuntu/Debian):</p>
-        <div class="code" data-lang="bash" data-title="Paquetes php-zts (FrankenPHP .deb)"><textarea>
-sudo apt update && sudo apt install -y php-zts-mbstring php-zts-pdo php-zts-pdo-sqlite php-zts-curl
-# Si usás MySQL o PostgreSQL:
-# sudo apt install -y php-zts-pdo-mysql php-zts-pdo-pgsql
-</textarea></div>
-        <p>Si usás el PHP estándar del sistema / PPA de Ondřej Surý (cambiá <code>8.5</code> por tu versión):</p>
-        <div class="code" data-lang="bash" data-title="Paquetes php8.5 estándar"><textarea>
-sudo apt update && sudo apt install -y php8.5-mbstring php8.5-sqlite3 php8.5-curl
-# Si usás MySQL o PostgreSQL:
-# sudo apt install -y php8.5-mysql php8.5-pgsql
-</textarea></div>
-
-        <div class="callout"><strong>Ojo si mezclás <code>php</code> del sistema y FrankenPHP (.deb)</strong>
-          <p><code>php cli.php doctor</code> verifica el binario <code>php</code> de la terminal, pero el paquete
-            <code>.deb</code> de FrankenPHP usa su propio PHP ZTS (<code>/etc/php-zts/conf.d/</code>). Si la CLI
-            funciona pero el servidor web tira <code>Class "PDO" not found</code> o <code>could not find driver</code>,
-            falta instalar los paquetes <code>php-zts-*</code> de arriba y reiniciar el servicio. Podés verificar qué
-            tiene cargado FrankenPHP con:
-            <code>frankenphp php-cli -r "echo implode(', ', get_loaded_extensions()) . PHP_EOL;"</code>
-          </p>
-        </div>
-
-        <h3>Otros avisos de <code>doctor</code></h3>
-        <table>
-          <tr>
-            <th>Aviso</th>
-            <th>Cómo resolverlo</th>
-          </tr>
-          <tr>
-            <td><code>.env no existe</code> / <code>APP_KEY vacía</code></td>
-            <td><code>cp .env_example .env &amp;&amp; php cli.php key:generate</code></td>
-          </tr>
-          <tr>
-            <td><code>.env es legible por otros usuarios</code></td>
-            <td><code>chmod 600 .env</code></td>
-          </tr>
-          <tr>
-            <td><code>storage/* no es escribible</code></td>
-            <td><code>sudo chown -R deploy:deploy storage</code> (el usuario del servicio)</td>
-          </tr>
-          <tr>
-            <td><code>Producción sin CSS compilado</code></td>
-            <td><code>php cli.php css:build</code></td>
-          </tr>
-          <tr>
-            <td><code>Base de datos</code> sin tablas luego de instalar PDO</td>
-            <td><code>php cli.php migrate</code></td>
-          </tr>
-        </table>
-
-        <h2>Checklist de producción</h2>
-        <ul>
-          <li>PHP <strong>8.3.36+ / 8.4.27+ / 8.5.12+</strong> (PHP2Shell), también el de FrankenPHP.</li>
-          <li><code>APP_DEBUG=false</code>, <code>APP_ENV=production</code>, <code>APP_URL</code> con https.</li>
-          <li><code>APP_KEY</code> generada y <code>.env</code> con permisos 600.</li>
-          <li>Tailwind compilado (<code>php cli.php css:build</code>).</li>
-          <li>Backups automáticos y copiados fuera del servidor.</li>
-          <li><code>RATE_LIMIT</code> si la app es pública.</li>
-          <li><code>php cli.php doctor</code> sin errores.</li>
-        </ul>
-      </article>
-    </main>
-    <aside class="d-toc" id="d-toc"></aside>
-  </div>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/nginx.min.js"></script>
-  <script src="assets/docs.js"></script>
+<h2>Checklist de producción</h2>
+<ul>
+  <li>PHP parcheado contra PHP2Shell (8.3.36+ / 8.4.27+ / 8.5.12+ o paquete de la distro actualizado), también el de FrankenPHP: <code>php cli.php doctor</code>.</li>
+  <li><code>APP_DEBUG=false</code>, <code>APP_ENV=production</code>, <code>APP_URL</code> con https.</li>
+  <li><code>APP_KEY</code> generada y <code>.env</code> con permisos 600.</li>
+  <li>Tailwind compilado (<code>php cli.php css:build</code>).</li>
+  <li>Backups automáticos y copiados fuera del servidor.</li>
+  <li><code>RATE_LIMIT</code> si la app es pública.</li>
+  <li><code>php cli.php doctor</code> sin errores.</li>
+</ul>
+    </article>
+  </main>
+  <aside class="d-toc" id="d-toc"></aside>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/nginx.min.js"></script>
+<script src="assets/docs.js"></script>
 </body>
 
 </html>

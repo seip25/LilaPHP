@@ -64,6 +64,10 @@
   <tr><th>Comando</th><th>Descripción</th></tr>
   <tr><td><code>deploy:setup [--dry-run] [--yes]</code></td><td>Asistente: <code>.env</code>, systemd, Nginx, Certbot, permisos, backups. <a href="deploy.html">Ver guía</a></td></tr>
   <tr><td><code>deploy:update [--no-pull]</code></td><td>pull + migrate + build + reinicio de esta app</td></tr>
+  <tr><td><code>deploy:status</code></td><td>Estado de los servicios, RAM, chequeo del puerto y sitio de Nginx</td></tr>
+  <tr><td><code>deploy:restart</code>, <code>deploy:stop</code>, <code>deploy:start</code></td><td>Controlar solo el servicio de esta app (y su worker)</td></tr>
+  <tr><td><code>deploy:logs [--lines=100]</code></td><td>Logs en vivo con journalctl</td></tr>
+  <tr><td><code>deploy:remove [--yes] [--delete-cert]</code></td><td>Quita servicios, sitio de Nginx y opcionalmente el certificado. No borra archivos ni datos</td></tr>
   <tr><td><code>optimize</code></td><td>Compila <code>.env</code> a <code>storage/cache/env.php</code>, limpia cachés y OPcache</td></tr>
   <tr><td><code>cache:clear [--expired]</code></td><td>Limpia la caché (o solo lo vencido)</td></tr>
   <tr><td><code>key:generate [--force]</code></td><td>Genera <code>APP_KEY</code></td></tr>
@@ -88,6 +92,9 @@
   <tr><td><code>ws:serve [puerto]</code></td><td>WebSockets (requiere <code>composer require workerman/workerman</code> y Redis)</td></tr>
   <tr><td><code>benchmark --url=/ --concurrency=50 --duration=10</code></td><td>Prueba de carga simple</td></tr>
 </table>
+
+<h2>¿Qué PHP usa el CLI?</h2>
+<p>El <code>php</code> con el que lo llamás. Si a ese PHP le faltan <code>pdo</code>, el driver de la base o <code>mbstring</code> y FrankenPHP está instalado con esas extensiones, <code>cli.php</code> se vuelve a ejecutar automáticamente con <code>frankenphp php-cli</code>. <code>--system-php</code> lo desactiva.</p>
 
 <h2>Comandos propios</h2>
 <p>Creá una clase en <code>_core/cli/</code> que extienda <code>Cli\Command</code> y agregala al array <code>$commands</code> de <code>cli.php</code>. Tenés <code>ask()</code>, <code>confirm()</code>, <code>choice()</code>, <code>option()</code>, <code>success()</code>, <code>warning()</code> y <code>error()</code>.</p>

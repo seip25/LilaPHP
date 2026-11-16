@@ -16,6 +16,32 @@ require __DIR__ . '/_core/bootstrap.php';
 
 use Core\Config;
 
+/*
+ * The site may run on FrankenPHP's own PHP while the system `php` lacks extensions
+ * (pdo_sqlite, mbstring...). In that case re-run this command with `frankenphp php-cli`,
+ * so CLI commands (migrate, backups, workers) use the same PHP and extensions as the site.
+ */
+(static function (array $argv): void {
+    $command = strtolower((string) ($argv[1] ?? ''));
+    if (getenv('LILA_PHP_CMD') !== false || in_array($command, ['dev', 'serve', 'help', ''], true) || in_array('--system-php', $argv, true)) {
+        return;
+    }
+    $driver = ['sqlite' => 'pdo_sqlite', 'mysql' => 'pdo_mysql', 'pgsql' => 'pdo_pgsql'][Config::$DB_TYPE] ?? 'pdo_sqlite';
+    $missing = array_values(array_filter(['pdo', $driver, 'mbstring'], static fn (string $e): bool => !extension_loaded($e)));
+    if ($missing === []) {
+        return;
+    }
+    $franken = trim((string) @shell_exec('command -v frankenphp 2>/dev/null'));
+    if ($franken === '' || \Cli\Doctor::frankenphpMissingExtensions($franken) !== []) {
+        return; // nothing better available: the command reports the real error
+    }
+    $prefix = escapeshellarg($franken) . ' php-cli';
+    fwrite(STDERR, "\033[2m› PHP del sistema sin " . implode(', ', $missing) . ": usando el PHP de FrankenPHP ({$franken})\033[0m\n");
+    putenv('LILA_PHP_CMD=' . $prefix);
+    passthru($prefix . ' ' . implode(' ', array_map('escapeshellarg', $argv)), $code);
+    exit((int) $code);
+})($argv);
+
 $args = array_slice($argv, 1);
 $command = strtolower((string) (array_shift($args) ?? 'help'));
 
@@ -32,6 +58,12 @@ $commands = [
     'db:backup' => [\Cli\Backup::class, 'Backup en caliente de la base [--keep=14]', 'Online database backup [--keep=14]'],
     // Production
     'deploy:setup' => [\Cli\Deploy::class, 'Asistente de deploy: systemd + Nginx + HTTPS (Linux)', 'Guided deploy: systemd + Nginx + HTTPS (Linux)'],
+    'deploy:status' => [\Cli\DeployManage::class, 'Estado del servicio, puerto y logs de esta app', 'Service status, port and logs of this app'],
+    'deploy:restart' => [\Cli\DeployManage::class, 'Reinicia el servicio de esta app (y su worker)', 'Restart this app\'s service (and its worker)'],
+    'deploy:stop' => [\Cli\DeployManage::class, 'Detiene el servicio de esta app', 'Stop this app\'s service'],
+    'deploy:start' => [\Cli\DeployManage::class, 'Inicia el servicio de esta app', 'Start this app\'s service'],
+    'deploy:logs' => [\Cli\DeployManage::class, 'Logs en vivo (journalctl) [--lines=100]', 'Live logs (journalctl) [--lines=100]'],
+    'deploy:remove' => [\Cli\DeployManage::class, 'Quita servicios, sitio Nginx y (opcional) el certificado. No borra archivos', 'Remove services, Nginx site and (optional) certificate. Keeps files'],
     'deploy:update' => [\Cli\DeployUpdate::class, 'Actualiza: git pull, migrate, optimize, reinicia SOLO esta app', 'Update: git pull, migrate, optimize, restart ONLY this app'],
     'optimize' => [\Cli\Optimize::class, 'Compila .env y limpia cachés', 'Compile .env and clear caches'],
     'cache:clear' => [\Cli\Optimize::class, 'Limpia cachés [--expired]', 'Clear caches [--expired]'],

@@ -40,9 +40,9 @@ $clientes = DB::fetchAll('SELECT id, nombre, email FROM clientes ORDER BY id DES
 
 ## Inicio rápido
 
-Requisitos: **PHP 8.3.36+, 8.4.27+ o 8.5.12+** con `pdo_sqlite`, `mbstring` y `openssl`.
+Requisitos: **PHP 8.3+ con el parche de PHP2Shell** (8.3.36+, 8.4.27+, 8.5.12+ o el paquete actualizado de tu distro) y `pdo_sqlite`, `mbstring`, `openssl`.
 
-> ⚠️ **PHP2Shell (CVE-2026-109618 / CVE-2026-109619):** las versiones anteriores a 8.3.36, 8.4.27 y 8.5.12 son vulnerables. Aplica también al PHP que trae FrankenPHP y al PHP estático de la app de escritorio. `php cli.php doctor` y `deploy:setup` lo verifican; Composer no instala el paquete con versiones vulnerables.
+> ⚠️ **PHP2Shell (CVE-2026-109618 / CVE-2026-109619):** las versiones anteriores a 8.3.36, 8.4.27 y 8.5.12 son vulnerables. Aplica también al PHP que trae FrankenPHP y al PHP estático de la app de escritorio. Ubuntu/Debian aplican el parche sin cambiar la versión (ej. `8.5.4-0ubuntu1.5`): `php cli.php doctor` y `deploy:setup` lo detectan leyendo el changelog del paquete (o con `PHP_SECURITY_PATCHED=true` en `.env` si lo verificaste a mano).
 
 ```bash
 git clone https://github.com/seip25/LilaPHP.git mi-app
@@ -91,6 +91,7 @@ php cli.php migrate                               # tablas desde los modelos
 php cli.php css:build                             # Tailwind de producción (sin Node)
 sudo php cli.php deploy:setup                     # online en tu VPS
 sudo php cli.php deploy:update                    # actualizar (solo esta app)
+php cli.php deploy:status                         # estado · deploy:restart · deploy:logs · deploy:remove
 php cli.php desktop:init                          # app de escritorio
 php cli.php doctor                                # diagnóstico
 ```
