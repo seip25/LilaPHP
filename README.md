@@ -91,6 +91,7 @@ php cli.php migrate                               # tablas desde los modelos
 php cli.php css:build                             # Tailwind de producción (sin Node)
 sudo php cli.php deploy:setup                     # online en tu VPS
 sudo php cli.php deploy:update                    # actualizar (solo esta app)
+php cli.php deploy:status                         # estado · deploy:restart · deploy:logs · deploy:remove
 php cli.php desktop:init                          # app de escritorio
 php cli.php doctor                                # diagnóstico
 ```

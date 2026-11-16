@@ -18,7 +18,7 @@ class DeployUpdate extends Command
     {
         $this->assumeYes = true;
         $project = Config::$DIR_PROJECT;
-        $php = escapeshellarg(PHP_BINARY);
+        $php = $this->phpCommand();
         $cli = escapeshellarg($project . '/cli.php');
         $service = (string) Config::get('SERVICE_NAME', '');
 

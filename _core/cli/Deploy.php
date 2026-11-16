@@ -213,7 +213,7 @@ class Deploy extends Command
         // Apply
         // ------------------------------------------------------------------
         $this->line();
-        $php = escapeshellarg(PHP_BINARY);
+        $php = $this->phpCommand();
         $cli = escapeshellarg($project . '/cli.php');
 
         $this->runStep("{$php} {$cli} migrate --yes --quiet");
@@ -352,7 +352,7 @@ UNIT;
 
     private function workerUnit(string $service, string $project, string $user): string
     {
-        $php = PHP_BINARY;
+        $php = $this->phpExec();
         $group = $this->primaryGroup($user);
         return <<<UNIT
 [Unit]
@@ -378,7 +378,7 @@ UNIT;
 
     private function backupService(string $service, string $project, string $user): string
     {
-        $php = PHP_BINARY;
+        $php = $this->phpExec();
         return <<<UNIT
 [Unit]
 Description={$service} database backup (LilaPHP)

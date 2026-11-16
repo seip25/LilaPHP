@@ -75,10 +75,12 @@ CSRF applies to unsafe verbs when the request carries the session cookie and no 
 ## CLI (`php cli.php help`)
 
 dev · serve · routes · make:{page,route,api,model,crud,component,middleware,job} · migrate · seed · db:switch ·
-db:backup · deploy:setup · deploy:update · optimize · cache:clear · key:generate · css:build · sitemap · robots ·
+db:backup · deploy:setup · deploy:update · deploy:{status,restart,stop,start,logs,remove} · optimize · cache:clear · key:generate · css:build · sitemap · robots ·
 doctor · build:binary · desktop:init · desktop:build · task:work · task:run · ws:serve · benchmark.
 
-Commands live in `_core/cli/` and extend `Cli\Command` (`ask`, `confirm`, `choice`, `option`, `writeEnv`).
+Commands live in `_core/cli/` and extend `Cli\Command` (`ask`, `confirm`, `choice`, `option`, `writeEnv`, `phpCommand`).
+`cli.php` re-runs itself with `frankenphp php-cli` when the system `php` lacks pdo/driver/mbstring (env `LILA_PHP_CMD`);
+use `phpCommand()`/`phpExec()` (not `PHP_BINARY`) when a command spawns PHP.
 
 ## Deployment model
 

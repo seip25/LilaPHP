@@ -114,12 +114,21 @@ sudo php cli.php deploy:update
 </textarea></div>
 <p><code>git pull --ff-only</code> → <code>migrate</code> → <code>css:build</code> → <code>sitemap</code> → <code>optimize</code> → reinicia <strong>solo</strong> el servicio de esta app (y su worker) → verifica que responda. Con <code>--no-pull</code> si subís los archivos de otra forma.</p>
 
-<h2>Borrar una app</h2>
+<h2>Gestionar la app</h2>
+<p>Desde la carpeta del proyecto (usan <code>SERVICE_NAME</code> y <code>APP_URL</code> del <code>.env</code>, así que solo tocan esta app):</p>
 <div class="code" data-lang="bash"><textarea>
-sudo systemctl disable --now tienda.service tienda-worker.service tienda-backup.timer
-sudo rm /etc/systemd/system/tienda*.{service,timer} /etc/nginx/sites-enabled/tienda.com.conf
-sudo systemctl daemon-reload && sudo systemctl reload nginx
+php cli.php deploy:status            # estado, RAM, si responde en su puerto, sitio de Nginx
+sudo php cli.php deploy:restart      # reinicia la app y su worker
+sudo php cli.php deploy:stop         # la detiene (deploy:start la vuelve a levantar)
+php cli.php deploy:logs              # journalctl en vivo
 </textarea></div>
+
+<h3>Quitar una app del servidor</h3>
+<div class="code" data-lang="bash"><textarea>
+sudo php cli.php deploy:remove                  # pregunta antes
+sudo php cli.php deploy:remove --yes --delete-cert
+</textarea></div>
+<p>Detiene y borra sus servicios de systemd (app, worker y backup), quita su sitio de Nginx (verifica con <code>nginx -t</code> y recarga) y opcionalmente borra el certificado de Let's Encrypt. <strong>No borra</strong> el proyecto, el <code>.env</code>, la base de datos ni los backups: si querés eliminar todo, después hacés <code>rm -rf</code> de la carpeta.</p>
 
 <h2>FrankenPHP o php -S</h2>
 <table>
@@ -143,6 +152,7 @@ php cli.php doctor              # lista las que faltan
   <li><strong>Binario estático</strong> (<code>curl https://frankenphp.dev/install.sh | sh</code>): ya incluye <code>pdo_sqlite</code>, <code>pdo_mysql</code>, <code>mbstring</code>, <code>openssl</code> y las demás que usa LilaPHP.</li>
 </ul>
 <p><code>php cli.php serve</code> y <code>deploy:setup</code> avisan si falta alguna antes de arrancar.</p>
+<div class="callout tip"><strong>PHP del sistema vs PHP de FrankenPHP</strong><p>Puede pasar que el sitio funcione (FrankenPHP tiene sus extensiones) pero el <code>php</code> de la terminal no tenga <code>pdo_sqlite</code> o <code>mbstring</code>. En ese caso <code>cli.php</code> se re-ejecuta solo con <code>frankenphp php-cli</code>, así <code>migrate</code>, los backups y el worker usan el mismo PHP que el sitio. Verás el aviso "usando el PHP de FrankenPHP". Para forzar el PHP del sistema: <code>--system-php</code>.</p></div>
 
 <div class="callout"><strong>¿Y php-fpm?</strong><p>También funciona (document root <code>public/</code>, front controller <code>public/index.php</code>). Un php-fpm con <code>pm = ondemand</code> es lo que menos RAM usa con muchas apps casi sin tráfico, a cambio de compartir un proceso y recargarlo al agregar pools. LilaPHP no depende del servidor: elegí lo que te resulte más cómodo de operar.</p></div>
 
