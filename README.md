@@ -45,6 +45,8 @@ Requisitos: **PHP 8.3+ con el parche de PHP2Shell** (8.3.36+, 8.4.27+, 8.5.12+ o
 > ⚠️ **PHP2Shell (CVE-2026-109618 / CVE-2026-109619):** las versiones anteriores a 8.3.36, 8.4.27 y 8.5.12 son vulnerables. Aplica también al PHP que trae FrankenPHP y al PHP estático de la app de escritorio. Ubuntu/Debian aplican el parche sin cambiar la versión (ej. `8.5.4-0ubuntu1.5`): `php cli.php doctor` y `deploy:setup` lo detectan leyendo el changelog del paquete (o con `PHP_SECURITY_PATCHED=true` en `.env` si lo verificaste a mano).
 
 ```bash
+composer create-project seip25/lila-php
+#O
 git clone https://github.com/seip25/LilaPHP.git mi-app
 cd mi-app
 php cli.php dev
