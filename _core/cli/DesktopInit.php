@@ -334,6 +334,12 @@ Same LilaPHP code as the web app, running offline with SQLite in the user's data
 - Rust: https://rustup.rs
 - Tauri CLI (no Node needed): `cargo install tauri-cli --version "^2"`
 - Windows: WebView2 is already included in Windows 10/11.
+- Windows, if PowerShell says `cargo` is not recognized right after installing Rust, reload the PATH:
+
+```powershell
+\$env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
+cargo --version
+```
 
 ## 2. PHP for the app (pick one)
 

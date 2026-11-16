@@ -25,6 +25,9 @@ dist/
 desktop/src-tauri/target/
 desktop/src-tauri/binaries/*
 !desktop/src-tauri/binaries/.gitkeep
+desktop/src-tauri/php/*
+!desktop/src-tauri/php/.gitkeep
+desktop/src-tauri/gen/
 
 # OS / IDE
 .DS_Store

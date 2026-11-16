@@ -28,7 +28,7 @@
 
 <h2>Arquitectura</h2>
 <div class="code" data-lang="plaintext"><textarea>
-Ventana Tauri (WebView2 en Windows / WebKit en macOS-Linux, instalador de pocos MB)
+Ventana Tauri (WebView2 en Windows / WebKit en macOS-Linux; instalador de ~25–40 MB con PHP incluido)
   └─ PHP portable (windows.php.net) o estático (static-php-cli)  →  php -S 127.0.0.1:<puerto aleatorio>
        └─ tu app LilaPHP con APP_MODE=desktop
             └─ DATA_DIR = carpeta de datos del usuario (%APPDATA%\com.tu.app\data\)
@@ -41,51 +41,84 @@ Ventana Tauri (WebView2 en Windows / WebKit en macOS-Linux, instalador de pocos 
   <li><code>php cli.php migrate</code> se ejecuta en cada arranque (solo agrega lo que falta).</li>
 </ul>
 
-<h2>Paso a paso</h2>
+<h2>Paso a paso en Windows</h2>
+<p>Probado en Windows 11: <code>cargo tauri dev</code> abre la app y <code>cargo tauri build</code> genera un <code>.msi</code> (~39 MB) y un instalador <code>.exe</code> (~26 MB), con PHP incluido.</p>
 <ol class="steps">
   <li>
-    <p><strong>Generar el proyecto de escritorio</strong></p>
-    <div class="code" data-lang="bash"><textarea>
-php cli.php desktop:init --id=com.miempresa.contabilidad
-</textarea></div>
-    <p>Crea <code>desktop/</code> con la configuración de Tauri v2 y un <code>main.rs</code> que ya hace todo (puerto, token, migraciones, arranque y cierre de PHP). No hace falta saber Rust.</p>
-  </li>
-  <li>
-    <p><strong>Instalar Rust y Tauri CLI</strong> (una vez, sin Node):</p>
-    <div class="code" data-lang="bash"><textarea>
-# https://rustup.rs
+    <p><strong>Instalar Rust y la CLI de Tauri</strong> (una sola vez, no hace falta Node). Instalá Rust desde <a href="https://rustup.rs">rustup.rs</a> y después, en PowerShell:</p>
+    <div class="code" data-lang="powershell" data-title="PowerShell"><textarea>
 cargo install tauri-cli --version "^2"
 </textarea></div>
-  </li>
-  <li>
-    <p><strong>PHP para la app</strong>: elegí una de las dos opciones.</p>
-    <p><strong>a) PHP portable (lo más fácil en Windows).</strong> Bajá de <a href="https://windows.php.net/download">windows.php.net/download</a> el zip <em>VS17 x64 Non Thread Safe</em> de PHP 8.4 u 8.5 (parcheado contra PHP2Shell: 8.4.27+ / 8.5.12+) y descomprimilo para que exista <code>desktop/src-tauri/php/php.exe</code>. <code>desktop:build</code> crea el <code>php.ini</code> con <code>pdo_sqlite</code>, <code>sqlite3</code>, <code>mbstring</code>, <code>openssl</code>, <code>fileinfo</code> y <code>curl</code>. Necesita el Visual C++ Redistributable, que casi todas las PC ya tienen; para ir a lo seguro copiá <code>vcruntime140.dll</code> junto a <code>php.exe</code>.</p>
-    <p><strong>b) PHP estático (un solo archivo)</strong> compilado con <a href="https://static-php.dev">static-php-cli</a>, guardado con el "target triple" de Rust:</p>
-    <table>
-      <tr><th>Sistema</th><th>Archivo</th></tr>
-      <tr><td>Windows x64</td><td><code>desktop/src-tauri/binaries/php-x86_64-pc-windows-msvc.exe</code></td></tr>
-      <tr><td>Linux x64</td><td><code>desktop/src-tauri/binaries/php-x86_64-unknown-linux-gnu</code></td></tr>
-      <tr><td>macOS Apple Silicon</td><td><code>desktop/src-tauri/binaries/php-aarch64-apple-darwin</code></td></tr>
-    </table>
-    <p>Si están las dos, se usa la carpeta portable.</p>
-  </li>
-  <li>
-    <p><strong>Íconos</strong>: <code>cd desktop/src-tauri && cargo tauri icon ../../public/images/lila.png</code></p>
-  </li>
-  <li>
-    <p><strong>Preparar y compilar</strong></p>
-    <div class="code" data-lang="bash" data-title="WSL o Windows"><textarea>
-php cli.php desktop:build --prepare   # copia la app a build/app y configura tauri.conf.json
+    <div class="callout tip"><strong>¿"cargo no se reconoce como comando"?</strong><p>La terminal que tenías abierta no ve todavía el PATH nuevo. Recargalo sin cerrar PowerShell:</p></div>
+    <div class="code" data-lang="powershell" data-title="PowerShell"><textarea>
+$env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
+cargo --version
 </textarea></div>
-    <div class="code" data-lang="powershell" data-title="PowerShell (Windows)"><textarea>
+  </li>
+  <li>
+    <p><strong>Generar el proyecto de escritorio</strong>, desde la carpeta del proyecto (en WSL o en Windows, donde tengas <code>php</code>):</p>
+    <div class="code" data-lang="bash"><textarea>
+php cli.php desktop:init --id=com.miempresa.miapp
+</textarea></div>
+    <p>Crea <code>desktop/</code> con la configuración de Tauri 2 y un <code>main.rs</code> que ya hace todo (puerto, token, migraciones, arranque y cierre de PHP): no hace falta saber Rust. Si ya lo habías generado antes, <code>desktop:init --force</code> regenera el Rust y la configuración sin tocar tu carpeta <code>php\</code>.</p>
+  </li>
+  <li>
+    <p><strong>Poner PHP portable</strong>: bajá de <a href="https://windows.php.net/download">windows.php.net/download</a> PHP 8.4 u 8.5, versión <em>VS17 x64 Non Thread Safe</em>, en zip (tiene que ser <strong>8.4.27+ u 8.5.12+</strong> por PHP2Shell) y descomprimilo en <code>desktop\src-tauri\php\</code>, de forma que quede <code>desktop\src-tauri\php\php.exe</code>.</p>
+  </li>
+  <li>
+    <p><strong>Preparar la app</strong>:</p>
+    <div class="code" data-lang="bash"><textarea>
+php cli.php desktop:build --prepare
+</textarea></div>
+    <p>Copia la app a <code>build/app</code>, configura <code>tauri.conf.json</code> y crea <code>desktop\src-tauri\php\php.ini</code> con <code>pdo_sqlite</code>, <code>sqlite3</code>, <code>mbstring</code>, <code>openssl</code>, <code>fileinfo</code> y <code>curl</code>.</p>
+  </li>
+  <li>
+    <p><strong>Íconos</strong> (una sola vez), en PowerShell:</p>
+    <div class="code" data-lang="powershell" data-title="PowerShell"><textarea>
 cd desktop\src-tauri
-cargo tauri dev      # abre la app
-cargo tauri build    # genera el instalador
+cargo tauri icon ..\..\public\images\lila.png
 </textarea></div>
-    <p>Después de cambiar código PHP, volvé a correr <code>desktop:build --prepare</code>.</p>
-    <p>El instalador queda en <code>desktop/src-tauri/target/release/bundle/</code> (<code>.msi</code>/<code>.exe</code> en Windows, <code>.dmg</code> en macOS, <code>.deb</code>/<code>.AppImage</code> en Linux).</p>
+  </li>
+  <li>
+    <p><strong>Probar la app</strong> (la primera vez compila durante un par de minutos):</p>
+    <div class="code" data-lang="powershell" data-title="PowerShell (en desktop\src-tauri)"><textarea>
+cargo tauri dev
+</textarea></div>
+  </li>
+  <li>
+    <p><strong>Generar el instalador</strong>:</p>
+    <div class="code" data-lang="powershell" data-title="PowerShell (en desktop\src-tauri)"><textarea>
+cargo tauri build
+</textarea></div>
+    <p>Quedan en <code>desktop\src-tauri\target\release\bundle\</code>: <code>msi\</code> y <code>nsis\</code> (instalador <code>-setup.exe</code>). La primera vez Tauri descarga WiX y NSIS solo.</p>
   </li>
 </ol>
+
+<div class="callout"><strong>Cada vez que cambies código PHP</strong><p>Volvé a correr <code>php cli.php desktop:build --prepare</code> antes de <code>cargo tauri dev</code> o <code>cargo tauri build</code>: la app usa la copia de <code>build/app</code>.</p></div>
+
+<h3>Problemas comunes</h3>
+<table>
+  <tr><th>Síntoma</th><th>Solución</th></tr>
+  <tr><td><code>cargo</code> no se reconoce</td><td>Recargá el PATH (comando del paso 1) o abrí una terminal nueva</td></tr>
+  <tr><td>"falta VCRUNTIME140.dll" al abrir</td><td>Instalá el <em>Microsoft Visual C++ Redistributable</em> o copiá <code>vcruntime140.dll</code> junto a <code>php.exe</code></td></tr>
+  <tr><td>La ventana queda en "Cargando…"</td><td>Revisá que exista <code>desktop\src-tauri\php\php.exe</code> y que hayas corrido <code>desktop:build --prepare</code>. Los errores de PHP quedan en <code>%APPDATA%\com.miempresa.miapp\data\logs\</code></td></tr>
+  <tr><td>Error "Class PDO not found"</td><td>Falta el <code>php.ini</code>: corré <code>desktop:build --prepare</code> de nuevo</td></tr>
+</table>
+
+<h2>macOS y Linux</h2>
+<p>El mismo proceso, con un PHP estático de <a href="https://static-php.dev">static-php-cli</a> como sidecar (un solo archivo), guardado con el "target triple" de Rust (lo ves con <code>rustc -vV</code>, línea <code>host:</code>):</p>
+<table>
+  <tr><th>Sistema</th><th>Archivo</th></tr>
+  <tr><td>Linux x64</td><td><code>desktop/src-tauri/binaries/php-x86_64-unknown-linux-gnu</code></td></tr>
+  <tr><td>macOS Apple Silicon</td><td><code>desktop/src-tauri/binaries/php-aarch64-apple-darwin</code></td></tr>
+  <tr><td>Windows x64 (alternativa al portable)</td><td><code>desktop/src-tauri/binaries/php-x86_64-pc-windows-msvc.exe</code></td></tr>
+</table>
+<div class="code" data-lang="bash"><textarea>
+php cli.php desktop:build --prepare
+cd desktop/src-tauri && cargo tauri icon ../../public/images/lila.png
+cargo tauri dev        # o: cargo tauri build  (.deb / .AppImage en Linux, .dmg en macOS)
+</textarea></div>
+<p>En Linux, Tauri necesita las librerías de WebKitGTK (Ubuntu/Debian: <code>sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev</code>). Si están la carpeta portable y el binario estático, se usa la carpeta portable.</p>
 
 <h2>Seguridad del servidor local</h2>
 <p>Un servidor en <code>127.0.0.1</code> es accesible por cualquier programa de la máquina y, vía DNS rebinding, por sitios web. Por eso, en <code>APP_MODE=desktop</code>:</p>
