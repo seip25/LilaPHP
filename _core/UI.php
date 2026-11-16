@@ -432,7 +432,7 @@ class UI
         foreach ($tabs as $label => $content) {
             $id = $base . '-' . $i++;
             $isActive = (string) $label === $active;
-            $nav .= '<button type="button" role="tab" data-tab-target="' . $id . '" aria-selected="' . ($isActive ? 'true' : 'false') . '" class="tab-trigger -mb-px border-b-2 px-4 py-2 text-sm font-medium '
+            $nav .= '<button type="button" role="tab" data-tab-target="' . $id . '" aria-selected="' . ($isActive ? 'true' : 'false') . '" class="tab-trigger cursor-pointer border-b-2 px-4 py-2 text-sm font-medium '
                 . ($isActive ? 'active border-sky-500 text-sky-400' : 'border-transparent text-slate-500 hover:text-slate-700 dark:hover:text-slate-200') . '">' . e($label) . '</button>';
             $panels .= '<div id="' . $id . '" role="tabpanel" class="tab-content py-4 ' . ($isActive ? 'active block' : 'hidden') . '">' . self::capture($content) . '</div>';
         }
