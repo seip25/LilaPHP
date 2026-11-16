@@ -36,9 +36,9 @@
         <h2>Arquitectura</h2>
         <div class="code" data-lang="plaintext"><textarea>
 Internet ──► Nginx :80/:443 (HTTPS, archivos estáticos de public/)
-               ├── tienda.com   ──► 127.0.0.1:3001  tienda.service   (FrankenPHP o php -S)
+               ├── tienda.com   ──► 127.0.0.1:3001  tienda.service   (FrankenPHP o php-fpm)
                ├── panel.com    ──► 127.0.0.1:3002  panel.service
-               └── otra-app.com ──► 127.0.0.1:3000  (tu Next.js de antes, sigue igual)
+               └── otra-app.com ──► 127.0.0.1:3000  (Nextjs )
 </textarea></div>
         <ul>
           <li>Nginx sirve CSS, JS e imágenes directo del disco (con caché larga) y le pasa el resto a la app.</li>
@@ -111,7 +111,8 @@ Resumen
             <td><code>.env</code></td>
             <td><code>APP_DEBUG=false</code>, <code>APP_ENV=production</code>, <code>PORT</code>,
               <code>SERVICE_NAME</code>, <code>APP_URL</code> (https si usás Certbot). Guarda el anterior en
-              <code>.env.bak</code>. Nunca rota una <code>APP_KEY</code> existente</td>
+              <code>.env.bak</code>. Nunca rota una <code>APP_KEY</code> existente
+            </td>
           </tr>
           <tr>
             <td>Build</td>
@@ -120,12 +121,14 @@ Resumen
           <tr>
             <td>systemd</td>
             <td><code>&lt;servicio&gt;.service</code> y opcionalmente <code>-worker.service</code> y
-              <code>-backup.timer</code> (todos los días 03:30)</td>
+              <code>-backup.timer</code> (todos los días 03:30)
+            </td>
           </tr>
           <tr>
             <td>Nginx</td>
             <td>Escribe <code>sites-available</code> + symlink (o <code>conf.d</code> en RHEL), corre
-              <code>nginx -t</code> y si falla deshabilita el sitio nuevo para no romper los demás</td>
+              <code>nginx -t</code> y si falla deshabilita el sitio nuevo para no romper los demás
+            </td>
           </tr>
           <tr>
             <td>HTTPS</td>
@@ -135,7 +138,8 @@ Resumen
           <tr>
             <td>Permisos</td>
             <td><code>chown</code> del proyecto/storage al usuario del servicio, <code>chmod 600 .env</code>,
-              <code>o+x</code> en carpetas padre para que Nginx lea <code>public/</code></td>
+              <code>o+x</code> en carpetas padre para que Nginx lea <code>public/</code>
+            </td>
           </tr>
           <tr>
             <td>Chequeo</td>
@@ -144,19 +148,22 @@ Resumen
         </table>
         <p>Opciones: <code>--dry-run</code> genera los archivos en <code>deploy/</code> y muestra los comandos sin
           ejecutarlos (también pasa si no sos root). <code>--yes</code> acepta todo por defecto (requiere
-          <code>APP_URL</code> con dominio real).</p>
+          <code>APP_URL</code> con dominio real).
+        </p>
 
         <div class="callout danger"><strong>Versiones de PHP seguras (PHP2Shell)</strong>
           <p>Las versiones anteriores a <strong>8.3.36</strong>, <strong>8.4.27</strong> y <strong>8.5.12</strong> son
             vulnerables a PHP2Shell (CVE-2026-109618 y CVE-2026-109619). Usá esas versiones o superiores, también en el
             PHP que trae FrankenPHP y en el PHP estático del escritorio. <code>php cli.php doctor</code> y
-            <code>deploy:setup</code> lo verifican.</p>
+            <code>deploy:setup</code> lo verifican.
+          </p>
         </div>
         <p>Si el PHP elegido (el del sistema para <code>php -S</code>, o el que trae FrankenPHP según
           <code>frankenphp version</code>) es vulnerable, el asistente lo avisa y por defecto no sigue. Para actualizar
           FrankenPHP volvé a correr <code>curl https://frankenphp.dev/install.sh | sh</code> y reemplazá
           <code>/usr/local/bin/frankenphp</code>; para PHP del sistema, <code>apt upgrade</code> (o el PPA de Ondřej
-          Surý en Ubuntu).</p>
+          Surý en Ubuntu).
+        </p>
 
         <h2>Actualizar</h2>
         <div class="code" data-lang="bash"><textarea>
@@ -164,7 +171,8 @@ sudo php cli.php deploy:update
 </textarea></div>
         <p><code>git pull --ff-only</code> → <code>migrate</code> → <code>css:build</code> → <code>sitemap</code> →
           <code>optimize</code> → reinicia <strong>solo</strong> el servicio de esta app (y su worker) → verifica que
-          responda. Con <code>--no-pull</code> si subís los archivos de otra forma.</p>
+          responda. Con <code>--no-pull</code> si subís los archivos de otra forma.
+        </p>
 
         <h2>Borrar una app</h2>
         <div class="code" data-lang="bash"><textarea>
