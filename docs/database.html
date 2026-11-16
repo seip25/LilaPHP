@@ -1,385 +1,187 @@
 <!doctype html>
-<html lang="en" class="scroll-smooth">
-
+<html lang="es" data-theme="dark">
 <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-
-    <title>LilaPHP — Lightweight Modern PHP Framework</title>
-
-    <meta name="description"
-        content="LilaPHP is a lightweight, modular, and modern PHP micro-framework focused on simplicity, flexibility, and security." />
-    <meta name="keywords"
-        content="LilaPHP, Lila PHP, LilaPHP framework, PHP microframework, lightweight PHP framework, modern PHP, minimal framework, PHP routing, Twig, Dotenv, PHP middleware" />
-    <meta name="author" content="LilaPHP Project" />
-    <meta name="robots" content="index, follow" />
-
-    <!-- Canonical -->
-    <link rel="canonical" href="https://seip25.github.io/LilaPHP/" />
-
-    <!-- Favicon -->
-    <link rel="icon" type="image/png" href="https://seip25.github.io/LilaPHP/favicon.ico" />
-
-    <!-- Fonts -->
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap"
-        rel="stylesheet" />
-    <!-- Syntax Highlighting -->
-    <link rel="stylesheet"
-        href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/tokyo-night-dark.min.css" />
-    <link rel="stylesheet" href="css/index.css" />
-    <!-- Tailwind CSS -->
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script src="js/partial.js"></script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Base de datos y modelos · LilaPHP</title>
+  <meta name="description" content="SQLite (WAL) por defecto, MySQL y PostgreSQL. Consultas con DB::, modelos con esquema, migraciones automáticas, backups y reglas de validación.">
+  <link rel="canonical" href="https://seip25.github.io/LilaPHP/database.html">
+  <meta property="og:title" content="Base de datos y modelos · LilaPHP">
+  <meta property="og:description" content="SQLite (WAL) por defecto, MySQL y PostgreSQL. Consultas con DB::, modelos con esquema, migraciones automáticas, backups y reglas de validación.">
+  <meta property="og:image" content="https://seip25.github.io/LilaPHP/assets/lila.png">
+  <link rel="icon" href="favicon.ico">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+  <link rel="stylesheet" href="assets/docs.css">
+  <script>try{var t=localStorage.getItem('lila-docs-theme');if(t)document.documentElement.setAttribute('data-theme',t);else if(matchMedia('(prefers-color-scheme: light)').matches)document.documentElement.setAttribute('data-theme','light')}catch(e){}</script>
 </head>
+<body>
+<header id="d-header"></header>
+<div class="d-layout">
+  <aside class="d-sidebar" id="d-sidebar"></aside>
+  <main class="d-main">
+    <article class="d-content">
+<h1>Base de datos y modelos</h1>
+<p class="lead">SQLite por defecto (un archivo, cero servidores, modo WAL). MySQL o PostgreSQL cambiando el <code>.env</code>. Consultas directas con <code>DB::</code> o modelos simples cuando conviene.</p>
 
-<body class="bg-gray-50 text-slate-800 antialiased dark:bg-slate-900 dark:text-slate-300">
-    <!-- Mobile Header -->
-    <div
-        class="lg:hidden flex items-center justify-between p-4 bg-white dark:bg-slate-800 border-b border-gray-200 dark:border-slate-700 sticky top-0 z-50">
-        <a href="#" class="flex items-center gap-2 font-bold text-xl text-slate-900 dark:text-white">
-            <span class="text-primary-600">Lila</span>PHP
-        </a>
-        <button id="menu-toggle"
-            class="p-2 rounded-md hover:bg-gray-100 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-400">
-            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5"
-                stroke="currentColor" class="w-6 h-6">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" />
-            </svg>
-        </button>
-    </div>
+<h2>Configuración</h2>
+<div class="code" data-lang="ini" data-title=".env"><textarea>
+DB_TYPE=sqlite
+DB_FILE=storage/database/app.sqlite
 
-    <div class="flex max-w-8xl mx-auto min-h-screen">
-        <!-- Sidebar Navigation -->
-        <aside id="sidebar"
-            class="fixed inset-y-0 left-0 z-40 w-64 bg-white dark:bg-slate-800 border-r border-gray-200 dark:border-slate-700 transform -translate-x-full lg:translate-x-0 transition-transform duration-300 lg:sticky lg:top-0 lg:h-screen overflow-y-auto">
-        </aside>
+# MySQL
+# DB_TYPE=mysql
+# DB_HOST=127.0.0.1
+# DB_PORT=3306
+# DB_NAME=mi_app
+# DB_USER=mi_app
+# DB_PASSWORD=secreto
+</textarea></div>
+<p>O con el asistente: <code>php cli.php db:switch mysql</code>. SQLite arranca con <code>journal_mode=WAL</code>, <code>synchronous=NORMAL</code>, <code>busy_timeout=5000</code> y claves foráneas activadas: los lectores nunca bloquean al escritor, más que suficiente para paneles y sitios chicos.</p>
 
-        <!-- Main Content -->
-        <main class="flex-1 w-full max-w-5xl mx-auto p-4 lg:p-10 lg:pl-16">
-            <!-- Database -->
-            <section id="database" class="scroll-mt-24 mb-20">
-                <h2 class="text-3xl font-bold text-slate-900 dark:text-white mb-6">
-                    Database Connection Pool (`Core\Database`)
-                </h2>
-                <p class="text-lg text-slate-600 dark:text-slate-400 mb-6">
-                    To maintain maximum throughput under heavy API loads (`Performance First`), LilaPHP avoids heavy ORM abstraction layers. Instead, `Core\Database` manages a persistent singleton PDO connection pool configured via `.env` at the root, with automatic reconnection retries and full support for <strong>MySQL/MariaDB</strong> (`3306`) and <strong>SQLite</strong>.
-                </p>
+<h2>Consultas: DB::</h2>
+<div class="code" data-lang="php"><textarea>
+$clientes = DB::fetchAll('SELECT * FROM clientes WHERE activo = ? ORDER BY nombre', [1]);
+$cliente  = DB::fetch('SELECT * FROM clientes WHERE id = :id', ['id' => $id]);   // array o null
+$total    = DB::fetchColumn('SELECT SUM(total) FROM facturas WHERE cliente_id = ?', [$id]);
+$cantidad = DB::count('clientes', 'activo = ?', [1]);
+$existe   = DB::exists('users', 'email = ?', [$email]);
 
-                <!-- Switching Databases -->
-                <div class="bg-indigo-50 dark:bg-indigo-900/20 p-6 rounded-xl border border-indigo-200 dark:border-indigo-800 mb-8">
-                    <h3 class="text-lg font-semibold text-indigo-900 dark:text-indigo-200 mb-2">
-                        Switching Databases via CLI (`php cli.php db:switch`)
-                    </h3>
-                    <p class="text-sm text-indigo-800 dark:text-indigo-300 mb-3">
-                        LilaPHP makes switching between MySQL and SQLite instantaneous with the <code>db:switch</code> CLI command:
-                    </p>
-                    <pre class="bg-slate-900 text-slate-300 p-3 rounded-lg overflow-x-auto text-sm"><code class="language-bash"># Switch to SQLite standalone mode
-php cli.php db:switch sqlite
+$id = DB::insert('clientes', ['nombre' => 'Ana', 'email' => 'ana@x.com']);       // devuelve el id
+DB::update('clientes', ['nombre' => 'Ana María'], 'id = ?', [$id]);              // filas afectadas
+DB::upsert('stock', ['sku' => 'A1', 'cantidad' => 10], ['cantidad']);
+DB::delete('clientes', 'id = ?', [$id]);
 
-# Switch back to MySQL
-php cli.php db:switch mysql
-</code></pre>
-                </div>
-
-                <!-- PDO Pool -->
-                <div class="bg-white dark:bg-slate-800 p-6 rounded-xl border border-gray-200 dark:border-slate-700 shadow-sm mb-8">
-                    <h3 class="text-lg font-semibold text-slate-900 dark:text-white mb-3">
-                        Singleton PDO Pool (`Database::getInstance()`)
-                    </h3>
-                    <p class="text-slate-600 dark:text-slate-400 mb-4">
-                        `Database::getInstance()` returns a ready-to-use, pre-configured `\PDO` object (`PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION`, `PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC`).
-                    </p>
-                    <pre class="bg-slate-900 text-slate-300 p-6 rounded-xl overflow-hidden"><code class="language-php">&lt;?php
-use Core\Response;
-use Core\Database;
-use Core\Validate;
-
-$clean = Validate::assert($_REQUEST, ['status' => 'required|in:active,pending']);
-$pdo = Database::getInstance();
-
-$stmt = $pdo->prepare("SELECT id, title, price, created_at FROM items WHERE status = ? ORDER BY id DESC LIMIT 50");
-$stmt->execute([$clean['status']]);
-$items = $stmt->fetchAll();
-
-Response::json(['status' => 'success', 'count' => count($items), 'data' => $items]);
-</code></pre>
-                </div>
-
-                <!-- Distributed Cache & Queues -->
-                <div class="bg-white dark:bg-slate-800 p-6 rounded-xl border border-gray-200 dark:border-slate-700 shadow-sm border-l-4 border-l-indigo-600 mb-8">
-                    <h3 class="text-lg font-semibold text-slate-900 dark:text-white mb-3">
-                        Distributed Redis Storage (`Core\Cache::db()`)
-                    </h3>
-                    <p class="text-slate-600 dark:text-slate-400 mb-4">
-                        In multi-container or clustered deployments (`docker/prod/docker-compose.yml`), your MySQL instance is paired with a shared Redis instance (`6379`). You can use `Cache::db()` to cache SQL query results across all worker containers.
-                    </p>
-                    <pre class="bg-slate-900 text-slate-300 p-4 rounded-lg overflow-x-auto"><code class="language-php">use Core\Cache;
-use Core\Database;
-use Core\Response;
-
-// Cache exact SQL result in Redis for 10 minutes (600s)
-$categories = Cache::db('all_active_categories', function() {
-    $pdo = Database::getInstance();
-    return $pdo->query("SELECT id, name, slug FROM categories WHERE is_active = 1")->fetchAll();
-}, 600);
-
-Response::json(['categories' => $categories]);</code></pre>
-                </div>
-
-                <!-- Transactions & Bulk Inserts -->
-                <div class="bg-white dark:bg-slate-800 p-6 rounded-xl border border-gray-200 dark:border-slate-700 shadow-sm mb-8">
-                    <h3 class="text-lg font-semibold text-slate-900 dark:text-white mb-3">
-                        Database Transactions (`Database::transaction()`)
-                    </h3>
-                    <p class="text-slate-600 dark:text-slate-400 mb-4">
-                        `Core\Database` provides built-in transaction helpers. You can use the automatic `transaction()` closure block with auto-commit/rollback, or manual transaction controls:
-                    </p>
-                    <pre class="bg-slate-900 text-slate-300 p-4 rounded-lg overflow-x-auto"><code class="language-php">use Core\Database;
-use Core\Response;
-
-// 🟢 Method 1: Automatic transaction closure block
-Database::transaction(function () use ($senderId, $receiverId) {
-    Database::update('accounts', ['balance' => 'balance - 100'], 'id = ?', [$senderId]);
-    Database::update('accounts', ['balance' => 'balance + 100'], 'id = ?', [$receiverId]);
+DB::transaction(function () use ($factura) {
+    $id = DB::insert('facturas', $factura);
+    DB::insert('asientos', ['factura_id' => $id, 'debe' => $factura['total']]);
 });
+</textarea></div>
+<ul>
+  <li>Siempre parámetros (<code>?</code> o <code>:nombre</code>), nunca concatenar input en SQL.</li>
+  <li>Las claves de <code>insert</code>/<code>update</code> se validan como identificadores: aunque pases <code>input()</code> directo, una clave maliciosa lanza excepción en vez de inyectar SQL. Igual, validá con <code>validate()</code> y pasá solo los campos esperados.</li>
+  <li>Booleanos se guardan como <code>1</code>/<code>0</code>, arrays como JSON y <code>DateTime</code> como <code>Y-m-d H:i:s</code>.</li>
+  <li>Dentro de <code>transaction()</code> podés hacer <code>redirect()</code>: el commit se hace antes de responder. Las transacciones anidadas se unen a la externa.</li>
+  <li><code>DB::getInstance()</code> devuelve el <code>PDO</code> si necesitás algo más.</li>
+</ul>
 
-// 🟢 Method 2: Manual transaction control
-try {
-    Database::beginTransaction();
-    
-    $stmt = Database::query("UPDATE accounts SET balance = balance - ? WHERE id = ?", [100.00, $senderId]);
-    $stmt2 = Database::query("UPDATE accounts SET balance = balance + ? WHERE id = ?", [100.00, $receiverId]);
-    
-    Database::commit();
-    Response::json(['status' => 'transfer_complete']);
-} catch (\Throwable $e) {
-    Database::rollBack();
-    Response::json(['error' => 'Transfer failed: ' . $e->getMessage()], 500);
-}</code></pre>
-                </div>
-
-                <!-- API Models & ORM (Models\BaseModel) -->
-                <div class="bg-white dark:bg-slate-800 p-6 rounded-xl border border-gray-200 dark:border-slate-700 shadow-sm border-l-4 border-l-primary-600">
-                    <h3 class="text-xl font-bold text-slate-900 dark:text-white mb-4">
-                        API Models & Soft Deletes (`Models\BaseModel`)
-                    </h3>
-                    <p class="text-slate-600 dark:text-slate-400 mb-4">
-                        All models in LilaPHP extend <code>Models\BaseModel</code>. They combine high-speed PDO interaction, automatic soft deletes (via <code>deleted_at</code> timestamp), automatic JSON serialization, input validation via <code>Core\Validate</code>, and schema definition for CLI migrations (<code>php cli.php migrate</code>).
-                    </p>
-
-                    <h4 class="text-md font-semibold text-slate-800 dark:text-slate-200 mb-2">1. Model Definition (`app/models/Product.php`)</h4>
-                    <pre class="bg-slate-900 text-slate-300 p-4 rounded-lg overflow-x-auto mb-6"><code class="language-php">&lt;?php
-
+<h2>Modelos</h2>
+<div class="code" data-lang="php" data-title="app/models/Cliente.php"><textarea>
+<?php
 namespace Models;
 
-class Product extends BaseModel
+class Cliente extends BaseModel
 {
-    protected string $table = 'products';
-    protected string $primaryKey = 'id';
-    protected bool $softDelete = true;
+    protected string $table = 'clientes';
+    protected bool $softDelete = true;          // delete() marca deleted_at
 
-    public ?int $id = null;
-    public string $name = '';
-    public float $price = 0.0;
-    public int $stock = 0;
-    public string $sku = '';
-    public ?string $created_at = null;
-    public ?string $updated_at = null;
-    public ?string $deleted_at = null;
-
-    // Validation rules evaluated by Core\Validate
     protected array $rules = [
-        'name' => 'required|min_length:2|max_length:255',
-        'price' => 'required|numeric',
-        'stock' => 'numeric',
-        'sku' => 'max_length:50'
+        'nombre' => 'required|max_length:150',
+        'email' => 'email',
     ];
 
-    // Schema definition for CLI migrations (`php cli.php migrate`)
     public static function getSchema(): array
     {
         return [
-            'id' => [
-                'type' => 'int',
-                'unsigned' => true,
-                'nullable' => false,
-                'autoIncrement' => true,
-                'primaryKey' => true
-            ],
-            'name' => [
-                'type' => 'string',
-                'length' => 255,
-                'nullable' => false
-            ],
-            'price' => [
-                'type' => 'decimal',
-                'length' => '10,2',
-                'default' => '0.00'
-            ],
-            'stock' => [
-                'type' => 'int',
-                'default' => 0
-            ],
-            'sku' => [
-                'type' => 'string',
-                'length' => 50,
-                'nullable' => true
-            ],
-            'deleted_at' => [
-                'type' => 'timestamp',
-                'nullable' => true,
-                'default' => null
-            ]
+            'id' => ['type' => 'int', 'autoIncrement' => true, 'primaryKey' => true, 'nullable' => false],
+            'nombre' => ['type' => 'string', 'length' => 150, 'nullable' => false],
+            'email' => ['type' => 'string', 'length' => 150, 'unique' => true],
+            'saldo' => ['type' => 'decimal', 'precision' => 15, 'scale' => 2, 'default' => 0],
+            'activo' => ['type' => 'bool', 'default' => 1],
+            'notas' => ['type' => 'text'],
         ];
     }
-}</code></pre>
+}
+</textarea></div>
+<p>Generalo con <code>php cli.php make:model Cliente --fields=nombre:string,email:string,saldo:decimal,activo:bool</code>.</p>
 
-                    <h4 class="text-md font-semibold text-slate-800 dark:text-slate-200 mb-2">2. Common Operations & Code Examples (`find`, `all`, `withTrashed`, `onlyTrashed`, `fill`, `save`, `delete`, `restore`, `forceDelete`)</h4>
-                    <pre class="bg-slate-900 text-slate-300 p-4 rounded-lg overflow-x-auto mb-6"><code class="language-php">use Models\Product;
+<h3>Uso</h3>
+<div class="code" data-lang="php"><textarea>
+use Models\Cliente;
 
-// 🟢 Find record by primary key ID (excludes soft-deleted records by default)
-$product = Product::find(1);
+$c = Cliente::find(5);                                   // o null
+$activos = Cliente::all('activo = ? ORDER BY nombre', [1]);
+$todos = Cliente::withTrashed();                         // incluye borrados
+$page = Cliente::paginate(['activo' => 1]);               // ['data' => [...], 'meta' => [...]]
 
-// 🟢 Retrieve all active records (excluding soft-deleted)
-// Note: BaseModel automatically extracts ORDER BY, GROUP BY, and LIMIT from the $where string
-// to properly append soft delete conditions without causing syntax errors.
-$allProducts = Product::all("stock > ? ORDER BY price DESC LIMIT 50", [0]);
+$nuevo = new Cliente(['nombre' => 'Ana', 'email' => 'ana@x.com']);
+$errores = $nuevo->validate();                           // [] si está bien
+$nuevo->save();                                          // insert (o update si tiene id)
+echo $nuevo->id;
 
-// 🟢 Query soft-deleted records
-$withDeleted = Product::withTrashed("stock > ?", [0]);
-$onlyDeleted = Product::onlyTrashed();
+$c->fill(['saldo' => 1500])->save();                     // update (+ updated_at)
+$c->delete();                                            // soft delete
+$c->restore();
+$c->forceDelete();
 
-// 🟢 Create or Populate instance attributes via fill() or direct property assignment
-$product = new Product();
-$product->fill([
-    'name' => 'Wireless Keyboard',
-    'price' => 49.99,
-    'stock' => 100,
-    'sku' => 'KB-WL-01'
-]);
-$product->price = 45.00;
+json_response($c);                                       // los modelos se serializan a JSON
+</textarea></div>
+<p><code>save()</code> solo guarda columnas declaradas en <code>getSchema()</code>: un campo extra en el input nunca llega a la base.</p>
 
-// 🟢 Validate model attributes against $rules array
-$errors = $product->validate();
+<h2>Migraciones</h2>
+<div class="code" data-lang="bash"><textarea>
+php cli.php migrate            # crea tablas nuevas y agrega columnas nuevas (nunca borra)
+php cli.php migrate --fresh    # borra todo y recrea (pide confirmación en producción)
+</textarea></div>
+<p>No hay archivos de migración: la fuente de verdad es <code>getSchema()</code>. Agregar un campo = agregarlo al array y correr <code>migrate</code>. Se agregan solos <code>created_at</code>, <code>updated_at</code> y <code>deleted_at</code> (si usás soft delete). Índices automáticos en <code>email</code>, <code>status</code>, <code>user_id</code>, <code>created_at</code> y donde pongas <code>'index' => true</code>.</p>
+<table>
+  <tr><th>type</th><th>SQLite</th><th>MySQL</th></tr>
+  <tr><td><code>int</code>, <code>bigint</code></td><td>INTEGER</td><td>INT / BIGINT</td></tr>
+  <tr><td><code>string</code> (<code>length</code>)</td><td>TEXT</td><td>VARCHAR(n)</td></tr>
+  <tr><td><code>text</code>, <code>json</code></td><td>TEXT</td><td>TEXT / JSON</td></tr>
+  <tr><td><code>decimal</code> (<code>precision</code>, <code>scale</code>)</td><td>NUMERIC</td><td>DECIMAL(p,s)</td></tr>
+  <tr><td><code>float</code></td><td>REAL</td><td>DOUBLE</td></tr>
+  <tr><td><code>bool</code></td><td>INTEGER</td><td>TINYINT(1)</td></tr>
+  <tr><td><code>date</code>, <code>timestamp</code></td><td>TEXT / DATETIME</td><td>DATE / TIMESTAMP</td></tr>
+</table>
+<div class="callout"><strong>Renombrar o borrar columnas</strong><p><code>migrate</code> nunca borra datos. Para cambios destructivos escribí el SQL en un seeder o ejecutalo a mano (y hacé backup antes).</p></div>
 
-// 🟢 Assert valid & halt automatically (Emits HTTP 422 JSON response if rules fail)
-$product->assertValid();
+<h2>Seeders</h2>
+<div class="code" data-lang="php" data-title="app/seeders/01_admin.php"><textarea>
+<?php
+if (!DB::exists('users', 'email = ?', ['admin@miapp.com'])) {
+    DB::insert('users', [
+        'name' => 'Admin',
+        'email' => 'admin@miapp.com',
+        'password' => password_hash('cambiar-esto', PASSWORD_DEFAULT),
+        'role' => 'admin',
+    ]);
+}
+</textarea></div>
+<p><code>php cli.php seed</code> ejecuta los archivos de <code>app/seeders</code> en orden alfabético.</p>
 
-// 🟢 Save instance (Inserts if new record, Updates if primary key ID exists)
-$product->save();
+<h2>Backups</h2>
+<div class="code" data-lang="bash"><textarea>
+php cli.php db:backup --keep=14       # storage/backups/app-20261116-033000.sqlite
+</textarea></div>
+<p>En SQLite usa <code>VACUUM INTO</code>: copia consistente sin detener la app. En MySQL usa <code>mysqldump --single-transaction</code> comprimido. <code>deploy:setup</code> puede instalar un timer diario. Copiá los backups fuera del servidor (rsync, rclone a S3/Drive).</p>
 
-// 🟢 Soft Delete (sets deleted_at = NOW())
-$product->delete();
-
-// 🟢 Restore soft-deleted record (sets deleted_at = NULL)
-$product->restore();
-
-// 🟢 Permanently hard delete record
-$product->forceDelete(); // or $product->delete(true);</code></pre>
-
-                    <!-- BaseModel::paginate() Detailed Documentation -->
-                    <div class="mt-8 border-t border-gray-200 dark:border-slate-700 pt-6">
-                        <h4 class="text-lg font-bold text-slate-900 dark:text-white mb-3">
-                            3. Smart URL Query Filtering, Pagination & Redis Caching (`BaseModel::paginate`)
-                        </h4>
-                        <p class="text-slate-600 dark:text-slate-400 mb-4">
-                            <code>BaseModel::paginate(array $customFilters = [], int $cacheTtl = 0)</code> provides zero-boilerplate pagination with automatic URL query string filtering, total record counting, and optional Redis caching.
-                        </p>
-
-                        <div class="bg-slate-50 dark:bg-slate-900/50 p-4 rounded-lg border border-gray-200 dark:border-slate-700 mb-4">
-                            <h5 class="text-sm font-semibold text-slate-800 dark:text-slate-200 mb-2">Supported URL Query String Parameters:</h5>
-                            <ul class="list-disc list-inside text-sm text-slate-600 dark:text-slate-400 space-y-1">
-                                <li><code>page</code>: Target page number (default: <code>1</code>).</li>
-                                <li><code>per_page</code>: Number of records per page (default: <code>15</code>, max limit: <code>100</code>).</li>
-                                <li><code>sort</code>: Target column for ordering (default: primary key <code>id</code>).</li>
-                                <li><code>order</code>: Sort direction (<code>ASC</code> or <code>DESC</code>, default: <code>DESC</code>).</li>
-                                <li><code>start_date</code> / <code>created_at_from</code>: Filters records created on or after date (YYYY-MM-DD).</li>
-                                <li><code>end_date</code> / <code>created_at_to</code>: Filters records created on or before date (YYYY-MM-DD).</li>
-                            </ul>
-                        </div>
-
-                        <h5 class="text-md font-semibold text-slate-800 dark:text-slate-200 mb-2">Example: Paginated Route (`app/routes/api/products.php`)</h5>
-                        <pre class="bg-slate-900 text-slate-300 p-4 rounded-lg overflow-x-auto mb-4"><code class="language-php">&lt;?php
-use Core\Request;
-use Core\Response;
-use Models\Product;
-
-Request::GET(function () {
-    $result = Product::paginate(['status' => 'active']);
-
-    return [
-        'status' => 'success',
-        'data' => $result['data'],
-        'meta' => $result['meta']
-    ];
-});
-</code></pre>
-
-                        <h5 class="text-md font-semibold text-slate-800 dark:text-slate-200 mb-2">Standard JSON Response Structure:</h5>
-                        <pre class="bg-slate-900 text-slate-300 p-4 rounded-lg overflow-x-auto"><code class="language-json">{
-  "status": "success",
-  "data": [
-    { "id": 102, "name": "Wireless Mouse", "price": 29.99, "status": "active" },
-    { "id": 101, "name": "Mechanical Keyboard", "price": 89.99, "status": "active" }
-  ],
-  "meta": {
-    "total": 142,
-    "page": 1,
-    "per_page": 10,
-    "last_page": 15
-  }
-}</code></pre>
-                    </div>
-                </div>
-            </section>
-
-            <div class="mt-16 pt-8 border-t border-gray-200 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4">
-                <a href="validation.html" class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-gray-50 dark:hover:bg-slate-700/50 text-slate-700 dark:text-slate-200 text-sm font-medium transition-all shadow-sm">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
-                    </svg>
-                    <span>Previous: <strong>Validation &amp; Sanitization</strong></span>
-                </a>
-                <a href="security.html" class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-primary-600 hover:bg-primary-700 text-white text-sm font-semibold transition-all shadow-md hover:shadow-lg hover:-translate-y-0.5">
-                    <span>Next: <strong>Security, CSRF &amp; Rate Limiting</strong></span>
-                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
-                    </svg>
-                </a>
-            </div>
-
-        </main>
-    </div>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
-    <script>
-        tailwind.config = {
-            darkMode: "class",
-            theme: {
-                extend: {
-                    fontFamily: {
-                        sans: ["Inter", "sans-serif"],
-                    },
-                    colors: {
-                        primary: {
-                            50: "#eef2ff",
-                            100: "#e0e7ff",
-                            200: "#c7d2fe",
-                            300: "#a5b4fc",
-                            400: "#818cf8",
-                            500: "#6366f1",
-                            600: "#4f46e5",
-                            700: "#4338ca",
-                            800: "#3730a3",
-                            900: "#312e81",
-                        },
-                    },
-                },
-            },
-        };
-    </script>
-
+<h2 id="validacion">Reglas de validación</h2>
+<table>
+  <tr><th>Regla</th><th>Descripción</th></tr>
+  <tr><td><code>required</code></td><td>No vacío</td></tr>
+  <tr><td><code>email</code>, <code>url</code>, <code>ip</code>, <code>uuid</code>, <code>json</code>, <code>date</code></td><td>Formato</td></tr>
+  <tr><td><code>numeric</code>, <code>integer</code>, <code>float</code>, <code>boolean</code></td><td>Tipo</td></tr>
+  <tr><td><code>min:N</code>, <code>max:N</code></td><td>Valor numérico (o largo si es texto)</td></tr>
+  <tr><td><code>min_length:N</code>, <code>max_length:N</code>, <code>length:N</code></td><td>Largo del texto</td></tr>
+  <tr><td><code>in:a,b,c</code></td><td>Uno de los valores</td></tr>
+  <tr><td><code>regex:/^[A-Z]{3}$/</code></td><td>Expresión regular</td></tr>
+  <tr><td><code>alpha</code>, <code>alphanumeric</code></td><td>Solo letras / letras y números</td></tr>
+  <tr><td><code>confirmed</code></td><td>Igual a <code>campo_confirmation</code></td></tr>
+  <tr><td><code>same:otro</code></td><td>Igual a otro campo</td></tr>
+  <tr><td><code>accepted</code></td><td>Checkbox marcado</td></tr>
+  <tr><td><code>unique:tabla,columna[,exceptoId]</code></td><td>No existe en la base</td></tr>
+  <tr><td><code>exists:tabla,columna</code></td><td>Existe en la base</td></tr>
+</table>
+<p>Los campos vacíos que no son <code>required</code> no se validan. Mensajes en español, inglés o portugués según <code>APP_LANG</code> (<code>_core/locales</code>). Fuera de una página: <code>Core\Validate::check($data, $rules)</code> devuelve los errores y <code>Validate::assert()</code> responde 422.</p>
+    </article>
+  </main>
+  <aside class="d-toc" id="d-toc"></aside>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/nginx.min.js"></script>
+<script src="assets/docs.js"></script>
 </body>
-
 </html>

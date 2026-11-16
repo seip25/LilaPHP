@@ -1,307 +1,157 @@
 <!doctype html>
-<html lang="en" class="scroll-smooth">
-
+<html lang="es" data-theme="dark">
 <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-
-    <title>LilaPHP — Lightweight Modern PHP Framework</title>
-
-    <meta name="description"
-        content="LilaPHP is a lightweight, modular, and modern PHP micro-framework focused on simplicity, flexibility, and security." />
-    <meta name="keywords"
-        content="LilaPHP, Lila PHP, LilaPHP framework, PHP microframework, lightweight PHP framework, modern PHP, minimal framework, PHP routing, Twig, Dotenv, PHP middleware" />
-    <meta name="author" content="LilaPHP Project" />
-    <meta name="robots" content="index, follow" />
-
-    <!-- Canonical -->
-    <link rel="canonical" href="https://seip25.github.io/LilaPHP/" />
-
-    <!-- Favicon -->
-    <link rel="icon" type="image/png" href="https://seip25.github.io/LilaPHP/favicon.ico" />
-
-    <!-- Fonts -->
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap"
-        rel="stylesheet" />
-    <!-- Syntax Highlighting -->
-    <link rel="stylesheet"
-        href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/tokyo-night-dark.min.css" />
-    <link rel="stylesheet" href="css/index.css" />
-    <!-- Tailwind CSS -->
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script src="js/partial.js"></script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Auth, sesiones y seguridad · LilaPHP</title>
+  <meta name="description" content="Login con Auth::attempt, middleware, sesiones aisladas por app, CSRF automático, rate limit, cifrado AES-256-GCM, JWT y API keys.">
+  <link rel="canonical" href="https://seip25.github.io/LilaPHP/security.html">
+  <meta property="og:title" content="Auth, sesiones y seguridad · LilaPHP">
+  <meta property="og:description" content="Login con Auth::attempt, middleware, sesiones aisladas por app, CSRF automático, rate limit, cifrado AES-256-GCM, JWT y API keys.">
+  <meta property="og:image" content="https://seip25.github.io/LilaPHP/assets/lila.png">
+  <link rel="icon" href="favicon.ico">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+  <link rel="stylesheet" href="assets/docs.css">
+  <script>try{var t=localStorage.getItem('lila-docs-theme');if(t)document.documentElement.setAttribute('data-theme',t);else if(matchMedia('(prefers-color-scheme: light)').matches)document.documentElement.setAttribute('data-theme','light')}catch(e){}</script>
 </head>
+<body>
+<header id="d-header"></header>
+<div class="d-layout">
+  <aside class="d-sidebar" id="d-sidebar"></aside>
+  <main class="d-main">
+    <article class="d-content">
+<h1>Auth, sesiones y seguridad</h1>
+<p class="lead">Lo seguro viene activado por defecto: CSRF en formularios y acciones, sesiones aisladas por proyecto, consultas parametrizadas, escape en componentes y cabeceras defensivas.</p>
 
-<body class="bg-gray-50 text-slate-800 antialiased dark:bg-slate-900 dark:text-slate-300">
-    <!-- Mobile Header -->
-    <div
-        class="lg:hidden flex items-center justify-between p-4 bg-white dark:bg-slate-800 border-b border-gray-200 dark:border-slate-700 sticky top-0 z-50">
-        <a href="#" class="flex items-center gap-2 font-bold text-xl text-slate-900 dark:text-white">
-            <span class="text-primary-600">Lila</span>PHP
-        </a>
-        <button id="menu-toggle"
-            class="p-2 rounded-md hover:bg-gray-100 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-400">
-            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5"
-                stroke="currentColor" class="w-6 h-6">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" />
-            </svg>
-        </button>
-    </div>
+<h2>Login</h2>
+<p>El esqueleto trae <code>/login</code>, <code>/register</code>, <code>/logout</code> y la tabla <code>users</code>. El corazón del login:</p>
+<div class="code" data-lang="php" data-title="app/pages/login.php"><textarea>
+<?php
+use Core\Auth;
 
-    <div class="flex max-w-8xl mx-auto min-h-screen">
-        <!-- Sidebar Navigation -->
-        <aside id="sidebar"
-            class="fixed inset-y-0 left-0 z-40 w-64 bg-white dark:bg-slate-800 border-r border-gray-200 dark:border-slate-700 transform -translate-x-full lg:translate-x-0 transition-transform duration-300 lg:sticky lg:top-0 lg:h-screen overflow-y-auto">
-        </aside>
+page(['title' => 'Ingresar', 'robots' => 'noindex']);
+if (Auth::check()) redirect('/panel');
 
-        <!-- Main Content -->
-        <main class="flex-1 w-full max-w-5xl mx-auto p-4 lg:p-10 lg:pl-16">
-
-
-            <!-- API Security Layer -->
-            <section id="security" class="scroll-mt-24 mb-20">
-                <h2 class="text-3xl font-bold text-slate-900 dark:text-white mb-6">
-                    API Security & Defense Layer
-                </h2>
-                <p class="text-slate-600 dark:text-slate-400 mb-6">
-                    In a stateless API-First environment, traditional session cookies and CSRF tokens are replaced by high-throughput native defense layers: Nginx C-level rate limiting, deep file inspection (`Core\Upload`), and strict payload validation (`Core\Validate`).
-                </p>
-
-                <!-- Nginx Rate Limiting -->
-                <div class="bg-white dark:bg-slate-800 p-6 rounded-xl border border-gray-200 dark:border-slate-700 shadow-sm mb-8">
-                    <h3 class="text-lg font-semibold text-slate-900 dark:text-white mb-4">
-                        1. C-Level DDoS & Brute-Force Protection (`limit_req`)
-                    </h3>
-                    <p class="text-slate-600 dark:text-slate-400 mb-4">
-                        Our Nginx configuration (`docker/nginx/nginx.conf`) allocates a shared memory zone (`api_limit:10m`) tracking incoming client IPs in native C memory.
-                    </p>
-                    <pre class="bg-slate-900 text-slate-300 p-4 rounded-lg overflow-x-auto mb-4"><code class="language-nginx">limit_req_zone $binary_remote_addr zone=api_limit:10m rate=60r/s;
-
-server {
-    location /api/ {
-        limit_req zone=api_limit burst=30 nodelay;
-        limit_req_status 429;
-        ...
+action('login', function () {
+    $data = validate(['email' => 'required|email', 'password' => 'required']);
+    if (!Auth::attempt($data['email'], $data['password'])) {
+        fail('Email o contraseña incorrectos.', ['password' => ['Email o contraseña incorrectos.']]);
     }
-}</code></pre>
-                    <p class="text-slate-600 dark:text-slate-400 text-sm">
-                        If a client exceeds 60 requests per second with a burst threshold of 30, Nginx blocks the connection instantly and returns <code class="text-rose-500">{"error":"Too Many Requests","code":429}</code> without launching PHP workers.
-                    </p>
-                </div>
-
-                <!-- Anti-Malware Uploads -->
-                <div class="bg-white dark:bg-slate-800 p-6 rounded-xl border border-gray-200 dark:border-slate-700 shadow-sm mb-8">
-                    <h3 class="text-lg font-semibold text-slate-900 dark:text-white mb-4">
-                        2. Anti-Malware File Upload Scanner (`Core\Upload`)
-                    </h3>
-                    <p class="text-slate-600 dark:text-slate-400 mb-4">
-                        Allowing users to upload files is one of the highest attack vectors in PHP. `Core\Upload` mitigates this by performing double verification: `finfo` deep MIME checks AND byte inspection to detect embedded PHP script blocks (`<?php` or `<?=`) even inside image files.
-                    </p>
-                    <pre class="bg-slate-900 text-slate-300 p-6 rounded-xl overflow-hidden"><code class="language-php">use Core\Upload;
-use Core\Response;
-
-$savedFile = Upload::save($_FILES['attachment'], 5242880, [
-    'image/png' => 'png',
-    'image/webp' => 'webp',
-    'application/pdf' => 'pdf'
-]);
-
-if (!$savedFile) {
-    Response::json(['error' => 'Invalid file upload or embedded malware detected'], 422);
-}
-
-Response::json(['status' => 'uploaded', 'filename' => $savedFile]);
-</code></pre>
-                </div>
-
-                <!-- Token Authentication -->
-                <div class="bg-white dark:bg-slate-800 p-6 rounded-xl border border-gray-200 dark:border-slate-700 shadow-sm border-l-4 border-l-rose-600 mb-8">
-                    <h3 class="text-lg font-semibold text-slate-900 dark:text-white mb-4">
-                        3. Stateless API Authentication (Bearer / API Keys)
-                    </h3>
-                    <p class="text-slate-600 dark:text-slate-400 mb-4">
-                        For REST APIs, inspect `Authorization: Bearer <token>` headers or API keys directly in your endpoint (or via a middleware) to verify identity in microseconds using local RAM caching (`Cache::api`).
-                    </p>
-                    <pre class="bg-slate-900 text-slate-300 p-4 rounded-lg overflow-x-auto"><code class="language-php">use Core\Request;
-use Core\Response;
-use Core\Cache;
-
-$token = Request::bearerToken();
-if (!$token) {
-    Response::error('Missing Authorization Bearer token', 401);
-}
-
-$user = Cache::api("auth_token_{$token}", fn() => User::all("api_token = ?", [$token])[0] ?? null, 120);
-if (!$user) {
-    Response::error('Unauthorized or expired token', 401);
-}
-</code></pre>
-                </div>
-
-                <!-- Core\Jwt Engine -->
-                <div class="bg-white dark:bg-slate-800 p-6 rounded-xl border border-gray-200 dark:border-slate-700 shadow-sm border-l-4 border-l-purple-600 mb-8">
-                    <h3 class="text-lg font-semibold text-slate-900 dark:text-white mb-4">
-                        4. Zero-Dependency JSON Web Tokens (`Core\Jwt`)
-                    </h3>
-                    <p class="text-slate-600 dark:text-slate-400 mb-4">
-                        LilaPHP includes <code>Core\Jwt</code> for generating and verifying HMAC-SHA256 (HS256) JWT tokens without external Composer packages. It signs payloads using your <code>APP_KEY</code> and verifies claim expiration in microsecond precision.
-                    </p>
-                    <pre class="bg-slate-900 text-slate-300 p-4 rounded-lg overflow-x-auto"><code class="language-php">use Core\Jwt;
-use Core\Request;
-use Core\Response;
-
-$token = Jwt::encode([
-    'user_id' => $user->id,
-    'username' => $user->username,
-    'role' => $user->role
-], 86400);
-
-Response::json([
-    'status' => 'success',
-    'token' => $token,
-    'token_type' => 'Bearer'
-]);
-
-$token = Request::bearerToken();
-$claims = $token ? Jwt::decode($token) : false;
-if ($claims === false) {
-    Response::error('Invalid or expired JWT token', 401);
-}
-
-$userId = $claims['user_id'];
-$userRole = $claims['role'];</code></pre>
-                </div>
-
-                <!-- Encrypted Session & AuthService -->
-                <div class="bg-white dark:bg-slate-800 p-6 rounded-xl border border-gray-200 dark:border-slate-700 shadow-sm border-l-4 border-l-indigo-600">
-                    <h3 class="text-lg font-semibold text-slate-900 dark:text-white mb-4">
-                        5. Encrypted Session Auth & Brute-Force Protection (`Services\AuthService`)
-                    </h3>
-                    <p class="text-slate-600 dark:text-slate-400 mb-4">
-                        For web applications, dashboards, or session-based APIs, LilaPHP provides <code>Services\AuthService</code>. It combines AES-256 encrypted session payloads (`Core\Security::encrypt`), HTTP-only cookie flags, and automated brute-force login attempt lockout throttling.
-                    </p>
-
-                    <h4 class="text-md font-semibold text-slate-800 dark:text-slate-200 mb-2">Example: Session Auth Route (`app/routes/api/auth.php`)</h4>
-                    <pre class="bg-slate-900 text-slate-300 p-4 rounded-lg overflow-x-auto mb-4"><code class="language-php">&lt;?php
-use Core\Request;
-use Core\Response;
-use Services\AuthService;
-
-Request::GET(function () {
-    $user = AuthService::validateAuth(false);
-    return [
-        'status' => 'success',
-        'authenticated' => $user !== false,
-        'user' => $user ?: null
-    ];
+    redirect(Auth::intended('/panel'), '¡Bienvenido!');   // vuelve a donde quería ir
 });
+?>
+</textarea></div>
+<table>
+  <tr><th>Método</th><th>Descripción</th></tr>
+  <tr><td><code>Auth::attempt($email, $password, 'users')</code></td><td>Verifica con <code>password_verify</code>, rehashea si hace falta, regenera la sesión. 5 intentos fallidos por email+IP bloquean 60 s (429)</td></tr>
+  <tr><td><code>Auth::login($userRow)</code></td><td>Inicia sesión con un registro (después de registrarse, login social...)</td></tr>
+  <tr><td><code>Auth::user()</code>, <code>Auth::id()</code>, <code>Auth::check()</code></td><td>Usuario actual (array sin password)</td></tr>
+  <tr><td><code>Auth::logout()</code></td><td>Cierra sesión</td></tr>
+  <tr><td><code>Auth::refresh(['name' => 'Nuevo'])</code></td><td>Actualiza los datos guardados en la sesión</td></tr>
+  <tr><td><code>Auth::require('/login')</code></td><td>Exige login: redirige (HTML) o 401 (API)</td></tr>
+</table>
 
+<h2>Middleware</h2>
+<div class="code" data-lang="php" data-title="app/middleware/Admin.php"><textarea>
+<?php
+namespace Middleware;
+
+class Admin
+{
+    public static function handle(): bool
+    {
+        \Core\Auth::require('/login');
+        return (\Core\Auth::user()['role'] ?? '') === 'admin';   // false → 403
+    }
+}
+</textarea></div>
+<div class="code" data-lang="php"><textarea>
+page(['middleware' => [Middleware\Auth::class, Middleware\Admin::class]]);    // páginas
+Request::GET([Middleware\Admin::class], fn () => [...]);                      // rutas
+</textarea></div>
+<p>Un middleware puede devolver <code>false</code> (403), terminar con <code>redirect()</code>/<code>abort()</code>, o devolver <code>true</code> para seguir. <code>php cli.php make:middleware Nombre</code> crea el archivo.</p>
+
+<h2>Sesiones</h2>
+<div class="code" data-lang="php"><textarea>
+session(['carrito' => [1, 2, 3]]);        // escribir
+$carrito = session('carrito', []);       // leer
+Core\Session::forget('carrito');
+Core\Session::pull('cupon');             // leer y borrar
+flash('Guardado', 'success');            // toast en la próxima página
+</textarea></div>
+<ul>
+  <li>Los archivos de sesión van a <code>storage/sessions</code> de cada proyecto (no a la carpeta compartida del sistema).</li>
+  <li>La cookie tiene un nombre único por proyecto: varias apps en <code>localhost:3000</code>, <code>:3001</code>... no se pisan la sesión.</li>
+  <li><code>HttpOnly</code>, <code>SameSite=Lax</code>, <code>Secure</code> cuando hay HTTPS (directo o detrás de Nginx), <code>use_strict_mode</code>.</li>
+  <li>Duración: <code>SESSION_LIFETIME</code> (segundos).</li>
+</ul>
+
+<h2>CSRF</h2>
+<p>No tenés que hacer nada si usás <code>UI::form()</code> o Bluebird: el token va en <code>&lt;meta name="csrf-token"&gt;</code> y el cliente lo envía en <code>X-CSRF-Token</code>.</p>
+<ul>
+  <li><strong>Páginas</strong>: todo <code>POST</code> se valida antes de ejecutar la acción. Si falla: 419 (fetch) o vuelve atrás con un toast.</li>
+  <li><strong>Rutas</strong>: se valida en verbos que modifican cuando la request trae la cookie de sesión (navegador) y no trae <code>Bearer</code>/<code>X-API-Key</code>. Desactivable por handler con <code>['csrf' => false]</code>.</li>
+  <li>Formularios a mano: <code>&lt;?= csrf_field() ?&gt;</code>.</li>
+</ul>
+
+<h2>Rate limit</h2>
+<div class="code" data-lang="ini" data-title=".env"><textarea>
+RATE_LIMIT=120          # requests por ventana e IP (0 = desactivado)
+RATE_LIMIT_WINDOW=60
+</textarea></div>
+<div class="code" data-lang="php"><textarea>
+// Límite propio para un endpoint caro
 Request::POST(function () {
-    $action = Request::input('action', 'login');
-
-    if ($action === 'logout') {
-        AuthService::logout();
-        return ['status' => 'success', 'message' => 'Logged out successfully'];
-    }
-
-    $username = trim((string) Request::input('username', ''));
-    $password = (string) Request::input('password', '');
-
-    if (empty($username) || empty($password)) {
-        Response::error('Username and password are required', 400);
-    }
-
-    $result = AuthService::login($username, $password);
-    if ($result['success']) {
-        return ['status' => 'success', 'user' => $result['user']];
-    }
-
-    Response::error(
-        $result['message'],
-        401,
-        [
-            'locked' => $result['locked'] ?? false,
-            'remaining_seconds' => $result['remaining_seconds'] ?? 0
-        ]
-    );
+    if (!Core\Security::rateLimit(5, 60, 'ai')) abort(429);
+    return ['answer' => ai(input('q'))];
 });
-</code></pre>
-                </div>
+</textarea></div>
 
-                <!-- CSRF Protection in Views -->
-                <div class="bg-white dark:bg-slate-800 p-6 rounded-xl border border-gray-200 dark:border-slate-700 shadow-sm border-l-4 border-l-emerald-600 mt-8">
-                    <h3 class="text-lg font-semibold text-slate-900 dark:text-white mb-4">
-                        6. CSRF Protection in Web Forms &amp; Views
-                    </h3>
-                    <p class="text-slate-600 dark:text-slate-400 mb-4">
-                        LilaPHP automatically injects <code>$csrf_input</code>, <code>$csrf_token</code>, and <code>$csrf_meta</code> into all view and layout scopes. Form submissions can be validated using <code>Security::csrfVerify()</code>:
-                    </p>
-                    <pre class="bg-slate-900 text-slate-300 p-4 rounded-lg overflow-x-auto mb-4"><code class="language-php">&lt;!-- Inside app/views/contact.php --&gt;
-&lt;form method="POST" action="/contact"&gt;
-    &lt;?= $csrf_input ?&gt;
-    &lt;input type="email" name="email" required&gt;
-    &lt;button type="submit"&gt;Submit&lt;/button&gt;
-&lt;/form&gt;
+<h2>API keys y JWT</h2>
+<div class="code" data-lang="php"><textarea>
+// X-API-Key o Bearer contra API_KEY del .env (si API_KEY está vacía, rechaza todo)
+Request::GET(fn () => Core\Security::verifyApiKey(), fn () => ['ok' => true]);
 
-&lt;?php
-// Inside app/routes/contact.php
-Request::POST(function () {
-    if (!Security::csrfVerify(Request::input('_csrf'))) {
-        abort(403, 'Invalid CSRF token');
-    }
-    // Process form
-});
-</code></pre>
-                </div>
-            </section>
+// JWT HS256 firmado con APP_KEY
+$token = Core\Jwt::encode(['sub' => $user['id']], ttlSeconds: 3600);
+$claims = Core\Jwt::decode(Request::bearerToken() ?? '');   // array o false
+</textarea></div>
 
-            <div class="mt-16 pt-8 border-t border-gray-200 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4">
-                <a href="database.html" class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-gray-50 dark:hover:bg-slate-700/50 text-slate-700 dark:text-slate-200 text-sm font-medium transition-all shadow-sm">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
-                    </svg>
-                    <span>Previous: <strong>Multi-Driver Database</strong></span>
-                </a>
-                <a href="views.html" class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-primary-600 hover:bg-primary-700 text-white text-sm font-semibold transition-all shadow-md hover:shadow-lg hover:-translate-y-0.5">
-                    <span>Next: <strong>Native View Engine &amp; Bluebird</strong></span>
-                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
-                    </svg>
-                </a>
-            </div>
+<h2>Cifrado y contraseñas</h2>
+<div class="code" data-lang="php"><textarea>
+$cifrado = Core\Security::encrypt('dato sensible');   // AES-256-GCM con APP_KEY
+$plano = Core\Security::decrypt($cifrado);             // string o false
 
-        </main>
-    </div>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
-    <script>
-        tailwind.config = {
-            darkMode: "class",
-            theme: {
-                extend: {
-                    fontFamily: {
-                        sans: ["Inter", "sans-serif"],
-                    },
-                    colors: {
-                        primary: {
-                            50: "#eef2ff",
-                            100: "#e0e7ff",
-                            200: "#c7d2fe",
-                            300: "#a5b4fc",
-                            400: "#818cf8",
-                            500: "#6366f1",
-                            600: "#4f46e5",
-                            700: "#4338ca",
-                            800: "#3730a3",
-                            900: "#312e81",
-                        },
-                    },
-                },
-            },
-        };
-    </script>
+$hash = Core\Security::hashPassword($password);        // password_hash
+Core\Security::verifyPassword($password, $hash);
+</textarea></div>
+<div class="callout warn"><strong>APP_KEY</strong><p>Generala con <code>php cli.php key:generate</code>. Si la cambiás, los datos cifrados y los JWT anteriores dejan de ser válidos (las sesiones no dependen de ella).</p></div>
 
+<h2>Lo que hace el framework por vos</h2>
+<table>
+  <tr><th>Riesgo</th><th>Protección</th></tr>
+  <tr><td>SQL injection</td><td>Consultas preparadas; nombres de columnas/tablas validados en <code>insert</code>/<code>update</code>; <code>save()</code> solo usa columnas del esquema</td></tr>
+  <tr><td>XSS</td><td><code>e()</code>, componentes UI escapan, JSON-LD con <code>JSON_HEX_TAG</code></td></tr>
+  <tr><td>CSRF</td><td>Token por sesión validado automáticamente</td></tr>
+  <tr><td>Open redirect</td><td><code>redirect()</code> y <code>back()</code> solo a rutas relativas o al mismo dominio</td></tr>
+  <tr><td>Fuga de datos por caché</td><td>La caché de páginas inyecta CSRF y toasts por request; <code>userKey</code> separa por usuario</td></tr>
+  <tr><td>IP falsa en <code>X-Forwarded-For</code></td><td>Solo se confía si viene de <code>TRUSTED_PROXIES</code> (tu Nginx local)</td></tr>
+  <tr><td>Fuerza bruta</td><td>Throttle en <code>Auth::attempt</code> + <code>RATE_LIMIT</code></td></tr>
+  <tr><td>Fijación de sesión</td><td>ID regenerado en login/logout</td></tr>
+  <tr><td>Subidas maliciosas</td><td><code>Upload::save()</code> valida MIME real, tamaño, bloquea PHP embebido y renombra al azar</td></tr>
+  <tr><td>Cabeceras</td><td><code>nosniff</code>, <code>X-Frame-Options</code>, <code>Referrer-Policy</code>, <code>COOP</code>, HSTS con HTTPS</td></tr>
+  <tr><td>Código fuente expuesto</td><td>Document root = <code>public/</code>; Nginx nunca sirve <code>.php</code> ni dotfiles</td></tr>
+  <tr><td>Servidor local de escritorio</td><td>Token aleatorio + Host loopback (ver <a href="desktop.html">Escritorio</a>)</td></tr>
+</table>
+    </article>
+  </main>
+  <aside class="d-toc" id="d-toc"></aside>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/nginx.min.js"></script>
+<script src="assets/docs.js"></script>
 </body>
-
 </html>

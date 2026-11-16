@@ -1,134 +1,99 @@
-# 🤖 LilaPHP — Agent & Developer Architecture Guide
+# LilaPHP — Guide for AI agents and developers
 
-This document provides a comprehensive operational guide for AI agents and human developers working on **LilaPHP**.
+LilaPHP is a minimal PHP 8.3+ framework. Most of an app is **pages** (`app/pages`), each one a single
+PHP file with route + logic + server actions + HTML. `public/js/bluebird-client.js` turns them into a SPA
+(partial navigation, declarative forms/buttons, toasts) without writing JavaScript.
 
----
+Docs (Spanish): `docs/` (GitHub Pages). Keep them in sync when behaviour changes.
 
-## 🎯 Core Architectural Philosophy (KISS & Performance First)
+## Architecture
 
-1. **Decoupled Architecture with Unified Dispatching:**
-   - **Public Webroot (`public/`):** Pure static files (`.css`, `.js`, images, icons, fonts, `manifest.json`). Served directly by Nginx in production or the PHP front controller in development with aggressive caching and fingerprinting (`View::asset()`).
-   - **Application Core (`app/`):**
-     - `app/routes/`: Web View routes returning rendered HTML pages via `View::render()`.
-     - `app/routes/api/`: REST API endpoints returning strict JSON responses via `Response::json()`.
-     - `app/views/`: Native PHP templates with layout inheritance, partials, tiered caching, and XSS sanitization.
-     - `app/models/`: Micro-models with automated schema indexing and validation rules.
-     - `app/database/`: SQLite database storage (`app.sqlite`) with WAL mode.
-   - **Root Environment (`.env` and `.env_example`):** Located at project root for unified multi-container and standalone configuration.
-2. **Dual Routing & Automatic 405 Method Handling:**
-   - Requests to `/api/*` are routed to `app/routes/api/*.php`.
-   - Requests to `/` or any web URL are routed to `app/routes/*.php`.
-   - Automatic 405 Method Not Allowed detection: When an endpoint does not match the incoming HTTP verb, the framework responds automatically with a standardized 405 status and `Allow` header without requiring manual route fallback handlers.
-3. **Native View Engine (`Core\View`):**
-   - **Layouts & Partials:** Automatic layout wrapping (`app/views/layout.php`), custom layout selection, and reusable sub-components via `View::partial()`.
-   - **Context & Security:** Automatic injection of CSRF tokens (`csrf_token`, `csrf_input`, `csrf_meta`) and app metadata.
-   - **Tiered Caching:** Multi-layer cache hierarchy prioritizing APCu RAM, Redis cluster, and persistent file caching (`_core/cache/data/`).
-   - **SEO & PWA:** Built-in options for `title`, `description`, `keywords`, `canonical`, `jsonLD`, and automatic PWA manifest injection.
-   - **Development Hot Reload:** Integrated file modification watcher injected during debug mode for instant browser reloads on template or route edits.
-4. **Multi-Driver Database (`Core\Database` / `Core\DB`):**
-   - Default driver: **MySQL** (`DB_TYPE=mysql`).
-   - Alternative: **SQLite** (`DB_TYPE=sqlite`, `DB_FILE=app/database/app.sqlite`) with WAL mode.
-   - Dynamic CLI switching: `php cli.php db:switch sqlite` and `php cli.php db:switch mysql`.
-   - Docker SQLite profile: `docker compose -f docker-compose.yml -f docker-compose.sqlite.yml up -d`.
-   - Docker compose overlay architecture (three files):
-     - `docker-compose.yml` — base services (nginx, php, redis — no mysql dependency on php)
-     - `docker-compose.mysql.yml` — MySQL overlay: adds mysql service + `depends_on: mysql: healthy` to php
-     - `docker-compose.sqlite.yml` — SQLite overlay: sets sqlite env vars on php (no mysql service)
-   - SQLite mode auto-detected: when `DB_TYPE=sqlite` in `.env`, `php cli.php docker dev/prod` uses base + sqlite overlay (only nginx, php-fpm, redis start).
-   - MySQL mode: uses base + mysql overlay (adds mysql + waits for healthy check).
-   - Dockerfiles: `docker/php/Dockerfile.dev` (development) and `docker/php/Dockerfile.prod` (production). No duplicate variants.
-5. **Frontend Suite (`Bluebird CSS` + `Bluebird JS`):**
-   - **`public/css/bluebird.css`:** Modern semantic CSS framework with native dark/light mode support (`[data-theme="dark"]`).
-   - **`public/js/bluebird.js`:** Lightweight client utility library with toasts, dialogs, HTTP client, and responsive DataTables.
-
----
-
-## 📂 Repository Layout
-
-```text
-LilaPHP/
-├── .env                       # Active root environment variables
-├── .env_example               # Environment template
-├── .htaccess                  # Apache rewrite rules & public asset routing
-├── index.php                  # Front controller & static asset router
-├── cli.php                    # Master CLI Dispatcher
-├── docker-compose.yml         # Container stack (Nginx, PHP 8.4-FPM, MySQL 8, Redis 7)
-├── docker-compose.sqlite.yml  # Standalone SQLite override profile (excludes MySQL)
-├── public/                    # Static Webroot
-│   ├── favicon.ico            # Favicon
-│   ├── manifest.json          # PWA Web App Manifest
-│   ├── css/
-│   │   └── bluebird.css       # Semantic CSS framework
-│   ├── js/
-│   │   └── bluebird.js        # Bluebird UI & client library
-│   └── images/                # Static images & logos
-├── app/                       # Application Source
-│   ├── index.php              # FastCGI entry point
-│   ├── preload.php            # OPcache preloading script
-│   ├── routes/                # Web View Routes
-│   │   ├── index.php          # GET /
-│   │   ├── about.php          # GET /about
-│   │   └── api/               # REST API Routes
-│   │       ├── index.php      # GET /api
-│   │       ├── health.php     # GET /api/health
-│   │       └── users.php      # /api/users resource
-│   ├── views/                 # View Templates
-│   │   ├── layout.php         # Master HTML5 layout
-│   │   ├── index.php          # Home view template
-│   │   ├── about.php          # About view template
-│   │   ├── 404.php            # Not Found error template
-│   │   └── 405.php            # Method Not Allowed template
-│   ├── models/                # ORM Models (BaseModel.php, User.php)
-│   ├── database/              # SQLite database storage (app.sqlite)
-│   ├── services/              # Business logic services
-│   └── sockets/               # WebSocket handler scripts
-├── _core/                     # Framework Core Engine
-│   ├── bootstrap.php          # PSR-4 autoloader, exception handler & compression
-│   ├── helpers.php            # Global helpers (json_response, view, asset, e, csrf_field)
-│   ├── Config.php             # Environment configuration & OPcache caching
-│   ├── Dispatcher.php         # Dual Route Dispatcher & Auto 405 Engine
-│   ├── View.php               # Native View Engine with tiered cache & layouts
-│   ├── Database.php           # PDO multi-driver wrapper & schema indexer
-│   ├── Cache.php              # Multi-tier cache manager (APCu, Redis, FileCache)
-│   ├── Request.php            # HTTP request methods, JSON parsing & route matchers
-│   ├── Response.php           # JSON, streaming, and CORS emitters
-│   ├── Security.php           # CSRF protection, rate limiting, AES-256 encryption
-│   ├── Validate.php           # Validation engine with i18n support
-│   ├── AI.php                 # Universal LLM Client
-│   └── cli/                   # CLI Command implementations
-├── docker/                    # Docker infrastructure configs
-│   ├── nginx/nginx.conf       # Container Nginx configuration
-│   └── php/                   # PHP Dockerfiles (dev, prod)
-└── docs/                      # Technical documentation (GitHub Pages)
+```
+public/index.php ──► Core\App::handle() ──► Core\Dispatcher
+                                               ├─ app/pages/**.php   → Core\Page::run()  (HTML pages + action())
+                                               └─ app/routes/**.php  → Request::GET/POST… (JSON, webhooks)
 ```
 
----
+- **No `exit()` anywhere.** Responses call `Core\Response::*`, which writes and throws `Core\HaltResponse`;
+  `App::handle()` catches it. This keeps the core compatible with FrankenPHP worker mode (`worker.php`).
+  Never add `exit`/`die` to request code. If you wrap response code in `catch (\Exception)`, rethrow `HaltResponse`.
+- **Per-request state is reset** in `App::handle()` (`Request::reset()`, `Response::reset()`, `Page::reset()`,
+  `Session::reset()`, `Auth::reset()`). New static state that depends on the request must get a reset too.
+- **Config** values live in `Core\Config` statics (not `$_ENV`), loaded once per process. Use `config()`/`env()`.
+- **Storage**: everything writable goes to `Config::storage()` (`storage/` or `DATA_DIR`): SQLite, cache,
+  sessions, logs, uploads. Never write inside `app/` or `_core/` at runtime.
 
-## ⚡ Key Coding Conventions
+## Routing rules (Core\Dispatcher)
 
-1. **API Endpoints (`app/routes/api/*`):**
-   - Always return JSON using `Response::json($data, $status)` or `json_response($data, $status)`.
-   - Access input safely with `Request::json()`, `Request::input('key')`, or helper `input('key')`.
-   - Validate payloads with `Validate::check($body, $rules)`.
-   - Automatic 405: Do not declare catch-all `Request::any()` for 405 errors; Dispatcher handles this automatically.
-2. **Web View Routes (`app/routes/*`):**
-   - Render templates using `View::render('viewname', $data, $options)` or helper `view('viewname', $data, $options)`.
-   - Use `View::html(function() use ($data) { return <<<HTML ... HTML; })` for XSS-safe scoped template output.
-   - Reference static assets using `View::asset('/css/file.css')` or helper `asset('/css/file.css')` for automatic cache busting.
-   - Include CSRF fields in forms using `<?= csrf_field() ?>` or the injected `$csrf_input`.
-   - View cache uses `Config::$CACHE_DRIVER` as default driver (from `.env`). Always pass `'userKey' => $userId` when caching user-specific pages to prevent cross-user HTML leaks.
-3. **Database Queries:**
-   - Use `DB::fetchAll("SELECT * FROM table WHERE col = :val", ['val' => $val])`.
-   - Use `DB::insert('table', ['name' => $name])` which returns the created record ID.
-   - Use `DB::transaction(function() { ... })` for atomic operations.
-4. **CLI Orchestration:**
-   - Development server: `php cli.php dev [port]`
-   - Switch database: `php cli.php db:switch <sqlite|mysql>`
-   - Generate SEO sitemap: `php cli.php sitemap`
-   - Generate robots rules: `php cli.php robots`
-   - Scaffolding:
-     - `php cli.php make:model <Name>`
-     - `php cli.php make:api <Name>`
-     - `php cli.php make:crud <Name> [--embed]`
-     - `php cli.php make:route <path>`
-   - Diagnostics: `php cli.php doctor` and `php cli.php health`
+1. Static match in `app/pages` → 2. static match in `app/routes` → 3. dynamic `[param]` in pages →
+   4. dynamic in routes → 5. legacy REST prefix in routes (`/api/users/5` → `users.php`, `param('id')`).
+- Files/folders starting with `_` are private (`_404.php`, `_error.php`). Segments starting with `_` or `.` 404.
+- `[...slug].php` is a catch-all.
+- `/_lila/reload` (dev only) and `/_lila/ping` are internal endpoints.
+
+## Pages (Core\Page)
+
+```php
+page(['title' => '...', 'layout' => 'admin', 'middleware' => [Middleware\Auth::class], 'cache' => 300]);
+action('save', function (array $input) {
+    $data = validate(['name' => 'required']);   // fail() on error: JSON 422 (fetch) or redirect back with old()/errors()
+    return ['message' => 'Saved'];               // or redirect('/x', 'toast'), or an HTML string, or null
+});
+```
+- GET/HEAD render; POST runs the action named by header `X-Bluebird-Action` or field `_action` (`default` if none).
+  CSRF is validated before any page POST.
+- Render modes in `View::sendPage()`: full document, **shell** (same layout as `X-Bluebird-Layout`: only head
+  tags + `[data-bb-outlet]`), **partial** (`X-Bluebird-Partial: 1`: fragment only).
+- Layouts (`app/layouts/*.php`) must print `$head`, `$bodyAttrs` and `$outlet`. Use `\Core\View::tailwind()`.
+- Page cache stores HTML with placeholders; CSRF token and flash toasts are injected per request (`View::finalize`).
+
+## Routes (Core\Request)
+
+`Request::GET([options], [middlewares], fn () => array|string)`. Arrays → JSON, strings → HTML. Options:
+`cache` (seconds), `by_session`, `driver`, `csrf` (false to disable). Unmatched verbs → automatic 405 + `Allow`.
+CSRF applies to unsafe verbs when the request carries the session cookie and no Bearer/X-API-Key.
+
+## UI and client
+
+- `Core\UI` returns HTML strings wired to bluebird-client.js (`UI::form`, `input`, `button`, `datatable`,
+  `modal`, `drawer`, `tabs`, `carousel`, `card`, `stat`, `alert`, `badge`, `pagination`, `empty`). Escape text with `e()`.
+- Client protocol headers: `X-Bluebird-Client-Router`, `X-Bluebird-Layout`, `X-Bluebird-Partial`,
+  `X-Bluebird-Action`, `X-Bluebird-Prefetch`; server answers `X-Bluebird-Redirect` for SPA redirects.
+- Field errors: server JSON `{errors: {field: [msg]}}` → client fills `[data-bb-error-for="field"]`
+  (PHP helper `field_error()` renders the same element for no-JS forms).
+- Flash toasts: `<template data-bb-flash>` rendered by the server, shown by the client.
+- React islands were removed. Small client-only widgets use `Bluebird.mount()` + `html\`\`` hooks.
+
+## Database
+
+- `DB::fetchAll/fetch/fetchColumn/insert/update/upsert/delete/count/exists/transaction`. Always bind parameters.
+  Identifiers in insert/update are validated by `Database::ident()`.
+- Models (`app/models`) extend `Models\BaseModel` and declare `getSchema()`; `php cli.php migrate` creates
+  tables and adds missing columns (never drops). `save()` only persists schema columns.
+- SQLite is the default (WAL, busy_timeout). `DB_FILE=storage/...` resolves inside `DATA_DIR`.
+
+## CLI (`php cli.php help`)
+
+dev · serve · routes · make:{page,route,api,model,crud,component,middleware,job} · migrate · seed · db:switch ·
+db:backup · deploy:setup · deploy:update · optimize · cache:clear · key:generate · css:build · sitemap · robots ·
+doctor · build:binary · desktop:init · desktop:build · task:work · task:run · ws:serve · benchmark.
+
+Commands live in `_core/cli/` and extend `Cli\Command` (`ask`, `confirm`, `choice`, `option`, `writeEnv`).
+
+## Deployment model
+
+No Docker. Each app = one systemd service on `127.0.0.1:<port>` (FrankenPHP with its own Caddyfile, admin off,
+or `php -S` with `PHP_CLI_SERVER_WORKERS`) behind Nginx, which serves `public/` static files directly.
+`deploy:setup` generates everything under `deploy/` and applies it when run as root.
+
+## Desktop mode
+
+`APP_MODE=desktop` + `DESKTOP_TOKEN` + `DATA_DIR`: `Security::guardDesktop()` requires the token cookie and a
+loopback Host. The Tauri shell (`desktop:init`) runs a static PHP sidecar on a random port.
+
+## Conventions
+
+- `declare(strict_types=1);` in core files, PSR-4 namespaces: `Core\`, `Cli\`, `Models\`, `Services\`, `Middleware\`.
+- User-facing messages default to Spanish; use `Config::$APP_LANG` (`es`/`en`/`pt-br`) when adding text.
+- Keep it KISS: no new runtime dependencies in `_core/`.
+- After changes: `php -l` on edited files, run `php cli.php dev` and exercise pages, actions and `/api/*`.

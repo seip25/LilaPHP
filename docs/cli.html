@@ -1,289 +1,102 @@
 <!doctype html>
-<html lang="en" class="scroll-smooth">
-
+<html lang="es" data-theme="dark">
 <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>CLI &amp; Code Generation Tools — LilaPHP Documentation</title>
-    <meta name="description"
-        content="Comprehensive guide to LilaPHP CLI commands, dev server with hot reload, database switching, scaffolding generators, sitemap, robots, and Docker orchestration." />
-    <link rel="canonical" href="https://seip25.github.io/LilaPHP/cli.html" />
-    <link rel="icon" type="image/png" href="https://seip25.github.io/LilaPHP/favicon.ico" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-        href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
-        rel="stylesheet" />
-    <link rel="stylesheet"
-        href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/tokyo-night-dark.min.css" />
-    <link rel="stylesheet" href="css/index.css" />
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script src="js/partial.js"></script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CLI · LilaPHP</title>
+  <meta name="description" content="Referencia de php cli.php: dev, serve, make:*, migrate, deploy:setup, deploy:update, db:backup, css:build, build:binary, desktop:init y más.">
+  <link rel="canonical" href="https://seip25.github.io/LilaPHP/cli.html">
+  <meta property="og:title" content="CLI · LilaPHP">
+  <meta property="og:description" content="Referencia de php cli.php: dev, serve, make:*, migrate, deploy:setup, deploy:update, db:backup, css:build, build:binary, desktop:init y más.">
+  <meta property="og:image" content="https://seip25.github.io/LilaPHP/assets/lila.png">
+  <link rel="icon" href="favicon.ico">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+  <link rel="stylesheet" href="assets/docs.css">
+  <script>try{var t=localStorage.getItem('lila-docs-theme');if(t)document.documentElement.setAttribute('data-theme',t);else if(matchMedia('(prefers-color-scheme: light)').matches)document.documentElement.setAttribute('data-theme','light')}catch(e){}</script>
 </head>
+<body>
+<header id="d-header"></header>
+<div class="d-layout">
+  <aside class="d-sidebar" id="d-sidebar"></aside>
+  <main class="d-main">
+    <article class="d-content">
+<h1>CLI</h1>
+<p class="lead">Todo pasa por <code>php cli.php &lt;comando&gt;</code>. <code>php cli.php help</code> lista los comandos en el idioma de <code>APP_LANG</code>.</p>
 
-<body class="bg-gray-50 text-slate-800 antialiased dark:bg-slate-900 dark:text-slate-300">
-    <div
-        class="lg:hidden flex items-center justify-between p-4 bg-white dark:bg-slate-800 border-b border-gray-200 dark:border-slate-700 sticky top-0 z-50">
-        <a href="index.html" class="flex items-center gap-2 font-bold text-xl text-slate-900 dark:text-white">
-            <span class="text-primary-600">Lila</span>PHP
-        </a>
-        <button id="menu-toggle"
-            class="p-2 rounded-md hover:bg-gray-100 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-400">
-            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5"
-                stroke="currentColor" class="w-6 h-6">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" />
-            </svg>
-        </button>
-    </div>
+<h2>Desarrollo</h2>
+<table>
+  <tr><th>Comando</th><th>Descripción</th></tr>
+  <tr><td><code>dev [puerto] [--host=0.0.0.0] [--workers=4]</code></td><td>Servidor de desarrollo con hot reload. La primera vez crea <code>.env</code>, <code>APP_KEY</code> y la base SQLite</td></tr>
+  <tr><td><code>serve [--port=] [--host=] [--worker] [--php]</code></td><td>FrankenPHP si está instalado (<code>--worker</code> = worker mode), si no <code>php -S</code></td></tr>
+  <tr><td><code>routes</code></td><td>Mapa de URLs de <code>app/pages</code> y <code>app/routes</code> con sus verbos</td></tr>
+  <tr><td><code>doctor</code> (alias <code>health</code>)</td><td>Chequea PHP, extensiones, <code>.env</code>, permisos de <code>storage</code>, base, puerto y FrankenPHP</td></tr>
+</table>
 
-    <div class="flex max-w-8xl mx-auto min-h-screen">
-        <aside id="sidebar"
-            class="fixed inset-y-0 left-0 z-40 w-64 bg-white dark:bg-slate-800 border-r border-gray-200 dark:border-slate-700 transform -translate-x-full lg:translate-x-0 transition-transform duration-300 lg:sticky lg:top-0 lg:h-screen overflow-y-auto">
-        </aside>
+<h2>Generadores</h2>
+<table>
+  <tr><th>Comando</th><th>Crea</th></tr>
+  <tr><td><code>make:page contacto</code></td><td><code>app/pages/contacto.php</code></td></tr>
+  <tr><td><code>make:page clientes/[id] --layout=admin --auth</code></td><td>Página dinámica protegida</td></tr>
+  <tr><td><code>make:crud Producto --fields=nombre:string,precio:decimal</code></td><td>Modelo + <code>/panel/productos</code> (listado, alta, baja) + <code>/panel/productos/[id]</code> (edición)</td></tr>
+  <tr><td><code>make:model Producto --fields=...</code></td><td><code>app/models/Producto.php</code> con esquema y reglas</td></tr>
+  <tr><td><code>make:route webhooks/stripe</code></td><td><code>app/routes/webhooks/stripe.php</code></td></tr>
+  <tr><td><code>make:api productos</code></td><td>Recurso REST en <code>app/routes/api/productos.php</code></td></tr>
+  <tr><td><code>make:component card</code></td><td><code>app/components/card.php</code></td></tr>
+  <tr><td><code>make:middleware Admin</code></td><td><code>app/middleware/Admin.php</code></td></tr>
+  <tr><td><code>make:job enviar_email</code></td><td><code>app/jobs/enviar_email.php</code></td></tr>
+</table>
+<p>Tipos para <code>--fields</code>: <code>string</code>, <code>text</code>, <code>int</code>, <code>bigint</code>, <code>decimal</code>, <code>float</code>, <code>bool</code>, <code>date</code>, <code>timestamp</code>, <code>json</code>. Ningún generador sobrescribe archivos existentes.</p>
 
-        <main class="flex-1 w-full max-w-5xl mx-auto p-4 lg:p-10 lg:pl-16">
-            <header class="mb-10">
-                <p class="text-sm font-semibold text-primary-600 dark:text-primary-400 tracking-wide uppercase">
-                    Operations &amp; Deploy
-                </p>
-                <h1 class="text-4xl font-extrabold text-slate-900 dark:text-white tracking-tight mt-2">
-                    CLI Engine &amp; Automation
-                </h1>
-                <p class="text-lg text-slate-600 dark:text-slate-400 mt-3 leading-relaxed">
-                    LilaPHP provides a zero-dependency command line interface in <code>cli.php</code> at the project
-                    root. It handles dev server execution with hot reload, database switching, automatic code
-                    scaffolding, sitemap/robots generation, migrations, health audits, and Docker orchestration.
-                </p>
-            </header>
+<h2>Base de datos</h2>
+<table>
+  <tr><th>Comando</th><th>Descripción</th></tr>
+  <tr><td><code>migrate [--fresh] [--yes] [--quiet]</code></td><td>Crea tablas y agrega columnas desde <code>getSchema()</code></td></tr>
+  <tr><td><code>seed</code></td><td>Ejecuta <code>app/seeders/*.php</code></td></tr>
+  <tr><td><code>db:switch sqlite|mysql|pgsql</code></td><td>Cambia el driver en <code>.env</code> (pregunta host, usuario...)</td></tr>
+  <tr><td><code>db:backup [--keep=14] [--dir=]</code></td><td>Backup en caliente (SQLite <code>VACUUM INTO</code>, MySQL <code>mysqldump</code>)</td></tr>
+</table>
 
-            <section id="dev-server" class="mb-14 scroll-mt-24">
-                <h2 class="text-2xl font-bold text-slate-900 dark:text-white mb-4">1. Local Development Server (`dev`)
-                </h2>
-                <p class="text-slate-600 dark:text-slate-400 mb-4">
-                    Boot the built-in development server targeting <code>public/</code> as the document root with live
-                    hot reload enabled:
-                </p>
-                <div class="bg-slate-900 rounded-xl overflow-hidden shadow-lg mb-6">
-                    <pre class="p-6 text-sm font-mono text-slate-300 overflow-x-auto"><code class="language-bash">php cli.php dev 8080
-</code></pre>
-                </div>
-                <p class="text-slate-600 dark:text-slate-400 mb-4">
-                    This launches PHP's built-in web server with root router <code>index.php</code>. It enables
-                    automatic live reloading whenever files in <code>app/views/</code> or <code>public/css/</code> are
-                    modified.
-                </p>
-            </section>
+<h2>Producción</h2>
+<table>
+  <tr><th>Comando</th><th>Descripción</th></tr>
+  <tr><td><code>deploy:setup [--dry-run] [--yes]</code></td><td>Asistente: <code>.env</code>, systemd, Nginx, Certbot, permisos, backups. <a href="deploy.html">Ver guía</a></td></tr>
+  <tr><td><code>deploy:update [--no-pull]</code></td><td>pull + migrate + build + reinicio de esta app</td></tr>
+  <tr><td><code>optimize</code></td><td>Compila <code>.env</code> a <code>storage/cache/env.php</code>, limpia cachés y OPcache</td></tr>
+  <tr><td><code>cache:clear [--expired]</code></td><td>Limpia la caché (o solo lo vencido)</td></tr>
+  <tr><td><code>key:generate [--force]</code></td><td>Genera <code>APP_KEY</code></td></tr>
+  <tr><td><code>css:build [--watch] [--yes]</code></td><td>Tailwind con el binario standalone → <code>public/css/app.css</code></td></tr>
+  <tr><td><code>sitemap</code></td><td><code>public/sitemap.xml</code> desde las páginas públicas (+ <code>app/sitemap.php</code> para URLs dinámicas)</td></tr>
+  <tr><td><code>robots</code></td><td><code>public/robots.txt</code> bloqueando <code>/api</code> y secciones protegidas</td></tr>
+</table>
 
-            <section id="db-switch" class="mb-14 scroll-mt-24">
-                <h2 class="text-2xl font-bold text-slate-900 dark:text-white mb-4">2. Database Provider Switcher
-                    (`db:switch`)</h2>
-                <p class="text-slate-600 dark:text-slate-400 mb-4">
-                    Switch between MySQL and SQLite with a single command. It updates your root <code>.env</code> file,
-                    flushes the OPcache environment cache, and verifies database connectivity:
-                </p>
-                <div class="bg-slate-900 rounded-xl overflow-hidden shadow-lg mb-6">
-                    <pre class="p-6 text-sm font-mono text-slate-300 overflow-x-auto"><code class="language-bash"># Switch to SQLite standalone mode
-php cli.php db:switch sqlite
+<h2>Builds</h2>
+<table>
+  <tr><th>Comando</th><th>Descripción</th></tr>
+  <tr><td><code>build:binary [--run]</code></td><td>Binario único con FrankenPHP embed (Linux/macOS)</td></tr>
+  <tr><td><code>desktop:init [--id=com.x.app] [--force]</code></td><td>Proyecto de escritorio Tauri en <code>desktop/</code></td></tr>
+  <tr><td><code>desktop:build</code></td><td>Copia la app y ejecuta <code>cargo tauri build</code></td></tr>
+</table>
 
-# Switch back to MySQL
-php cli.php db:switch mysql
-</code></pre>
-                </div>
-            </section>
+<h2>Segundo plano</h2>
+<table>
+  <tr><th>Comando</th><th>Descripción</th></tr>
+  <tr><td><code>task:work [--max=N]</code></td><td>Procesa la cola (<code>QUEUE_DRIVER=database</code> o <code>redis</code>). Reintenta 3 veces</td></tr>
+  <tr><td><code>task:run &lt;job&gt; '{"id":1}'</code></td><td>Ejecuta un job ya</td></tr>
+  <tr><td><code>ws:serve [puerto]</code></td><td>WebSockets (requiere <code>composer require workerman/workerman</code> y Redis)</td></tr>
+  <tr><td><code>benchmark --url=/ --concurrency=50 --duration=10</code></td><td>Prueba de carga simple</td></tr>
+</table>
 
-            <section id="scaffolding" class="mb-14 scroll-mt-24">
-                <h2 class="text-2xl font-bold text-slate-900 dark:text-white mb-4">3. Scaffolding Generators (`make`)
-                </h2>
-                <div class="space-y-6">
-                    <div
-                        class="bg-white dark:bg-slate-800 p-6 rounded-xl border border-gray-200 dark:border-slate-700 shadow-sm">
-                        <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-2">Create REST API Resource
-                            (`make:api`)</h3>
-                        <p class="text-sm text-slate-600 dark:text-slate-400 mb-3">
-                            Generates a complete REST API controller with GET (list &amp; single), POST (validation
-                            &amp; create), PUT (update), and DELETE endpoints:
-                        </p>
-                        <pre class="bg-slate-900 text-slate-300 p-4 rounded-lg overflow-x-auto text-sm"><code class="language-bash">php cli.php make:api Product
-</code></pre>
-                        <p class="text-xs text-slate-500 mt-2">Creates <code>app/routes/api/products.php</code> mapped
-                            to <code>/api/products</code>.</p>
-                    </div>
-
-                    <div
-                        class="bg-white dark:bg-slate-800 p-6 rounded-xl border border-gray-200 dark:border-slate-700 shadow-sm">
-                        <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-2">Create Full CRUD Suite
-                            (`make:crud [--embed]`)</h3>
-                        <p class="text-sm text-slate-600 dark:text-slate-400 mb-3">
-                            Generates Model, REST API route, Web view template, and Web route in a single command:
-                        </p>
-                        <pre class="bg-slate-900 text-slate-300 p-4 rounded-lg overflow-x-auto text-sm"><code class="language-bash"># Standard CRUD with full layout
-php cli.php make:crud Order
-
-# Embeddable CRUD (standalone view with layout => false for iframe embedding)
-php cli.php make:crud Order --embed
-</code></pre>
-                    </div>
-
-                    <div
-                        class="bg-white dark:bg-slate-800 p-6 rounded-xl border border-gray-200 dark:border-slate-700 shadow-sm">
-                        <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-2">Create Web Route
-                            (`make:route`)</h3>
-                        <pre class="bg-slate-900 text-slate-300 p-4 rounded-lg overflow-x-auto text-sm"><code class="language-bash">php cli.php make:route contact
-</code></pre>
-                        <p class="text-xs text-slate-500 mt-2">Creates <code>app/routes/contact.php</code>.</p>
-                    </div>
-
-                    <div
-                        class="bg-white dark:bg-slate-800 p-6 rounded-xl border border-gray-200 dark:border-slate-700 shadow-sm">
-                        <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-2">Create Database Model
-                            (`make:model`)</h3>
-                        <pre class="bg-slate-900 text-slate-300 p-4 rounded-lg overflow-x-auto text-sm"><code class="language-bash">php cli.php make:model Customer
-</code></pre>
-                        <p class="text-xs text-slate-500 mt-2">Creates <code>app/models/Customer.php</code>.</p>
-                    </div>
-                </div>
-            </section>
-
-            <section id="seo-tools" class="mb-14 scroll-mt-24">
-                <h2 class="text-2xl font-bold text-slate-900 dark:text-white mb-4">4. SEO Automation (`sitemap` &amp;
-                    `robots`)</h2>
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div
-                        class="bg-white dark:bg-slate-800 p-6 rounded-xl border border-gray-200 dark:border-slate-700 shadow-sm">
-                        <h3 class="font-bold text-slate-900 dark:text-white mb-2">Generate Sitemap
-                            (`public/sitemap.xml`)</h3>
-                        <p class="text-sm text-slate-600 dark:text-slate-400 mb-3">
-                            Scans all web routes in <code>app/routes/</code>, checks for <code>$noIndex = true</code> or
-                            <code>$protectedRoute = true</code>, and compiles valid XML:
-                        </p>
-                        <pre class="bg-slate-900 text-slate-300 p-3 rounded-lg overflow-x-auto text-sm"><code class="language-bash">php cli.php sitemap
-</code></pre>
-                    </div>
-
-                    <div
-                        class="bg-white dark:bg-slate-800 p-6 rounded-xl border border-gray-200 dark:border-slate-700 shadow-sm">
-                        <h3 class="font-bold text-slate-900 dark:text-white mb-2">Generate Robots (`public/robots.txt`)
-                        </h3>
-                        <p class="text-sm text-slate-600 dark:text-slate-400 mb-3">
-                            Generates <code>public/robots.txt</code> pointing to the sitemap and disallowing protected
-                            paths:
-                        </p>
-                        <pre class="bg-slate-900 text-slate-300 p-3 rounded-lg overflow-x-auto text-sm"><code class="language-bash">php cli.php robots
-</code></pre>
-                    </div>
-                </div>
-            </section>
-
-            <section id="doctor" class="mb-14 scroll-mt-24">
-                <h2 class="text-2xl font-bold text-slate-900 dark:text-white mb-4">5. System Diagnostics (`doctor` &amp;
-                    `health`)</h2>
-                <div class="bg-slate-900 rounded-xl overflow-hidden shadow-lg mb-6">
-                    <pre class="p-6 text-sm font-mono text-slate-300 overflow-x-auto"><code class="language-bash">php cli.php doctor
-php cli.php health
-</code></pre>
-                </div>
-                <p class="text-slate-600 dark:text-slate-400 mb-4">
-                    The <code>doctor</code> command verifies:
-                </p>
-                <ul class="list-disc pl-5 space-y-2 text-sm text-slate-600 dark:text-slate-400 mb-4">
-                    <li>PHP 8.2+ binary version and required extensions (PDO, OpenSSL, mbstring, cURL, etc.).</li>
-                    <li>Presence and permissions of root <code>.env</code>.</li>
-                    <li>Validity of public directory (<code>public/css/bluebird.css</code>,
-                        <code>public/manifest.json</code>).
-                    </li>
-                    <li>Verification that all views referenced in <code>app/routes/*.php</code> exist in
-                        <code>app/views/</code>.
-                    </li>
-                    <li>Database connectivity (MySQL or SQLite).</li>
-                </ul>
-            </section>
-
-            <section id="docker-cli" class="mb-14 scroll-mt-24">
-                <h2 class="text-2xl font-bold text-slate-900 dark:text-white mb-4">6. Docker Orchestration</h2>
-                <div class="bg-slate-900 rounded-xl overflow-hidden shadow-lg mb-6">
-                    <pre class="p-6 text-sm font-mono text-slate-300 overflow-x-auto"><code class="language-bash"># Start standard dev cluster (Nginx, PHP-FPM, MySQL, Redis)
-php cli.php docker dev
-
-# Start low-RAM SQLite standalone cluster (exclusively Nginx, PHP-FPM, Redis)
-php cli.php docker sqlite
-
-# Start production cluster
-php cli.php docker prod
-
-# Inspect running container stats
-php cli.php docker stats
-</code></pre>
-                </div>
-            </section>
-
-            <section id="migrations" class="mb-14 scroll-mt-24">
-                <h2 class="text-2xl font-bold text-slate-900 dark:text-white mb-4">7. Database Migrations &amp;
-                    Optimization</h2>
-                <div class="bg-slate-900 rounded-xl overflow-hidden shadow-lg mb-6">
-                    <pre class="p-6 text-sm font-mono text-slate-300 overflow-x-auto"><code class="language-bash"># Auto-migrate database tables from app/models/
-php cli.php migrate
-
-# Fresh migration from scratch
-php cli.php migrate --refresh
-
-# Generate secure APP_KEY in root .env
-php cli.php key:generate
-
-# Pre-cache .env configuration to OPcache
-php cli.php optimize
-</code></pre>
-                </div>
-            </section>
-
-            <div
-                class="mt-16 pt-8 border-t border-gray-200 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4">
-                <a href="features.html"
-                    class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-gray-50 dark:hover:bg-slate-700/50 text-slate-700 dark:text-slate-200 text-sm font-medium transition-all shadow-sm">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24"
-                        stroke="currentColor" stroke-width="2">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
-                    </svg>
-                    <span>Previous: <strong>Advanced Engine &amp; Features</strong></span>
-                </a>
-                <a href="production.html"
-                    class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-primary-600 hover:bg-primary-700 text-white text-sm font-semibold transition-all shadow-md hover:shadow-lg hover:-translate-y-0.5">
-                    <span>Next: <strong>Production Deployment &amp; Docker</strong></span>
-                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24"
-                        stroke="currentColor" stroke-width="2">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
-                    </svg>
-                </a>
-            </div>
-        </main>
-    </div>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
-    <script>
-        tailwind.config = {
-            darkMode: "class",
-            theme: {
-                extend: {
-                    fontFamily: {
-                        sans: ["Inter", "sans-serif"],
-                    },
-                    colors: {
-                        primary: {
-                            50: "#eef2ff",
-                            100: "#e0e7ff",
-                            200: "#c7d2fe",
-                            300: "#a5b4fc",
-                            400: "#818cf8",
-                            500: "#6366f1",
-                            600: "#4f46e5",
-                            700: "#4338ca",
-                            800: "#3730a3",
-                            900: "#312e81",
-                        },
-                    },
-                },
-            },
-        };
-    </script>
-
+<h2>Comandos propios</h2>
+<p>Creá una clase en <code>_core/cli/</code> que extienda <code>Cli\Command</code> y agregala al array <code>$commands</code> de <code>cli.php</code>. Tenés <code>ask()</code>, <code>confirm()</code>, <code>choice()</code>, <code>option()</code>, <code>success()</code>, <code>warning()</code> y <code>error()</code>.</p>
+    </article>
+  </main>
+  <aside class="d-toc" id="d-toc"></aside>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/nginx.min.js"></script>
+<script src="assets/docs.js"></script>
 </body>
-
 </html>

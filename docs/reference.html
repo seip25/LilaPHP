@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="es" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Helpers, .env y utilidades · LilaPHP</title>
+  <meta name="description" content="Referencia de helpers globales, variables de entorno, caché, cola de tareas, cliente HTTP, cliente de IA, subida de archivos, logs y eventos.">
+  <link rel="canonical" href="https://seip25.github.io/LilaPHP/reference.html">
+  <meta property="og:title" content="Helpers, .env y utilidades · LilaPHP">
+  <meta property="og:description" content="Referencia de helpers globales, variables de entorno, caché, cola de tareas, cliente HTTP, cliente de IA, subida de archivos, logs y eventos.">
+  <meta property="og:image" content="https://seip25.github.io/LilaPHP/assets/lila.png">
+  <link rel="icon" href="favicon.ico">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+  <link rel="stylesheet" href="assets/docs.css">
+  <script>try{var t=localStorage.getItem('lila-docs-theme');if(t)document.documentElement.setAttribute('data-theme',t);else if(matchMedia('(prefers-color-scheme: light)').matches)document.documentElement.setAttribute('data-theme','light')}catch(e){}</script>
+</head>
+<body>
+<header id="d-header"></header>
+<div class="d-layout">
+  <aside class="d-sidebar" id="d-sidebar"></aside>
+  <main class="d-main">
+    <article class="d-content">
+<h1>Helpers, .env y utilidades</h1>
+<p class="lead">Todo lo que no entra en las otras páginas, para tener a mano.</p>
+
+<h2>Helpers globales</h2>
+<table>
+  <tr><th>Helper</th><th>Descripción</th></tr>
+  <tr><td><code>page(array $meta)</code></td><td>Metadatos y opciones de la página</td></tr>
+  <tr><td><code>action(string $name, callable $fn)</code></td><td>Acción de servidor</td></tr>
+  <tr><td><code>param('id')</code></td><td>Parámetro de ruta</td></tr>
+  <tr><td><code>input('key', $default)</code> / <code>input()</code></td><td>Input sanitizado</td></tr>
+  <tr><td><code>validate($rules, $data = null)</code></td><td>Valida y devuelve los campos validados (o <code>fail()</code>)</td></tr>
+  <tr><td><code>fail($message, $errors = [], $status = 422)</code></td><td>Falla una acción/request</td></tr>
+  <tr><td><code>redirect($url, $flash = null, $type = 'success')</code></td><td>Redirección SPA-aware con toast</td></tr>
+  <tr><td><code>back($flash = null)</code></td><td>Volver a la página anterior</td></tr>
+  <tr><td><code>flash($message, $type = 'success', $title = null)</code></td><td>Toast en la próxima página</td></tr>
+  <tr><td><code>abort(404, 'Mensaje')</code></td><td>Página de error o JSON</td></tr>
+  <tr><td><code>old('campo')</code>, <code>errors('campo')</code>, <code>field_error('campo')</code></td><td>Formularios sin JS</td></tr>
+  <tr><td><code>component('nombre', $props, $slot)</code></td><td>Renderiza <code>app/components/nombre.php</code></td></tr>
+  <tr><td><code>view('nombre', $data, $options)</code></td><td>Renderiza una plantilla con layout y termina</td></tr>
+  <tr><td><code>e($valor)</code></td><td>Escape HTML</td></tr>
+  <tr><td><code>asset('/css/app.css')</code></td><td>URL con versión (<code>?v=...</code>)</td></tr>
+  <tr><td><code>url('/ruta', ['q' => 1])</code></td><td>URL absoluta con <code>APP_URL</code></td></tr>
+  <tr><td><code>is_active('/panel')</code></td><td>¿La ruta actual empieza con eso?</td></tr>
+  <tr><td><code>csrf_field()</code>, <code>csrf_token()</code></td><td>CSRF a mano</td></tr>
+  <tr><td><code>session('k')</code>, <code>session(['k' => 'v'])</code></td><td>Sesión</td></tr>
+  <tr><td><code>env('KEY')</code>, <code>config('KEY')</code></td><td>Valor del <code>.env</code></td></tr>
+  <tr><td><code>storage_path('backups')</code></td><td>Ruta dentro de <code>storage/</code> (o <code>DATA_DIR</code>)</td></tr>
+  <tr><td><code>json_response($data, 201)</code></td><td>JSON y fin</td></tr>
+  <tr><td><code>dd($x)</code></td><td>Dump y fin (debug)</td></tr>
+  <tr><td><code>ai('prompt')</code></td><td>Texto de un LLM</td></tr>
+</table>
+
+<h2>Variables de entorno</h2>
+<table>
+  <tr><th>Variable</th><th>Default</th><th>Descripción</th></tr>
+  <tr><td><code>APP_NAME</code></td><td>LilaPHP</td><td>Nombre (título por defecto, cookies, binarios)</td></tr>
+  <tr><td><code>APP_ENV</code></td><td>development</td><td><code>production</code> activa cachés</td></tr>
+  <tr><td><code>APP_DEBUG</code></td><td>true</td><td>Errores detallados y hot reload</td></tr>
+  <tr><td><code>APP_URL</code></td><td>http://localhost:8000</td><td>URL pública (canonical, sitemap, cookies seguras)</td></tr>
+  <tr><td><code>APP_LANG</code></td><td>es</td><td><code>es</code>, <code>en</code>, <code>pt-br</code>: mensajes de validación y CLI</td></tr>
+  <tr><td><code>APP_TIMEZONE</code></td><td>del sistema</td><td>Ej. <code>America/Montevideo</code></td></tr>
+  <tr><td><code>HOST</code>, <code>PORT</code></td><td>127.0.0.1, 8000</td><td>Dónde escucha <code>serve</code>/<code>dev</code></td></tr>
+  <tr><td><code>SERVICE_NAME</code></td><td>—</td><td>Servicio systemd (lo completa <code>deploy:setup</code>)</td></tr>
+  <tr><td><code>APP_MODE</code></td><td>web</td><td><code>desktop</code> activa la protección por token</td></tr>
+  <tr><td><code>DATA_DIR</code></td><td>./storage</td><td>Carpeta escribible (base, caché, sesiones, logs)</td></tr>
+  <tr><td><code>APP_KEY</code></td><td>—</td><td>Cifrado y JWT (<code>key:generate</code>)</td></tr>
+  <tr><td><code>API_KEY</code></td><td>—</td><td>Para <code>Security::verifyApiKey()</code></td></tr>
+  <tr><td><code>CORS_ALLOWED_ORIGINS</code></td><td>(vacío)</td><td>Orígenes permitidos; vacío = mismo origen</td></tr>
+  <tr><td><code>TRUSTED_PROXIES</code></td><td>127.0.0.1,::1</td><td>Proxies que pueden enviar <code>X-Forwarded-*</code></td></tr>
+  <tr><td><code>RATE_LIMIT</code>, <code>RATE_LIMIT_WINDOW</code></td><td>0, 60</td><td>Límite global por IP</td></tr>
+  <tr><td><code>SESSION_LIFETIME</code>, <code>SESSION_NAME</code></td><td>7200, auto</td><td>Sesión</td></tr>
+  <tr><td><code>DB_TYPE</code>, <code>DB_FILE</code>, <code>DB_HOST</code>...</td><td>sqlite</td><td>Ver <a href="database.html">Base de datos</a></td></tr>
+  <tr><td><code>CACHE_DRIVER</code></td><td>file</td><td><code>file</code>, <code>apcu</code>, <code>redis</code>, <code>memory</code></td></tr>
+  <tr><td><code>QUEUE_DRIVER</code></td><td>database</td><td><code>database</code>, <code>redis</code>, <code>sync</code></td></tr>
+  <tr><td><code>REDIS_HOST</code>, <code>REDIS_PORT</code>, <code>REDIS_PASSWORD</code>, <code>REDIS_PREFIX</code></td><td>127.0.0.1</td><td>Solo si usás Redis</td></tr>
+  <tr><td><code>LOG_ENABLED</code></td><td>true</td><td>Logs en <code>storage/logs</code></td></tr>
+  <tr><td><code>AI_PROVIDER</code>, <code>AI_KEY</code>...</td><td>openai</td><td>Cliente de IA</td></tr>
+</table>
+<p>Las variables de entorno reales del proceso (systemd <code>Environment=</code>, Tauri) tienen prioridad sobre el <code>.env</code>. En producción el <code>.env</code> se compila a <code>storage/cache/env.php</code> (se regenera solo si el <code>.env</code> cambia).</p>
+
+<h2>Caché</h2>
+<div class="code" data-lang="php"><textarea>
+use Core\Cache;
+
+$cotizacion = Cache::remember('dolar', 600, fn () => Core\Http::get('https://api.ejemplo/dolar')['json']);
+Cache::set('clave', $valor, 300);
+Cache::get('clave', 'default');
+Cache::delete('clave');
+Cache::increment('visitas:hoy', 86400);
+</textarea></div>
+<p>Drivers: <code>file</code> (default, compartido entre procesos), <code>apcu</code> (RAM, si está la extensión), <code>redis</code>, <code>memory</code> (solo el proceso). Si un driver no está disponible cae a <code>file</code>. Con Redis cada app usa su propio prefijo.</p>
+
+<h2>Tareas en segundo plano</h2>
+<div class="code" data-lang="php" data-title="app/jobs/enviar_bienvenida.php"><textarea>
+<?php
+/** @var array $payload */
+$user = DB::fetch('SELECT * FROM users WHERE id = ?', [$payload['user_id']]);
+mail($user['email'], 'Bienvenido', '...');
+return true;   // false = reintentar (hasta 3 veces)
+</textarea></div>
+<div class="code" data-lang="php"><textarea>
+Core\Task::dispatch('enviar_bienvenida', ['user_id' => $id]);
+Core\Task::dispatch('recordatorio', ['id' => 5], delay: 3600);   // en una hora
+</textarea></div>
+<p>El worker: <code>php cli.php task:work</code> (como servicio lo instala <code>deploy:setup</code>). Con <code>QUEUE_DRIVER=database</code> la cola es una tabla <code>lila_jobs</code> en tu SQLite: no necesitás Redis.</p>
+
+<h2>Cliente HTTP</h2>
+<div class="code" data-lang="php"><textarea>
+$res = Core\Http::get('https://api.ejemplo.com/items', ['Authorization: Bearer ' . env('TOKEN')]);
+$res = Core\Http::post('https://api.ejemplo.com/items', ['nombre' => 'x']);   // JSON
+// ['status' => 200, 'body' => '...', 'json' => [...], 'time_ms' => 120]
+
+$todos = Core\Http::multi([
+    'a' => ['url' => 'https://api.uno.com'],
+    'b' => ['url' => 'https://api.dos.com', 'method' => 'POST', 'payload' => ['x' => 1]],
+]);   // en paralelo
+</textarea></div>
+<p>Verifica certificados SSL por defecto.</p>
+
+<h2>IA</h2>
+<div class="code" data-lang="php"><textarea>
+$resumen = ai("Resumí en 3 líneas: {$texto}");
+$datos = AI::json('Extraé nombre y monto de: ' . $factura);           // array
+$respuesta = AI::text('Hola', ['provider' => 'anthropic', 'model' => 'claude-sonnet-5-5']);
+</textarea></div>
+<p>Proveedores: <code>openai</code>, <code>anthropic</code>, <code>gemini</code>, <code>deepseek</code>, <code>ollama</code> (local), <code>custom</code> (cualquier API compatible con OpenAI). Claves en <code>.env</code>.</p>
+
+<h2>Subida de archivos</h2>
+<div class="code" data-lang="php"><textarea>
+action('subir', function () {
+    $file = Core\Request::file('comprobante') ?? fail('Elegí un archivo', ['comprobante' => ['Requerido']]);
+    $name = Core\Upload::save($file, null, ['application/pdf' => 'pdf', 'image/jpeg' => 'jpg'], 5 * 1024 * 1024);
+    $name ?: fail('Archivo no permitido');
+    return ['message' => 'Subido', 'file' => $name];   // guardado en storage/uploads/
+});
+</textarea></div>
+<p>Valida el MIME real (no la extensión), el tamaño, bloquea contenido PHP y genera un nombre aleatorio. Servilo con <code>Response::file()</code> después de chequear permisos.</p>
+
+<h2>Logs y eventos</h2>
+<div class="code" data-lang="php"><textarea>
+Core\Logger::info('Factura emitida', ['id' => $id]);    // storage/logs/2026-11-16/info.log
+Core\Logger::error('Falló el pago', ['error' => $e->getMessage()]);
+
+Core\Event::listen('factura.emitida', fn ($f) => Core\Task::dispatch('enviar_factura', $f));
+Core\Event::dispatch('factura.emitida', ['id' => $id]);
+</textarea></div>
+    </article>
+  </main>
+  <aside class="d-toc" id="d-toc"></aside>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/nginx.min.js"></script>
+<script src="assets/docs.js"></script>
+</body>
+</html>

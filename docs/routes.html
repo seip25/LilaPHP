@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="es" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rutas y APIs · LilaPHP</title>
+  <meta name="description" content="app/routes: APIs REST, webhooks y endpoints JSON con Request::GET/POST, 405 automático, middleware, caché y respuestas.">
+  <link rel="canonical" href="https://seip25.github.io/LilaPHP/routes.html">
+  <meta property="og:title" content="Rutas y APIs · LilaPHP">
+  <meta property="og:description" content="app/routes: APIs REST, webhooks y endpoints JSON con Request::GET/POST, 405 automático, middleware, caché y respuestas.">
+  <meta property="og:image" content="https://seip25.github.io/LilaPHP/assets/lila.png">
+  <link rel="icon" href="favicon.ico">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+  <link rel="stylesheet" href="assets/docs.css">
+  <script>try{var t=localStorage.getItem('lila-docs-theme');if(t)document.documentElement.setAttribute('data-theme',t);else if(matchMedia('(prefers-color-scheme: light)').matches)document.documentElement.setAttribute('data-theme','light')}catch(e){}</script>
+</head>
+<body>
+<header id="d-header"></header>
+<div class="d-layout">
+  <aside class="d-sidebar" id="d-sidebar"></aside>
+  <main class="d-main">
+    <article class="d-content">
+<h1>Rutas y APIs</h1>
+<p class="lead"><code>app/routes</code> es para todo lo que no es una página: APIs JSON, webhooks, descargas, endpoints internos. La carpeta es la URL.</p>
+
+<h2>Archivo = URL</h2>
+<table>
+  <tr><th>Archivo</th><th>URL</th></tr>
+  <tr><td><code>app/routes/api/index.php</code></td><td><code>/api</code></td></tr>
+  <tr><td><code>app/routes/api/users.php</code></td><td><code>/api/users</code>, <code>/api/users/5</code></td></tr>
+  <tr><td><code>app/routes/v2/api/products.php</code></td><td><code>/v2/api/products</code></td></tr>
+  <tr><td><code>app/routes/webhooks/mercadopago.php</code></td><td><code>/webhooks/mercadopago</code></td></tr>
+  <tr><td><code>app/routes/api/orders/[id]/items.php</code></td><td><code>/api/orders/7/items</code></td></tr>
+  <tr><td><code>app/routes/logout.php</code></td><td><code>/logout</code></td></tr>
+</table>
+<p>Además de <code>[param]</code>, los archivos de rutas aceptan segmentos extra como parámetro: <code>/api/users/5</code> llega a <code>users.php</code> con <code>param('id') === '5'</code> (y <code>param('sub')</code> para el siguiente segmento). Así un archivo maneja un recurso REST completo.</p>
+
+<div class="callout tip"><strong>Versioná tu API</strong><p>Si tenés clientes que no se actualizan solos (apps de escritorio, móviles), usá <code>routes/v1/...</code> y <code>routes/v2/...</code> y no rompas la versión vieja.</p></div>
+
+<h2>Handlers por verbo</h2>
+<div class="code" data-lang="php" data-title="app/routes/api/products.php"><textarea>
+<?php
+use Core\Request;
+use Core\Response;
+
+Request::GET(function () {
+    if (($id = param('id')) !== null) {
+        return DB::fetch('SELECT * FROM products WHERE id = ?', [$id]) ?? Response::error('Not found', 404);
+    }
+    return ['data' => DB::fetchAll('SELECT * FROM products ORDER BY id DESC LIMIT 50')];
+});
+
+Request::POST(function () {
+    $data = validate(['name' => 'required|max_length:120', 'price' => 'required|numeric']);
+    $id = DB::insert('products', $data);
+    Response::json(['status' => 'success', 'id' => $id], 201);
+});
+
+Request::DELETE(function () {
+    DB::delete('products', 'id = ?', [param('id') ?? Response::error('id required', 400)]);
+    return ['status' => 'success'];
+});
+</textarea></div>
+
+<ul>
+  <li>Devolver un <strong>array/objeto</strong> responde JSON. Devolver un <strong>string</strong> o hacer <code>echo</code> responde HTML.</li>
+  <li>El primer handler que coincide con el verbo se ejecuta y la request termina ahí.</li>
+  <li><strong>405 automático</strong>: un <code>PATCH /api/products</code> responde <code>405</code> con <code>Allow: GET, HEAD, POST, DELETE</code>. No hace falta declarar nada.</li>
+  <li><code>HEAD</code> usa el handler de <code>GET</code> sin cuerpo.</li>
+  <li>También: <code>Request::PUT</code>, <code>PATCH</code>, <code>OPTIONS</code>, <code>Request::match(['GET', 'POST'], fn)</code>, <code>Request::any(fn)</code>.</li>
+</ul>
+
+<h2>Opciones y middleware</h2>
+<div class="code" data-lang="php"><textarea>
+// Caché de la respuesta 60 segundos (GET/HEAD, desactivada en desarrollo)
+Request::GET(['cache' => 60], fn () => ['rates' => Cotizaciones::hoy()]);
+
+// Middleware: clases con handle(), closures u objetos. false → 403
+Request::GET([Middleware\Auth::class], fn () => ['user' => Core\Auth::user()]);
+
+// Varias cosas a la vez
+Request::POST(['csrf' => false], [Middleware\ApiKey::class], function () { ... });
+
+// Middleware inline
+Request::GET(fn () => Core\Security::verifyApiKey(), fn () => ['ok' => true]);
+</textarea></div>
+
+<table>
+  <tr><th>Opción</th><th>Efecto</th></tr>
+  <tr><td><code>cache</code> (int)</td><td>Segundos de caché de la respuesta completa</td></tr>
+  <tr><td><code>by_session</code></td><td>Separa la caché por sesión/token</td></tr>
+  <tr><td><code>driver</code></td><td><code>file</code> | <code>apcu</code> | <code>redis</code></td></tr>
+  <tr><td><code>csrf</code></td><td><code>false</code> desactiva la verificación CSRF de ese handler</td></tr>
+</table>
+
+<h3>¿Cuándo se pide CSRF en una ruta?</h3>
+<p>Solo en verbos que modifican (<code>POST</code>, <code>PUT</code>, <code>PATCH</code>, <code>DELETE</code>) <strong>cuando la request trae la cookie de sesión</strong> de la app y no trae <code>Authorization: Bearer</code> ni <code>X-API-Key</code>. Es decir: el navegador logueado necesita el token (Bluebird lo manda solo), un cliente máquina con token no.</p>
+
+<h2>Leer la request</h2>
+<table>
+  <tr><th>Código</th><th>Devuelve</th></tr>
+  <tr><td><code>input('email')</code></td><td>Valor sanitizado (JSON, POST o query)</td></tr>
+  <tr><td><code>input()</code></td><td>Todo el input</td></tr>
+  <tr><td><code>Request::json()</code></td><td>Body JSON como array</td></tr>
+  <tr><td><code>Request::query('page', 1)</code></td><td>Query string</td></tr>
+  <tr><td><code>Request::only(['a', 'b'])</code></td><td>Solo esas claves</td></tr>
+  <tr><td><code>Request::file('foto')</code></td><td>Archivo subido o <code>null</code></td></tr>
+  <tr><td><code>param('id')</code></td><td>Parámetro de ruta</td></tr>
+  <tr><td><code>Request::header('X-Signature')</code></td><td>Header</td></tr>
+  <tr><td><code>Request::bearerToken()</code></td><td>Token de <code>Authorization: Bearer</code></td></tr>
+  <tr><td><code>Request::ip()</code></td><td>IP real (respeta <code>TRUSTED_PROXIES</code>)</td></tr>
+  <tr><td><code>Request::path()</code>, <code>Request::method()</code></td><td>Ruta y verbo</td></tr>
+  <tr><td><code>Request::isBluebird()</code>, <code>wantsJson()</code></td><td>Tipo de cliente</td></tr>
+</table>
+
+<h2>Respuestas</h2>
+<p>Todas terminan la request (no hace falta <code>return</code> ni <code>exit</code>).</p>
+<table>
+  <tr><th>Código</th><th>Respuesta</th></tr>
+  <tr><td><code>Response::json($data, 201)</code></td><td>JSON con status</td></tr>
+  <tr><td><code>Response::error('No encontrado', 404, $errors)</code></td><td><code>{status: "error", code, message, errors}</code></td></tr>
+  <tr><td><code>Response::html($html)</code>, <code>Response::text($txt)</code></td><td>HTML / texto</td></tr>
+  <tr><td><code>Response::redirect('/x')</code>, <code>redirect('/x', 'Toast')</code></td><td>Redirección (SPA-aware)</td></tr>
+  <tr><td><code>Response::back()</code></td><td>Vuelve a la página anterior (solo mismo dominio)</td></tr>
+  <tr><td><code>Response::file($path, 'nombre.pdf', inline: true)</code></td><td>Archivo</td></tr>
+  <tr><td><code>Response::stream(fn () => ...)</code></td><td>Streaming / Server-Sent Events</td></tr>
+  <tr><td><code>Response::noContent()</code></td><td>204</td></tr>
+  <tr><td><code>view('nombre', $data, ['title' => '...'])</code></td><td>Renderiza una plantilla de <code>app/pages</code> o <code>app/components</code> con layout</td></tr>
+</table>
+
+<div class="callout warn"><strong>Detalle técnico: no hay exit()</strong><p>Las respuestas lanzan una excepción interna (<code>Core\HaltResponse</code>) que el framework atrapa. Así el mismo código funciona en FrankenPHP worker mode. Si envolvés código que responde en un <code>try { } catch (\Exception $e)</code>, relanzala: <code>catch (HaltResponse $h) { throw $h; }</code>.</p></div>
+
+<h2>Webhook de ejemplo</h2>
+<div class="code" data-lang="php" data-title="app/routes/webhooks/pagos.php"><textarea>
+<?php
+use Core\Request;
+use Core\Response;
+
+Request::POST(['csrf' => false], function () {
+    $raw = file_get_contents('php://input');
+    $signature = Request::header('X-Signature') ?? '';
+    if (!hash_equals(hash_hmac('sha256', $raw, env('PAGOS_SECRET')), $signature)) {
+        Response::error('Invalid signature', 401);
+    }
+    Core\Task::dispatch('procesar_pago', json_decode($raw, true) ?? []);
+    Response::noContent();
+});
+</textarea></div>
+
+<h2>CORS</h2>
+<p>Por defecto la API es solo para el mismo origen. Para permitir otros: <code>CORS_ALLOWED_ORIGINS=https://app.ejemplo.com,https://admin.ejemplo.com</code> (o <code>*</code> para APIs públicas sin cookies). Los preflight <code>OPTIONS</code> se responden solos.</p>
+    </article>
+  </main>
+  <aside class="d-toc" id="d-toc"></aside>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/nginx.min.js"></script>
+<script src="assets/docs.js"></script>
+</body>
+</html>

@@ -140,7 +140,7 @@ if (!function_exists('fail')) {
      */
     function fail(string $message, array $errors = [], int $status = 422): never
     {
-        if (Request::isBluebird() || Request::wantsJson()) {
+        if (Request::isBluebird() || Request::wantsJson() || \Core\Dispatcher::$context !== 'pages') {
             Response::error($message, $status, $errors !== [] ? $errors : null);
         }
         Session::flashInput($errors, Request::all());

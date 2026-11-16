@@ -17,6 +17,7 @@ class CssBuild extends Command
 {
     public function run(array $args): int
     {
+        $this->assumeYes = $this->hasFlag($args, 'yes', 'y');
         $binary = $this->binary();
         if ($binary === null) {
             return 1;

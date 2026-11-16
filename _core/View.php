@@ -78,8 +78,8 @@ class View
         ];
         foreach ($candidates as $file) {
             if (is_file($file)) {
-                if (is_callable($slot)) {
-                    $slot = (string) $slot();
+                if ($slot !== null && !is_string($slot)) {
+                    $slot = UI::capture($slot); // closure may echo or return HTML
                 }
                 $props['slot'] = $slot ?? ($props['slot'] ?? '');
                 return self::evaluate($file, $props);

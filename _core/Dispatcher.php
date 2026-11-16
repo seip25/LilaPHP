@@ -87,7 +87,8 @@ class Dispatcher
         if (is_dir($routesDir)) {
             for ($i = count($segments) - 1; $i >= 1; $i--) {
                 $prefix = implode('/', array_slice($segments, 0, $i));
-                foreach (["{$routesDir}/{$prefix}.php", "{$routesDir}/{$prefix}/index.php"] as $file) {
+                // Only resource files (users.php), never folder indexes: /api/typo must stay a 404.
+                foreach (["{$routesDir}/{$prefix}.php"] as $file) {
                     if (is_file($file)) {
                         $rest = array_slice($segments, $i);
                         $params = ['id' => $rest[0]];

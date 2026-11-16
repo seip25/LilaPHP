@@ -3,11 +3,17 @@
     "checkJs": true,
     "strict": false,
     "target": "ES2020",
-    "lib": ["ES2020", "DOM", "DOM.Iterable"],
+    "lib": [
+      "ES2020",
+      "DOM",
+      "DOM.Iterable"
+    ],
     "moduleResolution": "bundler",
     "allowJs": true,
     "noEmit": true,
-    "typeRoots": ["./node_modules/@types"],
+    "typeRoots": [
+      "./node_modules/@types"
+    ],
     "types": []
   },
   "include": [
@@ -18,7 +24,9 @@
   "exclude": [
     "node_modules",
     "vendor",
-    "_core/cache",
-    "_core/logs"
+    "storage",
+    "build",
+    "desktop",
+    "public/js/tailwind.js"
   ]
 }
