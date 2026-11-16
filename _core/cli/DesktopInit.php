@@ -262,7 +262,7 @@ fn main() {
             // In dev (`cargo tauri dev`) the resources point to build/app as well (run desktop:build once).
             let app_dir = app.path().resource_dir()?.join("app");
             let public = app_dir.join("public");
-            let data_dir = app.path().app_data_dir()?; // e.g. %APPDATA%\\<identifier> on Windows
+            let data_dir = app.path().app_data_dir()?.join("data"); // e.g. %APPDATA%\\<identifier>\\data on Windows
             std::fs::create_dir_all(&data_dir)?;
 
             let envs = vec![
