@@ -24,8 +24,38 @@
   <main class="d-main">
     <article class="d-content">
 <h1>Componentes UI</h1>
-<p class="lead"><code>Core\UI</code> genera el HTML (con Tailwind) que <a href="frontend.html">Bluebird</a> entiende. Cada método devuelve un string: <code>&lt;?= UI::algo(...) ?&gt;</code>. Los textos se escapan; los argumentos de contenido (<code>$body</code>, closures) son HTML.</p>
+<p class="lead">Podés escribir componentes de dos formas equivalentes: con etiquetas declarativas <code>&lt;x-*&gt;</code> (precompiladas y cacheadas en <code>storage/cache/views/</code>) o con llamadas directas a <code>Core\UI</code> (<code>&lt;?= UI::algo(...) ?&gt;</code>). Ambos generan el mismo HTML con Tailwind cableado a <a href="frontend.html">Bluebird</a>.</p>
 
+<h2 id="x-components">Componentes declarativos &lt;x-*&gt;</h2>
+<p><code>Core\Template</code> traduce etiquetas <code>&lt;x-*&gt;</code> automáticamente antes de ejecutar la vista. Si un archivo PHP no tiene <code>&lt;x-</code>, se ejecuta directo con costo cero. Los bloques <code>&lt;?php ... ?&gt;</code>, <code>&lt;script&gt;</code>, <code>&lt;style&gt;</code>, <code>&lt;pre&gt;</code> y <code>&lt;code&gt;</code> no se alteran.</p>
+
+<div class="code" data-lang="php"><textarea>
+<x-card title="Nuevo cliente">
+    <x-form action="guardar" loading="Guardando..." reset>
+        <x-input name="nombre" label="Nombre" required />
+        <x-input name="email" label="Email" type="email" :value="$email" />
+        <x-select name="plan" label="Plan" :options="['basic' => 'Básico', 'pro' => 'Pro']" />
+        <x-button type="submit" :disabled="$bloqueado">Guardar</x-button>
+    </x-form>
+</x-card>
+
+<x-datatable :rows="$clientes" :columns="['id' => '#', 'nombre' => 'Nombre']" />
+<x-alert type="info" title="Aviso">Cambios guardados en SQLite.</x-alert>
+<x-badge type="success">Activo</x-badge>
+</textarea></div>
+
+<table>
+  <tr><th>Sintaxis</th><th>Qué hace</th></tr>
+  <tr><td><code>prop="valor"</code></td><td>Atributo de texto literal</td></tr>
+  <tr><td><code>:prop="$expr"</code></td><td>Expresión PHP dinámica (variables, arrays, comparaciones, booleanos)</td></tr>
+  <tr><td><code>required</code>, <code>reset</code>, <code>disabled</code></td><td>Atributo booleano (<code>true</code>)</td></tr>
+  <tr><td><code>&lt;x-admin.sidebar /&gt;</code></td><td>Busca primero <code>app/components/admin/sidebar.php</code> (o <code>index.php</code>) pasando los props como variables locales y <code>$slot</code></td></tr>
+  <tr><td><code>&lt;x-react name="App" :props="$data" /&gt;</code></td><td>Monta una isla React con Vite (ver <a href="frontend.html#react-vite">React + Vite</a>)</td></tr>
+</table>
+
+<p>Etiquetas integradas: <code>x-form</code>, <code>x-input</code>, <code>x-textarea</code>, <code>x-select</code>, <code>x-checkbox</code>, <code>x-button</code>, <code>x-card</code>, <code>x-modal</code>, <code>x-drawer</code>, <code>x-tabs</code>, <code>x-datatable</code>, <code>x-carousel</code>, <code>x-stat</code>, <code>x-alert</code>, <code>x-badge</code>, <code>x-pagination</code>, <code>x-empty</code> y <code>x-react</code>.</p>
+
+<h2>Core\UI (PHP directo)</h2>
 <div class="code" data-lang="php"><textarea>
 <?php use Core\UI; ?>
 </textarea></div>

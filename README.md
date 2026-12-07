@@ -3,7 +3,7 @@
 <h1 align="center">LilaPHP</h1>
 
 <p align="center">
-  Apps web en PHP que se sienten como una SPA — sin build, sin Docker, sin Node en producción.<br>
+  Apps web y de escritorio en PHP que se sienten como una SPA — sin Docker ni infraestructura pesada.<br>
   <a href="https://seip25.github.io/LilaPHP/"><strong>Documentación</strong></a> ·
   <a href="https://seip25.github.io/LilaPHP/tutorial.html">Tutorial</a> ·
   <a href="https://seip25.github.io/LilaPHP/deploy.html">Deploy</a>
@@ -11,14 +11,12 @@
 
 ---
 
-LilaPHP es un framework chico y directo para paneles administrativos, landings, logins y formularios: **una página es un archivo PHP** (ruta + lógica + acciones + HTML), y `bluebird-client.js` se encarga de la navegación sin recarga, formularios, toasts, tablas y modales. Escribís el 90% en PHP.
+LilaPHP es un framework chico y directo para paneles administrativos, landings, sistemas contables/gestorías y apps offline de escritorio: **una página es un archivo PHP** (ruta + lógica + acciones + HTML con `<x-*>`), y `bluebird-client.js` se encarga de la navegación sin recarga, formularios, toasts, tablas y modales. Si necesitás interactividad compleja en `/dashboard`, podés sumar islas **React + Vite** opcionales.
 
-> **EN:** Minimal PHP framework: file-based pages with server actions, SPA navigation without writing JavaScript, SQLite by default, one-command Linux deploy (systemd + Nginx + HTTPS), FrankenPHP single binary and Tauri desktop apps. Docs are in Spanish; code and APIs are in English.
+> **EN:** Minimal PHP framework: file-based pages with server actions, `<x-*>` components + optional React/Vite islands, SPA navigation without writing JavaScript, SQLite by default, TOTP 2FA, roles/permissions, SMTP mail, TableQuery, CSV export, remote SSH VPS deploy (FrankenPHP or PHP-FPM ondemand), and lightweight desktop apps. Docs are in Spanish; code and APIs are in English.
 
 ```php
 <?php // app/pages/clientes/index.php  →  /clientes
-use Core\UI;
-
 page(['title' => 'Clientes', 'layout' => 'admin', 'middleware' => [Middleware\Auth::class]]);
 
 action('crear', function () {
@@ -30,29 +28,39 @@ action('crear', function () {
 $clientes = DB::fetchAll('SELECT id, nombre, email FROM clientes ORDER BY id DESC');
 ?>
 <h1>Clientes</h1>
-<?= UI::form(['action' => 'crear', 'reset' => true], function () { ?>
-    <?= UI::input('nombre', 'Nombre', ['required' => true]) ?>
-    <?= UI::input('email', 'Email', ['type' => 'email']) ?>
-    <?= UI::button('Guardar', ['type' => 'submit']) ?>
-<?php }) ?>
-<?= UI::datatable($clientes, ['id' => '#', 'nombre' => 'Nombre', 'email' => 'Email']) ?>
+<x-form action="crear" reset>
+    <x-input name="nombre" label="Nombre" required />
+    <x-input name="email" label="Email" type="email" />
+    <x-button type="submit">Guardar</x-button>
+</x-form>
+<x-datatable :rows="$clientes" :columns="['id' => '#', 'nombre' => 'Nombre', 'email' => 'Email']" />
 ```
+*(También podés usar `<?= UI::form(...) ?>` directamente si preferís PHP plano).*
 
 ## Inicio rápido
 
 Requisitos: **PHP 8.3+ con el parche de PHP2Shell** (8.3.36+, 8.4.27+, 8.5.12+ o el paquete actualizado de tu distro) y `pdo_sqlite`, `mbstring`, `openssl`.
 
-> ⚠️ **PHP2Shell (CVE-2026-109618 / CVE-2026-109619):** las versiones anteriores a 8.3.36, 8.4.27 y 8.5.12 son vulnerables. Aplica también al PHP que trae FrankenPHP y al PHP estático de la app de escritorio. Ubuntu/Debian aplican el parche sin cambiar la versión (ej. `8.5.4-0ubuntu1.5`): `php cli.php doctor` y `deploy:setup` lo detectan leyendo el changelog del paquete (o con `PHP_SECURITY_PATCHED=true` en `.env` si lo verificaste a mano).
+> ⚠️ **PHP2Shell (CVE-2026-109618 / CVE-2026-109619):** las versiones anteriores a 8.3.36, 8.4.27 y 8.5.12 son vulnerables. Aplica también al PHP que trae FrankenPHP y al PHP portable de la app de escritorio. Ubuntu/Debian aplican el parche sin cambiar la versión (ej. `8.5.4-0ubuntu1.5`): `php cli.php doctor` y `deploy:setup` lo detectan leyendo el changelog del paquete (o con `PHP_SECURITY_PATCHED=true` en `.env` si lo verificaste a mano).
+
+**Con Composer (recomendado — mantiene el core en `vendor/`):**
 
 ```bash
-composer create-project seip25/lila-php
-#O
+mkdir mi-app && cd mi-app
+composer require seip25/lila-php
+vendor/bin/lila init   # elegí auth (none/login/full) y React opcional
+php cli.php dev
+```
+
+**O clonando el repo completo:**
+
+```bash
 git clone https://github.com/seip25/LilaPHP.git mi-app
 cd mi-app
 php cli.php dev
 ```
 
-La primera vez crea `.env`, `APP_KEY`, la base SQLite y las tablas. Abrí http://localhost:8000 — el esqueleto trae landing, registro, login y un panel con un CRUD de ejemplo.
+La primera vez `dev` crea `.env`, `APP_KEY`, la base SQLite y las tablas. Abrí http://localhost:8000.
 
 ## Qué trae
 
@@ -60,47 +68,47 @@ La primera vez crea `.env`, `APP_KEY`, la base SQLite y las tablas. Abrí http:/
 |---|---|
 | **Páginas** | `app/pages/**.php` → URLs, `[id]` y `[...slug]`, `page()` para SEO/layout/caché, `action()` para formularios |
 | **Rutas y APIs** | `app/routes/**.php` mapeado 1:1 (`routes/v2/api/products.php` → `/v2/api/products`), 405 automático |
-| **SPA sin JS** | Solo cambia el contenido; title, meta, canonical y JSON-LD se sincronizan; prefetch al hover; hot reload |
-| **Formularios** | Validación en servidor, errores por campo, toasts, redirect; funcionan también sin JavaScript |
-| **Componentes PHP** | `UI::datatable`, `carousel`, `modal`, `drawer`, `tabs`, `form`, `input`, `card`, `stat`... |
-| **Base de datos** | SQLite (WAL) por defecto, MySQL/PostgreSQL; modelos con esquema y `migrate` que agrega columnas |
-| **Seguridad** | CSRF automático, sesiones aisladas por app, rate limit, auth con throttle, AES-256-GCM, JWT |
-| **Deploy** | `sudo php cli.php deploy:setup`: systemd + Nginx + Certbot; cada app es un servicio independiente |
-| **Escritorio** | `php cli.php desktop:init`: Tauri + PHP estático + SQLite local, mismo código |
+| **SPA sin JS + React** | `bluebird-client.js` (prefetch, toasts, parciales) + soporte opcional **React + Vite** (`<x-react>`, `react:init`) |
+| **Componentes `<x-*>`** | `<x-form>`, `<x-input>`, `<x-button>`, `<x-card>`, `<x-modal>`, `<x-datatable>`... precompilados y cacheados |
+| **Base de datos y CSV** | SQLite (WAL), MySQL/PgSQL, `migrate --plan`, `LILA_AUTO_MIGRATE`, `TableQuery` y `Export::csv` seguro |
+| **Seguridad y Correo** | CSRF, throttle, **Roles/Permisos (`Auth::can`)**, **2FA TOTP (`Core\Otp`)**, **SMTP (`Core\Mail`)**, AES-256-GCM, JWT |
+| **Deploy VPS** | `deploy:init` + `deploy:push` desde Windows/Mac/Linux (**FrankenPHP** o **PHP-FPM `ondemand`**), Nginx + Certbot + rollback |
+| **Escritorio** | `desktop:init` + `desktop:dev` + `desktop:build`: ventana Edge/Chrome `--app` sin Rust/Go (o `--mode=tauri`), `%APPDATA%` y backups |
 | **Binario** | `php cli.php build:binary`: FrankenPHP embed (runtime + app en un archivo) |
 
-## Estructura
+## Estructura (proyecto creado con `lila init`)
 
 ```
 app/
-  pages/        páginas (la mayoría de la app)        layouts/     app.php, admin.php
-  routes/       APIs, webhooks, endpoints              components/  componentes PHP
-  models/       modelos + esquema                      middleware/  Auth, Admin
-  jobs/         tareas en segundo plano                assets/      app.css (Tailwind)
-public/         document root (index.php, js, css)
+  pages/        páginas (app/pages/index.php, login.php, dashboard.php...)
+  layouts/      app.php
+  models/       modelos con esquema (User.php...)
+  middleware/   Auth.php (cuando activás auth)
+public/         document root (index.php, js/)
 storage/        base SQLite, caché, sesiones, logs
-_core/          framework
-cli.php         php cli.php help
+desktop/        (opcional) launcher y config de escritorio separados de app/
+cli.php         php cli.php help (o vendor/bin/lila)
 ```
 
 ## Comandos
 
 ```bash
+vendor/bin/lila init                              # scaffold minimalista (--auth=none|login|full --react)
 php cli.php dev                                   # desarrollo con hot reload
-php cli.php make:page contacto                    # nueva página
+php cli.php react:init                            # agrega React + Vite opcional (<x-react>)
 php cli.php make:crud Producto --fields=nombre:string,precio:decimal,activo:bool
-php cli.php migrate                               # tablas desde los modelos
-php cli.php css:build                             # Tailwind de producción (sin Node)
-sudo php cli.php deploy:setup                     # online en tu VPS
-sudo php cli.php deploy:update                    # actualizar (solo esta app)
-php cli.php deploy:status                         # estado · deploy:restart · deploy:logs · deploy:remove
-php cli.php desktop:init                          # app de escritorio
+php cli.php migrate --plan                        # previsualiza cambios sin tocar la BD
+php cli.php migrate                               # sincroniza tablas desde los modelos
+php cli.php deploy:init                           # configura deploy SSH (FrankenPHP o PHP-FPM ondemand)
+php cli.php deploy:push --setup                   # provisiona VPS + sube release · deploy:rollback
+php cli.php desktop:init                          # configura desktop/ (--auto-login --start=/dashboard)
+php cli.php desktop:dev                           # abre app desktop sin Rust/Go · desktop:build
 php cli.php doctor                                # diagnóstico
 ```
 
 ## Servidores soportados
 
-`php -S` (desarrollo y apps chicas), **FrankenPHP** (recomendado; worker mode opcional), php-fpm y Apache. El document root es siempre `public/`.
+`php -S` (desarrollo y escritorio), **FrankenPHP** (servicio dedicado con worker mode opcional), **PHP-FPM** (`pm = ondemand` para ~0 MB en reposo) y Apache. El document root es siempre `public/`.
 
 ## Licencia
 

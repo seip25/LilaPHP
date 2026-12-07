@@ -36,8 +36,6 @@
 
 <div class="code" data-lang="php" data-title="app/pages/clientes/index.php"><textarea>
 <?php
-use Core\UI;
-
 page(['title' => 'Clientes', 'layout' => 'admin', 'middleware' => [Middleware\Auth::class]]);
 
 action('crear', function () {
@@ -50,13 +48,13 @@ $clientes = DB::fetchAll('SELECT id, nombre, email FROM clientes ORDER BY id DES
 ?>
 <h1>Clientes</h1>
 
-<?= UI::form(['action' => 'crear', 'reset' => true], function () { ?>
-    <?= UI::input('nombre', 'Nombre', ['required' => true]) ?>
-    <?= UI::input('email', 'Email', ['type' => 'email']) ?>
-    <?= UI::button('Guardar', ['type' => 'submit']) ?>
-<?php }) ?>
+<x-form action="crear" reset>
+    <x-input name="nombre" label="Nombre" required />
+    <x-input name="email" label="Email" type="email" />
+    <x-button type="submit">Guardar</x-button>
+</x-form>
 
-<?= UI::datatable($clientes, ['id' => '#', 'nombre' => 'Nombre', 'email' => 'Email']) ?>
+<x-datatable :rows="$clientes" :columns="['id' => '#', 'nombre' => 'Nombre', 'email' => 'Email']" />
 </textarea></div>
 
 <p>Eso es una página completa: ruta (<code>/clientes</code>), protección por login, acción de servidor con validación, formulario que se envía sin recargar (y también sin JavaScript), errores marcados por campo, toast y una tabla responsive con búsqueda y paginación.</p>
@@ -80,29 +78,32 @@ $clientes = DB::fetchAll('SELECT id, nombre, email FROM clientes ORDER BY id DES
 
 <div class="cards">
   <a class="card" href="pages.html"><div class="ico">📄</div><h3>Una página, un archivo</h3><p>Ruta, lógica, acciones y HTML juntos en <code>app/pages</code>. Sin controladores ni tablas de rutas.</p></a>
-  <a class="card" href="frontend.html"><div class="ico">⚡</div><h3>SPA sin escribir JS</h3><p>Solo cambia el contenido; title, meta, canonical y JSON-LD se actualizan solos. Prefetch al pasar el mouse.</p></a>
-  <a class="card" href="components.html"><div class="ico">🧩</div><h3>Componentes desde PHP</h3><p>DataTable, carrusel, modal, drawer, tabs, formularios y toasts con una línea de PHP.</p></a>
-  <a class="card" href="database.html"><div class="ico">🗄️</div><h3>SQLite por defecto</h3><p>Modo WAL, migraciones desde los modelos, backups en caliente. MySQL cambiando el <code>.env</code>.</p></a>
-  <a class="card" href="deploy.html"><div class="ico">🚀</div><h3>Deploy guiado</h3><p><code>sudo php cli.php deploy:setup</code> crea systemd, Nginx y HTTPS. Cada app es un servicio independiente.</p></a>
-  <a class="card" href="desktop.html"><div class="ico">🖥️</div><h3>Escritorio offline</h3><p>El mismo código PHP corre como app de escritorio con Tauri y SQLite local.</p></a>
+  <a class="card" href="frontend.html"><div class="ico">⚡</div><h3>SPA sin JS + React opcional</h3><p>Navegación parcial, prefetch y toasts con Bluebird; o islas <code>&lt;x-react&gt;</code> con Vite donde necesites React.</p></a>
+  <a class="card" href="components.html"><div class="ico">🧩</div><h3>Componentes &lt;x-*&gt;</h3><p><code>&lt;x-form&gt;</code>, <code>&lt;x-datatable&gt;</code>, <code>&lt;x-modal&gt;</code>, <code>&lt;x-card&gt;</code> cacheados (o <code>UI::*</code> en PHP plano).</p></a>
+  <a class="card" href="database.html"><div class="ico">🗄️</div><h3>SQLite + TableQuery + CSV</h3><p>WAL, <code>migrate --plan</code>, filtros/orden seguros y exportación CSV con protección de fórmulas.</p></a>
+  <a class="card" href="deploy.html"><div class="ico">🚀</div><h3>Deploy remoto a VPS</h3><p><code>deploy:init</code> y <code>deploy:push</code> por SSH con <strong>FrankenPHP</strong> o <strong>PHP-FPM ondemand</strong>, Nginx y Certbot.</p></a>
+  <a class="card" href="desktop.html"><div class="ico">🖥️</div><h3>Escritorio sin Rust/Go</h3><p>El mismo <code>app/</code> corre offline en ventana Edge/Chrome <code>--app</code> con datos en <code>%APPDATA%</code>.</p></a>
 </div>
 
 <h2 id="instalacion">Instalación</h2>
-<p>Requisitos: <strong>PHP 8.3 o superior, con el parche de PHP2Shell</strong> (8.3.36+, 8.4.27+, 8.5.12+ o el paquete actualizado de tu distro) con <code>pdo_sqlite</code>, <code>mbstring</code> y <code>openssl</code> (vienen en casi todas las instalaciones). No hace falta Composer, Node ni Docker.</p>
+<p>Requisitos: <strong>PHP 8.3 o superior, con el parche de PHP2Shell</strong> (8.3.36+, 8.4.27+, 8.5.12+ o el paquete actualizado de tu distro) con <code>pdo_sqlite</code>, <code>mbstring</code> y <code>openssl</code> (vienen en casi todas las instalaciones). No hace falta Node ni Docker.</p>
 
-<div class="callout danger"><strong>Versiones de PHP seguras (PHP2Shell)</strong><p>Las versiones anteriores a <strong>8.3.36</strong>, <strong>8.4.27</strong> y <strong>8.5.12</strong> son vulnerables a PHP2Shell (CVE-2026-109618 y CVE-2026-109619), salvo que tu distribución haya aplicado el parche: Ubuntu y Debian lo hacen sin cambiar el número de versión (por ejemplo <code>8.5.4-0ubuntu1.5</code>). <code>php cli.php doctor</code> y <code>deploy:setup</code> lo verifican leyendo el changelog del paquete. Revisá también el PHP que trae FrankenPHP (<code>frankenphp version</code>) y el PHP estático del escritorio.</p></div>
+<div class="callout danger"><strong>Versiones de PHP seguras (PHP2Shell)</strong><p>Las versiones anteriores a <strong>8.3.36</strong>, <strong>8.4.27</strong> y <strong>8.5.12</strong> son vulnerables a PHP2Shell (CVE-2026-109618 y CVE-2026-109619), salvo que tu distribución haya aplicado el parche: Ubuntu y Debian lo hacen sin cambiar el número de versión (por ejemplo <code>8.5.4-0ubuntu1.5</code>). <code>php cli.php doctor</code> y <code>deploy:setup</code> lo verifican leyendo el changelog del paquete. Revisá también el PHP que trae FrankenPHP (<code>frankenphp version</code>) y el PHP portable del escritorio.</p></div>
+
+<p><strong>Con Composer (recomendado):</strong> mantiene el core en <code>vendor/</code> y te deja actualizar el framework con <code>composer update</code>:</p>
+<div class="code" data-lang="bash" data-title="Terminal"><textarea>
+mkdir mi-app && cd mi-app
+composer require seip25/lila-php
+vendor/bin/lila init   # elegí auth (none/login/full) y React opcional
+php cli.php dev
+</textarea></div>
+
+<p>O clonando el repositorio completo (la primera vez <code>dev</code> crea el <code>.env</code>, genera <code>APP_KEY</code> y migra SQLite). Abrí <a href="http://localhost:8000">http://localhost:8000</a>:</p>
 
 <div class="code" data-lang="bash" data-title="Terminal"><textarea>
 git clone https://github.com/seip25/LilaPHP.git mi-app
 cd mi-app
 php cli.php dev
-</textarea></div>
-
-<p>La primera vez <code>dev</code> crea el <code>.env</code>, genera <code>APP_KEY</code>, crea la base SQLite y las tablas. Abrí <a href="http://localhost:8000">http://localhost:8000</a>. Con Composer:</p>
-
-<div class="code" data-lang="bash" data-title="Terminal"><textarea>
-composer create-project seip25/lila-php mi-app
-cd mi-app && php cli.php dev
 </textarea></div>
 
 <div class="callout tip"><strong>Hot reload incluido</strong><p>Guardá cualquier archivo de <code>app/</code> y la página se vuelve a renderizar sola, sin perder el scroll. Si cambiás CSS o JS de <code>public/</code> recarga completa.</p></div>
@@ -144,11 +145,12 @@ mi-app/
 <h2>Comandos que vas a usar</h2>
 <table>
   <tr><th>Comando</th><th>Para qué</th></tr>
+  <tr><td><code>vendor/bin/lila init</code></td><td>Crea una app minimalista (<code>--auth=none|login|full --react</code>)</td></tr>
   <tr><td><code>php cli.php dev</code></td><td>Servidor de desarrollo con hot reload</td></tr>
-  <tr><td><code>php cli.php make:page contacto</code></td><td>Nueva página</td></tr>
   <tr><td><code>php cli.php make:crud Producto --fields=nombre:string,precio:decimal</code></td><td>Modelo + listado + alta + edición + baja</td></tr>
-  <tr><td><code>php cli.php migrate</code></td><td>Crea/actualiza tablas desde los modelos</td></tr>
-  <tr><td><code>sudo php cli.php deploy:setup</code></td><td>Pone la app online en tu VPS</td></tr>
+  <tr><td><code>php cli.php migrate --plan</code></td><td>Previsualiza cambios de tablas sin tocar la base</td></tr>
+  <tr><td><code>php cli.php deploy:init</code> · <code>deploy:push</code></td><td>Deploy remoto por SSH (FrankenPHP o PHP-FPM)</td></tr>
+  <tr><td><code>php cli.php desktop:init</code> · <code>desktop:dev</code></td><td>App de escritorio liviana sin Rust/Go</td></tr>
 </table>
 <p>Lista completa en <a href="cli.html">CLI</a>.</p>
     </article>

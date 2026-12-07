@@ -74,6 +74,49 @@ Request::GET([Middleware\Admin::class], fn () => [...]);                      //
 </textarea></div>
 <p>Un middleware puede devolver <code>false</code> (403), terminar con <code>redirect()</code>/<code>abort()</code>, o devolver <code>true</code> para seguir. <code>php cli.php make:middleware Nombre</code> crea el archivo.</p>
 
+<h2 id="roles-permisos">Roles y permisos</h2>
+<p>Además del middleware manual, <code>Core\Auth</code> incluye helpers de roles y permisos con comodines (<code>*</code> y <code>prefijo.*</code>):</p>
+<div class="code" data-lang="php"><textarea>
+use Core\Auth;
+
+// Definir mapa de permisos una vez al inicio (por ej. en app/preload.php)
+Auth::definePermissions([
+    'admin'      => ['*'],
+    'accountant' => ['entries.*', 'reports.view'],
+    'viewer'     => ['reports.view'],
+]);
+
+Auth::role();                         // 'accountant' o null
+Auth::hasRole(['admin', 'accountant']);
+Auth::can('entries.create');          // true (matchea entries.*)
+
+// Proteger páginas o endpoints (devuelve 403 HTML o JSON si no cumple)
+Auth::requireRole('admin');
+Auth::requirePermission('entries.delete');
+</textarea></div>
+
+<h2 id="otp">Autenticación 2FA (TOTP / OTP)</h2>
+<p><code>Core\Otp</code> implementa códigos TOTP (RFC 6238, compatibles con Google Authenticator y Authy) y códigos de recuperación de un solo uso sin librerías externas:</p>
+<div class="code" data-lang="php"><textarea>
+use Core\Otp;
+
+$secret = Otp::generateSecret();
+$uri    = Otp::provisioningUri($secret, $user['email']);   // otpauth://totp/...
+
+// Verificar código ingresado por el usuario (ventana ±1 paso de 30s)
+if (!Otp::verify($user['otp_secret'], input('code'))) {
+    fail('Código inválido', ['code' => ['Código inválido']]);
+}
+
+// Códigos de recuperación de un solo uso
+$codes  = Otp::generateRecoveryCodes(8);   // mostrar una vez al usuario
+$hashed = Otp::hashRecoveryCodes($codes);  // guardar en DB como JSON
+
+if (Otp::consumeRecoveryCode(input('recovery'), $hashed)) {
+    // válido: guardar $hashed actualizado para que no pueda reutilizarse
+}
+</textarea></div>
+
 <h2>Sesiones</h2>
 <div class="code" data-lang="php"><textarea>
 session(['carrito' => [1, 2, 3]]);        // escribir

@@ -24,22 +24,41 @@
   <main class="d-main">
     <article class="d-content">
 <h1>Escritorio y binario único</h1>
-<p class="lead">La lógica que ya escribiste en PHP corre también como app de escritorio offline, con SQLite en la computadora del usuario. Sin duplicar lógica en JavaScript y sin Electron.</p>
+<p class="lead">La lógica que ya escribiste en PHP (<code>app/</code>) corre también como app de escritorio offline, con SQLite en la computadora del usuario. Sin duplicar lógica en JavaScript, sin Electron y —en el modo liviano por defecto— sin compilar Rust ni Go.</p>
 
-<h2>Arquitectura</h2>
+<h2 id="modo-liviano">Modo liviano (Edge/Chrome --app + PHP local, sin Rust)</h2>
+<p>Mantiene la carpeta <code>desktop/</code> separada de <code>app/</code>. Al abrir la app, <code>desktop/launcher.php</code> busca un puerto libre en <code>127.0.0.1</code>, inicia PHP con <code>APP_MODE=desktop</code> y abre Edge o Chrome en modo ventana sin barra (<code>--app</code>) con perfil aislado.</p>
+<div class="code" data-lang="bash" data-title="Terminal"><textarea>
+php cli.php desktop:init --auto-login --start=/dashboard
+php cli.php desktop:dev     # prueba en vivo contra app/
+php cli.php desktop:build   # empaqueta dist/desktop/ con start.vbs e installer.iss (Inno Setup)
+</textarea></div>
+<ul>
+  <li><strong>Datos seguros entre actualizaciones</strong>: en Windows guarda SQLite, backups y preferencias en <code>%APPDATA%\&lt;slug&gt;</code>; <code>installer.iss</code> instala el programa en <code>{localappdata}\Programs\&lt;slug&gt;</code> y nunca toca <code>%APPDATA%</code>.</li>
+  <li><strong>PHP portable opcional</strong>: descomprimí PHP 8.4+ NTS x64 en <code>desktop/php/</code> antes de correr <code>desktop:build</code> para que el cliente no necesite tener PHP instalado.</li>
+  <li><strong>Auto-login y backups automáticos</strong>: si <code>autoLogin: true</code> en <code>desktop/desktop.json</code>, <code>Core\Desktop::autoAuth()</code> inicia sesión solo en loopback (<code>127.0.0.1</code>/<code>::1</code>). Cuando sube <code>version</code> en <code>desktop.json</code>, <code>Desktop::backupBeforeMigration()</code> ejecuta <code>VACUUM INTO</code> antes de migrar.</li>
+</ul>
+
+<h2 id="desktop-helpers">Helpers de escritorio (Core\Desktop)</h2>
+<div class="code" data-lang="php"><textarea>
+use Core\Desktop;
+
+if (Desktop::isLoopback()) {
+    $carpeta = Desktop::pickFolder('Elegir carpeta de exportación'); // diálogo nativo OS
+    Desktop::setPreference('ultima_carpeta', $carpeta);
+}
+
+$update = Desktop::checkUpdate(); // consulta updateUrl (latest.json) con sha256
+// Endpoints loopback internos: GET /_lila/desktop/info, GET /_lila/desktop/check-update, POST /_lila/desktop/backup
+</textarea></div>
+
+<h2 id="tauri">Modo Tauri v2 (opcional, --mode=tauri)</h2>
 <div class="code" data-lang="plaintext"><textarea>
 Ventana Tauri (WebView2 en Windows / WebKit en macOS-Linux; instalador de ~25–40 MB con PHP incluido)
   └─ PHP portable (windows.php.net) o estático (static-php-cli)  →  php -S 127.0.0.1:<puerto aleatorio>
        └─ tu app LilaPHP con APP_MODE=desktop
             └─ DATA_DIR = carpeta de datos del usuario (%APPDATA%\com.tu.app\data\)
-                 ├── database/app.sqlite
-                 ├── sessions/  cache/  logs/  uploads/
 </textarea></div>
-<ul>
-  <li>El HTML, las páginas, las acciones y los componentes son los mismos de la web.</li>
-  <li>Las actualizaciones de la app reemplazan el código; los datos del usuario quedan en <code>DATA_DIR</code>.</li>
-  <li><code>php cli.php migrate</code> se ejecuta en cada arranque (solo agrega lo que falta).</li>
-</ul>
 
 <h2>Paso a paso en Windows</h2>
 <p>Probado en Windows 11: <code>cargo tauri dev</code> abre la app y <code>cargo tauri build</code> genera un <code>.msi</code> (~39 MB) y un instalador <code>.exe</code> (~26 MB), con PHP incluido.</p>
@@ -58,7 +77,7 @@ cargo --version
   <li>
     <p><strong>Generar el proyecto de escritorio</strong>, desde la carpeta del proyecto (en WSL o en Windows, donde tengas <code>php</code>):</p>
     <div class="code" data-lang="bash"><textarea>
-php cli.php desktop:init --id=com.miempresa.miapp
+php cli.php desktop:init --mode=tauri --id=com.miempresa.miapp
 </textarea></div>
     <p>Crea <code>desktop/</code> con la configuración de Tauri 2 y un <code>main.rs</code> que ya hace todo (puerto, token, migraciones, arranque y cierre de PHP): no hace falta saber Rust. Si ya lo habías generado antes, <code>desktop:init --force</code> regenera el Rust y la configuración sin tocar tu carpeta <code>php\</code>.</p>
   </li>

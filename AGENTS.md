@@ -1,8 +1,8 @@
 # LilaPHP — Guide for AI agents and developers
 
-LilaPHP is a minimal PHP framework (PHP 8.3+. Releases before 8.3.36 / 8.4.27 / 8.5.12 are vulnerable to PHP2Shell, CVE-2026-109618/109619, unless the distro backported the fix; `Cli\Doctor` checks both. composer.json only requires >=8.3 because Composer cannot see distro backports). Most of an app is **pages** (`app/pages`), each one a single
-PHP file with route + logic + server actions + HTML. `public/js/bluebird-client.js` turns them into a SPA
-(partial navigation, declarative forms/buttons, toasts) without writing JavaScript.
+LilaPHP is a minimal PHP framework (PHP 8.3+. Releases before 8.3.36 / 8.4.27 / 8.5.12 are vulnerable to PHP2Shell, CVE-2026-109618/109619, unless the distro backported the fix; `Cli\Doctor` checks both. `composer.json` only requires `>=8.3` because Composer cannot see distro backports). Most of an app is **pages** (`app/pages`), each one a single PHP file with route + logic + server actions + HTML. `public/js/bluebird-client.js` turns them into a SPA (partial navigation, declarative forms/buttons, toasts) without writing JavaScript.
+
+LilaPHP can run standalone (cloning the repo) or as a Composer library (`seip25/lila-php`, `"type": "library"`, `"bin": ["bin/lila"]`). `Config::$DIR_PACKAGE` points to the framework package and `Config::$DIR_PROJECT` (resolved via `LILA_ROOT` or `vendor/seip25/lila-php` parent) points to the app.
 
 Docs (Spanish): `docs/` (GitHub Pages). Keep them in sync when behaviour changes.
 
@@ -18,10 +18,10 @@ public/index.php ──► Core\App::handle() ──► Core\Dispatcher
   `App::handle()` catches it. This keeps the core compatible with FrankenPHP worker mode (`worker.php`).
   Never add `exit`/`die` to request code. If you wrap response code in `catch (\Exception)`, rethrow `HaltResponse`.
 - **Per-request state is reset** in `App::handle()` (`Request::reset()`, `Response::reset()`, `Page::reset()`,
-  `Session::reset()`, `Auth::reset()`). New static state that depends on the request must get a reset too.
+  `Template::reset()`, `Vite::reset()`, `Desktop::reset()`, `Session::reset()`, `Auth::reset()`). New static state that depends on the request must get a reset too.
 - **Config** values live in `Core\Config` statics (not `$_ENV`), loaded once per process. Use `config()`/`env()`.
 - **Storage**: everything writable goes to `Config::storage()` (`storage/` or `DATA_DIR`): SQLite, cache,
-  sessions, logs, uploads. Never write inside `app/` or `_core/` at runtime.
+  sessions, logs, uploads, backups. Never write inside `app/` or `_core/` at runtime.
 
 ## Routing rules (Core\Dispatcher)
 
@@ -29,9 +29,9 @@ public/index.php ──► Core\App::handle() ──► Core\Dispatcher
    4. dynamic in routes → 5. legacy REST prefix in routes (`/api/users/5` → `users.php`, `param('id')`).
 - Files/folders starting with `_` are private (`_404.php`, `_error.php`). Segments starting with `_` or `.` 404.
 - `[...slug].php` is a catch-all.
-- `/_lila/reload` (dev only) and `/_lila/ping` are internal endpoints.
+- `/_lila/reload` (dev only), `/_lila/ping`, and loopback-only `/_lila/desktop/{info,check-update,backup}` are internal endpoints.
 
-## Pages (Core\Page)
+## Pages (Core\Page) & `<x-*>` Templates (Core\Template)
 
 ```php
 page(['title' => '...', 'layout' => 'admin', 'middleware' => [Middleware\Auth::class], 'cache' => 300]);
@@ -42,6 +42,7 @@ action('save', function (array $input) {
 ```
 - GET/HEAD render; POST runs the action named by header `X-Bluebird-Action` or field `_action` (`default` if none).
   CSRF is validated before any page POST.
+- `Core\Template::compileFile()` precompiles `<x-*>` tags (self-closing or slotted, static or `:dynamic="expr"`, ignoring `<script>/<style>/<pre>/<code>` and PHP blocks) into `storage/cache/views/`. Plain PHP pages without `<x-` bypass compilation. Resolves `app/components/*.php` first, then `Core\UI` / `Core\Vite::island`.
 - Render modes in `View::sendPage()`: full document, **shell** (same layout as `X-Bluebird-Layout`: only head
   tags + `[data-bb-outlet]`), **partial** (`X-Bluebird-Partial: 1`: fragment only).
 - Layouts (`app/layouts/*.php`) must print `$head`, `$bodyAttrs` and `$outlet`. Use `\Core\View::tailwind()`.
@@ -53,45 +54,54 @@ action('save', function (array $input) {
 `cache` (seconds), `by_session`, `driver`, `csrf` (false to disable). Unmatched verbs → automatic 405 + `Allow`.
 CSRF applies to unsafe verbs when the request carries the session cookie and no Bearer/X-API-Key.
 
-## UI and client
+## UI, Bluebird client & optional React/Vite
 
-- `Core\UI` returns HTML strings wired to bluebird-client.js (`UI::form`, `input`, `button`, `datatable`,
+- `Core\UI` returns HTML strings wired to `bluebird-client.js` (`UI::form`, `input`, `button`, `datatable`,
   `modal`, `drawer`, `tabs`, `carousel`, `card`, `stat`, `alert`, `badge`, `pagination`, `empty`). Escape text with `e()`.
 - Client protocol headers: `X-Bluebird-Client-Router`, `X-Bluebird-Layout`, `X-Bluebird-Partial`,
   `X-Bluebird-Action`, `X-Bluebird-Prefetch`; server answers `X-Bluebird-Redirect` for SPA redirects.
 - Field errors: server JSON `{errors: {field: [msg]}}` → client fills `[data-bb-error-for="field"]`
   (PHP helper `field_error()` renders the same element for no-JS forms).
 - Flash toasts: `<template data-bb-flash>` rendered by the server, shown by the client.
-- React islands were removed. Small client-only widgets use `Bluebird.mount()` + `html\`\`` hooks.
+- Optional React + Vite (`Core\Vite`, `lila react:init`): `<x-react name="App" :props="$data" />` or `react_island()` emits `window.__LILA__` and Vite HMR (`public/hot`) or manifest (`public/build/.vite/manifest.json`) tags; `resources/react/main.tsx` mounts/unmounts roots on `bluebird:page-load` and `bluebird:partial-load`.
 
-## Database
+## Security, Auth, Otp & Mail
+
+- `Core\Auth`: session login/logout/throttle + `role()`, `hasRole()`, `definePermissions()`, `can()` (`*` and `prefix.*`), `requireRole()`, `requirePermission()`.
+- `Core\Otp`: pure PHP RFC 6238 TOTP (`generateSecret`, `code`, `verify`, `provisioningUri`) + HMAC-hashed single-use recovery codes (`generateRecoveryCodes`, `hashRecoveryCodes`, `consumeRecoveryCode`).
+- `Core\Mail`: `send()` and `template()` with `log`, `memory`, and `smtp` (`starttls`/`ssl`/`none`) drivers.
+
+## Database, TableQuery & Export
 
 - `DB::fetchAll/fetch/fetchColumn/insert/update/upsert/delete/count/exists/transaction`. Always bind parameters.
   Identifiers in insert/update are validated by `Database::ident()`.
-- Models (`app/models`) extend `Models\BaseModel` and declare `getSchema()`; `php cli.php migrate` creates
-  tables and adds missing columns (never drops). `save()` only persists schema columns.
+- `Database::tableExists()`, `getColumns()`, `planTable()` support non-destructive inspection.
+- Models (`app/models`) extend `Models\BaseModel` and declare `getSchema()`; `migrate` creates tables and adds missing columns (never drops); `migrate --plan` previews changes; `LILA_AUTO_MIGRATE=true` runs additive sync once per process in `App::handle()`.
+- `Core\TableQuery::fromRequest()` handles whitelisted search, filters, sorting, pagination (`paginate()`) and exports (`all()`).
+- `Core\Export::csv()` / `csvString()` outputs UTF-8 BOM CSV with spreadsheet formula-injection neutralization.
 - SQLite is the default (WAL, busy_timeout). `DB_FILE=storage/...` resolves inside `DATA_DIR`.
 
-## CLI (`php cli.php help`)
+## CLI (`php cli.php help` or `vendor/bin/lila help`)
 
-dev · serve · routes · make:{page,route,api,model,crud,component,middleware,job} · migrate · seed · db:switch ·
-db:backup · deploy:setup · deploy:update · deploy:{status,restart,stop,start,logs,remove} · optimize · cache:clear · key:generate · css:build · sitemap · robots ·
-doctor · build:binary · desktop:init · desktop:build · task:work · task:run · ws:serve · benchmark.
+init · react:init · dev · serve · routes · make:{page,route,api,model,crud,component,middleware,job} · migrate [--plan] · seed · db:switch ·
+db:backup · deploy:init · deploy:push · deploy:rollback · deploy:setup · deploy:update · deploy:{status,restart,stop,start,logs,remove} · optimize · cache:clear · key:generate · css:build · sitemap · robots ·
+doctor · build:binary · desktop:init · desktop:dev · desktop:build · task:work · task:run · ws:serve · benchmark.
 
-Commands live in `_core/cli/` and extend `Cli\Command` (`ask`, `confirm`, `choice`, `option`, `writeEnv`, `phpCommand`).
-`cli.php` re-runs itself with `frankenphp php-cli` when the system `php` lacks pdo/driver/mbstring (env `LILA_PHP_CMD`);
+Commands live in `_core/cli/` (dispatched by `Cli\Runner`) and extend `Cli\Command` (`ask`, `confirm`, `choice`, `option`, `writeEnv`, `phpCommand`).
+`Runner` re-runs itself with `frankenphp php-cli` when the system `php` lacks pdo/driver/mbstring (env `LILA_PHP_CMD`);
 use `phpCommand()`/`phpExec()` (not `PHP_BINARY`) when a command spawns PHP.
 
 ## Deployment model
 
-No Docker. Each app = one systemd service on `127.0.0.1:<port>` (FrankenPHP with its own Caddyfile, admin off,
-or `php -S` with `PHP_CLI_SERVER_WORKERS`) behind Nginx, which serves `public/` static files directly.
-`deploy:setup` generates everything under `deploy/` and applies it when run as root.
+No Docker. Two workflows:
+1. **Remote SSH (`deploy:init`, `deploy:push`, `deploy:rollback`):** packages release tarballs from Windows/macOS/Linux via `PharData`, deploys to `/opt/<app>/{releases,shared,current}` behind Nginx + Certbot, choosing either **FrankenPHP** (dedicated systemd service on `127.0.0.1:<port>`) or **PHP-FPM** (`pm = ondemand` pool). Detects existing `.env`, backs up existing Nginx conf before testing, and skips existing Certbot certificates.
+2. **Local VPS (`deploy:setup`, `deploy:update`):** runs directly on the Linux server as root.
 
 ## Desktop mode
 
-`APP_MODE=desktop` + `DESKTOP_TOKEN` + `DATA_DIR`: `Security::guardDesktop()` requires the token cookie and a
-loopback Host. The Tauri shell (`desktop:init`) runs a static PHP sidecar on a random port.
+`APP_MODE=desktop` + `DESKTOP_TOKEN` + `DATA_DIR`: `Security::guardDesktop()` requires the token cookie and a loopback Host; `Core\Desktop::boot()` handles loopback `autoAuth()`, `backupBeforeMigration()`, `checkUpdate()`, `verifyFileHash()`, `preferences()`, and native `pickFolder()`/`pickFile()`.
+- **Lightweight default (`desktop:init --mode=app`, `desktop:dev`, `desktop:build`):** keeps `desktop/` separate from `app/`, launches `php -S` on a free loopback port + Edge/Chrome `--app` with persistent AppData (`%APPDATA%\<slug>`), and generates `start.vbs` + Inno Setup `installer.iss` (no Rust/Go needed).
+- **Tauri (`desktop:init --mode=tauri`):** optional Tauri v2 + PHP sidecar bundle.
 
 ## Conventions
 

@@ -48,7 +48,21 @@ Internet ──► Nginx :80/:443 (HTTPS, archivos estáticos de public/)
             que recargar.</li>
         </ul>
 
-        <h2>Asistente: deploy:setup</h2>
+        <h2 id="deploy-remoto">Deploy remoto desde Windows/Mac: deploy:init y deploy:push</h2>
+        <p>Si trabajás desde Windows o macOS y querés publicar directo a tu VPS Ubuntu sin compilar binarios Docker:</p>
+        <div class="code" data-lang="bash" data-title="Tu PC (Windows / macOS / Linux)"><textarea>
+php cli.php deploy:init          # elige dominio, SSH, FrankenPHP o PHP-FPM (pm=ondemand), Nginx y Certbot
+php cli.php deploy:push --setup  # primera vez: aprovisiona el VPS, sube release y activa
+php cli.php deploy               # siguientes deploys: empaqueta, migra, optimiza y cambia symlink current
+php cli.php deploy:rollback      # vuelve en 1 segundo a la release anterior
+</textarea></div>
+        <ul>
+          <li><strong>Estructura en el VPS</strong>: <code>/opt/&lt;app&gt;/releases/&lt;fecha&gt;/</code>, <code>shared/.env</code>, <code>shared/storage/</code> y symlink atómico <code>current</code>.</li>
+          <li><strong>Detección inteligente en <code>setup.sh</code></strong>: nunca pisa <code>shared/.env</code> si ya existe, respalda el conf de Nginx previo antes de correr <code>nginx -t</code>, saltea Certbot si el certificado ya existe y avisa si el puerto ya está ocupado.</li>
+          <li><strong>FrankenPHP vs PHP-FPM <code>ondemand</code></strong>: elegí FrankenPHP para sistemas principales de alta velocidad, o PHP-FPM con <code>pm = ondemand</code> (~0 MB en reposo) para múltiples sitios chicos en el mismo VPS.</li>
+        </ul>
+
+        <h2>Asistente local: deploy:setup</h2>
         <p>Desde la raíz del proyecto en el servidor (Ubuntu/Debian, también RHEL):</p>
         <div class="code" data-lang="bash" data-title="Terminal (VPS)"><textarea>
 cd /srv/tienda

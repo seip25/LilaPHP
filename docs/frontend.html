@@ -171,7 +171,7 @@ Bluebird.onPageLoad(({ url, initial }) => {
 <p>Eventos del <code>window</code>: <code>bluebird:navigate</code>, <code>bluebird:page-load</code>, <code>bluebird:partial-load</code>.</p>
 
 <h3>Componentes de cliente (el 10% que necesita JS)</h3>
-<p>Para interactividad pura de cliente (un contador, un carrito local) hay un mini motor reactivo con hooks, sin React:</p>
+<p>Para interactividad pura de cliente (un contador, un carrito local) hay un mini motor reactivo con hooks, sin compilación:</p>
 <div class="code" data-lang="html"><textarea>
 <div id="contador"></div>
 <script>
@@ -181,6 +181,25 @@ Bluebird.onPageLoad(({ url, initial }) => {
   });
 </script>
 </textarea></div>
+
+<h2 id="react-vite">React + Vite opcional (islas o /dashboard)</h2>
+<p>Si tu app combina páginas SSR con SEO (<code>/</code>, <code>/login</code>) y un panel complejo tipo aplicación en <code>/dashboard</code> (grillas tipo Excel, atajos de teclado, estado rico), podés habilitar React + Vite sin convertir todo el proyecto:</p>
+<div class="code" data-lang="bash" data-title="Terminal"><textarea>
+php cli.php react:init
+npm install
+npm run dev      # HMR en desarrollo (escribe public/hot)
+npm run build    # genera public/build/.vite/manifest.json para producción
+</textarea></div>
+
+<p>En cualquier página PHP montás el componente con <code>&lt;x-react&gt;</code> o <code>react_island()</code>:</p>
+<div class="code" data-lang="php" data-title="app/pages/dashboard.php"><textarea>
+<?php
+page(['title' => 'Dashboard', 'middleware' => [Middleware\Auth::class]]);
+$user = Core\Auth::user();
+?>
+<x-react name="App" :props="['title' => 'Panel Contable', 'user' => $user]" />
+</textarea></div>
+<p><code>Core\Vite</code> inyecta automáticamente los tags de Vite (HMR o manifest de producción) y expone <code>window.__LILA__</code> con <code>appName</code>, <code>lang</code>, <code>isDesktop</code>, <code>desktopVersion</code>, <code>csrf</code> y <code>user</code>. En navegación SPA, <code>resources/react/main.tsx</code> monta y desmonta raíces al dispararse <code>bluebird:page-load</code> y <code>bluebird:partial-load</code>.</p>
 
 <h2>Tailwind CSS</h2>
 <p>Los layouts usan <code>&lt;?= \Core\View::tailwind() ?&gt;</code>:</p>

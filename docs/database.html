@@ -122,10 +122,11 @@ json_response($c);                                       // los modelos se seria
 
 <h2>Migraciones</h2>
 <div class="code" data-lang="bash"><textarea>
+php cli.php migrate --plan     # previsualiza CREATE / ALTER sin tocar la base
 php cli.php migrate            # crea tablas nuevas y agrega columnas nuevas (nunca borra)
 php cli.php migrate --fresh    # borra todo y recrea (pide confirmación en producción)
 </textarea></div>
-<p>No hay archivos de migración: la fuente de verdad es <code>getSchema()</code>. Agregar un campo = agregarlo al array y correr <code>migrate</code>. Se agregan solos <code>created_at</code>, <code>updated_at</code> y <code>deleted_at</code> (si usás soft delete). Índices automáticos en <code>email</code>, <code>status</code>, <code>user_id</code>, <code>created_at</code> y donde pongas <code>'index' => true</code>.</p>
+<p>No hay archivos de migración: la fuente de verdad es <code>getSchema()</code>. Agregar un campo = agregarlo al array y correr <code>migrate</code>. Se agregan solos <code>created_at</code>, <code>updated_at</code> y <code>deleted_at</code> (si usás soft delete). Índices automáticos en <code>email</code>, <code>status</code>, <code>user_id</code>, <code>created_at</code> y donde pongas <code>'index' => true</code>. En apps de escritorio podés activar <code>LILA_AUTO_MIGRATE=true</code> para sincronizar al arranque.</p>
 <table>
   <tr><th>type</th><th>SQLite</th><th>MySQL</th></tr>
   <tr><td><code>int</code>, <code>bigint</code></td><td>INTEGER</td><td>INT / BIGINT</td></tr>
@@ -157,6 +158,41 @@ if (!DB::exists('users', 'email = ?', ['admin@miapp.com'])) {
 php cli.php db:backup --keep=14       # storage/backups/app-20261116-033000.sqlite
 </textarea></div>
 <p>En SQLite usa <code>VACUUM INTO</code>: copia consistente sin detener la app. En MySQL usa <code>mysqldump --single-transaction</code> comprimido. <code>deploy:setup</code> puede instalar un timer diario. Copiá los backups fuera del servidor (rsync, rclone a S3/Drive).</p>
+
+<h2 id="tablequery">Filtros, orden y paginación: TableQuery</h2>
+<p><code>Core\TableQuery</code> lee <code>?q=</code>, <code>?sort=</code>, <code>?dir=</code>, <code>?page=</code>, <code>?per_page=</code> y filtros personalizados desde la URL aplicando listas blancas estrictas (sin riesgo de SQL injection):</p>
+<div class="code" data-lang="php"><textarea>
+use Core\TableQuery;
+
+$tq = TableQuery::fromRequest([
+    'searchable'  => ['nombre', 'rut', 'email'],
+    'sortable'    => ['id', 'nombre', 'created_at'],
+    'defaultSort' => 'id',
+    'filters'     => [
+        'status' => 'status',
+        'from'   => ['column' => 'created_at', 'op' => '>='],
+        'to'     => ['column' => 'created_at', 'op' => '<='],
+    ],
+    'softDelete'  => true,
+]);
+
+$resultado = $tq->paginate('clientes');   // ['data' => [...], 'meta' => ['total', 'page', 'last_page'...]]
+$todos     = $tq->all('clientes');        // todas las filas filtradas (para exportar)
+</textarea></div>
+
+<h2 id="export">Exportación CSV segura: Export</h2>
+<p><code>Core\Export::csv()</code> envía la descarga con BOM UTF-8 (para que Excel abra tildes y eñes correctamente) y neutraliza inyección de fórmulas (<code>=</code>, <code>+</code>, <code>-</code>, <code>@</code> al inicio de textos):</p>
+<div class="code" data-lang="php"><textarea>
+use Core\Export;
+
+$rows = $tq->all('clientes');
+Export::csv('clientes.csv', $rows, [
+    'id'         => 'ID',
+    'nombre'     => 'Nombre',
+    'saldo'      => 'Saldo',
+    'created_at' => 'Alta',
+]);
+</textarea></div>
 
 <h2 id="validacion">Reglas de validación</h2>
 <table>
