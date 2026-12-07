@@ -227,7 +227,7 @@ if (!function_exists('field_error')) {
     /**
      * Error slot for a field. Filled server-side (plain forms) or by bluebird-client.js (fetch forms).
      */
-    function field_error(string $field, string $class = 'mt-1 text-sm text-red-400'): string
+    function field_error(string $field, string $class = 'mt-1.5 text-xs font-medium text-rose-600 dark:text-rose-400'): string
     {
         $msg = errors($field);
         return '<p data-bb-error-for="' . e($field) . '" class="' . e($class) . ($msg === '' ? ' hidden' : '') . '">' . e($msg) . '</p>';

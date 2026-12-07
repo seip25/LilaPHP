@@ -7,9 +7,9 @@
  * @var string $text
  */
 ?>
-<div class="rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900/60">
-    <div class="mb-3 text-2xl"><?= e($icon ?? '✨') ?></div>
-    <h3 class="mb-1 font-semibold text-slate-900 dark:text-white"><?= e($title ?? '') ?></h3>
-    <p class="text-sm text-slate-500 dark:text-slate-400"><?= e($text ?? '') ?></p>
+<div class="rounded-xl border border-zinc-200 bg-white p-6 shadow-xs transition-colors hover:border-zinc-300 dark:border-zinc-800 dark:bg-zinc-950 dark:hover:border-zinc-700">
+    <div class="mb-3 text-xl"><?= e($icon ?? '✨') ?></div>
+    <h3 class="mb-1.5 font-semibold tracking-tight text-zinc-950 dark:text-zinc-50"><?= e($title ?? '') ?></h3>
+    <p class="text-sm leading-relaxed text-zinc-500 dark:text-zinc-400"><?= e($text ?? '') ?></p>
     <?= $slot ?>
 </div>

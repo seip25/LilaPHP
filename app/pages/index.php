@@ -39,18 +39,26 @@ $features = [
     ['icon' => '🪶', 'title' => '~20 MB de RAM', 'text' => 'Sin Node ni Docker en producción. Ideal para muchas apps chicas en un VPS.'],
 ];
 ?>
-<section class="py-10 text-center sm:py-16">
+<section class="py-12 text-center sm:py-20">
     <span
-        class="inline-flex items-center gap-2 rounded-full border border-violet-500/30 bg-violet-500/10 px-3 py-1 text-xs font-medium text-violet-300">PHP
-        8.3+ · sin build · sin Docker</span>
-    <h1 class="mx-auto mt-6 max-w-3xl text-4xl font-bold tracking-tight text-slate-900 sm:text-6xl dark:text-white">
+        class="inline-flex items-center gap-2 rounded-full border border-zinc-200 bg-zinc-50 px-3 py-1 text-xs font-medium text-zinc-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400">
+        <span class="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true"></span>
+        PHP 8.3+ · sin build · sin Docker
+    </span>
+    <h1 class="mx-auto mt-6 max-w-3xl text-4xl font-bold tracking-tight text-zinc-950 sm:text-6xl dark:text-zinc-50">
         Apps web en PHP que se sienten <span
-            class="bg-gradient-to-r from-violet-400 to-sky-400 bg-clip-text text-transparent">como una SPA</span>
+            class="bg-gradient-to-r from-violet-500 to-sky-500 dark:from-violet-400 dark:to-sky-400 bg-clip-text text-transparent">como una SPA</span>
     </h1>
-    <p class="mx-auto mt-5 max-w-2xl text-lg text-slate-500 dark:text-slate-400">
+    <p class="mx-auto mt-5 max-w-2xl text-lg text-zinc-500 dark:text-zinc-400">
         Escribí el 90% en PHP. Bluebird se encarga de la navegación sin recarga, formularios, toasts, tablas y modales.
     </p>
     <div class="mt-8 flex flex-wrap justify-center gap-3">
+        <x-button variant="secondary" size="lg">
+            <a href="/panel">Ver panel de ejemplo</a>
+        </x-button>
+        <x-button  variant="outline" size="lg">
+           <a href="https://seip25.github.io/LilaPHP/" >Documentación</a> 
+        </x-button>
         <?= UI::button('Ver el panel de ejemplo', ['href' => '/panel', 'size' => 'lg']) ?>
         <?= UI::button('Documentación', ['href' => 'https://seip25.github.io/LilaPHP/', 'variant' => 'secondary', 'size' => 'lg', 'external' => true]) ?>
     </div>
@@ -63,11 +71,11 @@ $features = [
 </section>
 
 <section class="mt-16">
-    <h2 class="mb-4 text-2xl font-semibold text-slate-900 dark:text-white">Componentes desde PHP</h2>
+    <h2 class="mb-4 text-xl font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">Componentes desde PHP</h2>
     <?= UI::carousel([
-        '<div class="grid h-48 place-items-center rounded-xl bg-gradient-to-br from-violet-600 to-indigo-700 text-2xl font-semibold text-white">UI::carousel()</div>',
-        '<div class="grid h-48 place-items-center rounded-xl bg-gradient-to-br from-sky-600 to-cyan-700 text-2xl font-semibold text-white">UI::datatable()</div>',
-        '<div class="grid h-48 place-items-center rounded-xl bg-gradient-to-br from-emerald-600 to-teal-700 text-2xl font-semibold text-white">UI::form() + action()</div>',
+        '<div class="grid h-44 place-items-center rounded-xl border border-zinc-200 bg-zinc-50/70 px-6 text-center dark:border-zinc-800 dark:bg-zinc-900/50"><div><p class="font-mono text-lg font-semibold text-zinc-950 dark:text-zinc-50">UI::carousel()</p><p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">Deslizamiento nativo con snap y autoplay</p></div></div>',
+        '<div class="grid h-44 place-items-center rounded-xl border border-zinc-200 bg-zinc-50/70 px-6 text-center dark:border-zinc-800 dark:bg-zinc-900/50"><div><p class="font-mono text-lg font-semibold text-zinc-950 dark:text-zinc-50">UI::datatable()</p><p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">Búsqueda, paginación y tarjetas en móvil</p></div></div>',
+        '<div class="grid h-44 place-items-center rounded-xl border border-zinc-200 bg-zinc-50/70 px-6 text-center dark:border-zinc-800 dark:bg-zinc-900/50"><div><p class="font-mono text-lg font-semibold text-zinc-950 dark:text-zinc-50">UI::form() + action()</p><p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">Validación en el servidor sin recargar</p></div></div>',
     ], ['autoplay' => true, 'interval' => 3000]) ?>
 </section>
 

@@ -93,14 +93,14 @@ class UI
 
     public static function buttonClasses(string $variant = 'primary', string $size = 'md'): string
     {
-        $base = 'inline-flex items-center justify-center gap-2 rounded-lg font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/60 disabled:opacity-50 disabled:pointer-events-none cursor-pointer';
-        $sizes = ['sm' => 'px-2.5 py-1.5 text-xs', 'md' => 'px-4 py-2 text-sm', 'lg' => 'px-5 py-2.5 text-base'];
+        $base = 'inline-flex items-center justify-center gap-2 rounded-md font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/60 dark:focus-visible:ring-zinc-500/60 disabled:opacity-50 disabled:pointer-events-none cursor-pointer';
+        $sizes = ['sm' => 'px-3 py-1.5 text-xs', 'md' => 'px-4 py-2 text-sm', 'lg' => 'px-5 py-2.5 text-sm'];
         $variants = [
-            'primary' => 'bg-violet-600 text-white hover:bg-violet-500 shadow-sm',
-            'secondary' => 'border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800',
-            'danger' => 'bg-red-600 text-white hover:bg-red-500',
-            'success' => 'bg-emerald-600 text-white hover:bg-emerald-500',
-            'ghost' => 'text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800',
+            'primary' => 'bg-zinc-900 text-zinc-50 hover:bg-zinc-900/90 shadow-xs dark:bg-zinc-50 dark:text-zinc-900 dark:hover:bg-zinc-50/90',
+            'secondary' => 'border border-zinc-200 bg-white text-zinc-900 hover:bg-zinc-100 shadow-xs dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-50 dark:hover:bg-zinc-800/80',
+            'danger' => 'bg-rose-600 text-white hover:bg-rose-600/90 shadow-xs dark:bg-rose-900/90 dark:text-rose-50 dark:hover:bg-rose-900',
+            'success' => 'bg-emerald-600 text-white hover:bg-emerald-600/90 shadow-xs dark:bg-emerald-900/90 dark:text-emerald-50 dark:hover:bg-emerald-900',
+            'ghost' => 'text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950 dark:text-zinc-400 dark:hover:bg-zinc-800/80 dark:hover:text-zinc-50',
         ];
         return $base . ' ' . ($sizes[$size] ?? $sizes['md']) . ' ' . ($variants[$variant] ?? $variants['primary']);
     }
@@ -243,16 +243,16 @@ class UI
             'type' => 'checkbox',
             'value' => (string) ($o['value'] ?? '1'),
             'checked' => $checked ? true : null,
-            'class' => 'h-4 w-4 rounded border-slate-300 text-violet-600 focus:ring-violet-500 dark:border-slate-600 dark:bg-slate-900',
+            'class' => 'h-4 w-4 rounded border-zinc-300 accent-zinc-900 focus:ring-zinc-400 dark:border-zinc-700 dark:bg-zinc-950 dark:accent-zinc-50',
         ] + (array) ($o['attrs'] ?? []);
 
-        return '<div data-bb-field><label for="' . e($id) . '" class="inline-flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">'
+        return '<div data-bb-field><label for="' . e($id) . '" class="inline-flex items-center gap-2 text-sm text-zinc-700 dark:text-zinc-300">'
             . '<input' . self::attrs($attrs) . '> ' . e($label) . '</label>' . field_error($name) . '</div>';
     }
 
     public static function inputClasses(): string
     {
-        return 'block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder-slate-400 shadow-sm focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-500/30 aria-[invalid=true]:border-red-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100';
+        return 'block w-full rounded-md border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-950 placeholder:text-zinc-400 shadow-xs transition-colors focus:border-zinc-400 focus:outline-none focus:ring-2 focus:ring-zinc-950/10 aria-[invalid=true]:border-rose-500 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-50 dark:placeholder:text-zinc-500 dark:focus:border-zinc-600 dark:focus:ring-zinc-300/15';
     }
 
     /**
@@ -261,10 +261,10 @@ class UI
     private static function field(string $name, string $label, string $id, string $control, array $o): string
     {
         $labelHtml = $label !== ''
-            ? '<label for="' . e($id) . '" class="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">' . e($label)
-                . (!empty($o['required']) ? ' <span class="text-red-500">*</span>' : '') . '</label>'
+            ? '<label for="' . e($id) . '" class="mb-1.5 block text-sm font-medium text-zinc-900 dark:text-zinc-100">' . e($label)
+                . (!empty($o['required']) ? ' <span class="text-rose-500">*</span>' : '') . '</label>'
             : '';
-        $hint = isset($o['hint']) ? '<p class="mt-1 text-xs text-slate-500">' . e($o['hint']) . '</p>' : '';
+        $hint = isset($o['hint']) ? '<p class="mt-1.5 text-xs text-zinc-500 dark:text-zinc-400">' . e($o['hint']) . '</p>' : '';
         return '<div data-bb-field>' . $labelHtml . $control . $hint . field_error($name) . '</div>';
     }
 
@@ -318,18 +318,18 @@ class UI
 
         $thead = '';
         foreach ($cols as $c) {
-            $thead .= '<th class="px-4 py-3">' . e($c['label']) . '</th>';
+            $thead .= '<th class="px-4 py-3 font-medium">' . e($c['label']) . '</th>';
         }
         $tbody = '';
         foreach ($data as $row) {
-            $tbody .= '<tr>';
+            $tbody .= '<tr class="hover:bg-zinc-50 dark:hover:bg-zinc-900/50 transition-colors">';
             foreach ($cols as $c) {
-                $tbody .= '<td class="px-4 py-2">' . e($row[$c['key']] ?? '-') . '</td>';
+                $tbody .= '<td class="px-4 py-3 text-zinc-900 dark:text-zinc-100">' . e($row[$c['key']] ?? '-') . '</td>';
             }
             $tbody .= '</tr>';
         }
         if ($data === []) {
-            $tbody = '<tr><td class="px-4 py-6 text-center text-slate-500" colspan="' . count($cols) . '">' . e($config['emptyText']) . '</td></tr>';
+            $tbody = '<tr><td class="px-4 py-8 text-center text-zinc-500 dark:text-zinc-400" colspan="' . count($cols) . '">' . e($config['emptyText']) . '</td></tr>';
         }
 
         $attrs = [
@@ -339,8 +339,8 @@ class UI
             'data-bb-datatable-config' => self::json($config),
         ];
 
-        return '<div' . self::attrs($attrs) . '><div class="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">'
-            . '<table class="w-full text-left text-sm"><thead class="text-xs uppercase text-slate-500"><tr>' . $thead . '</tr></thead><tbody>' . $tbody . '</tbody></table></div></div>';
+        return '<div' . self::attrs($attrs) . '><div class="overflow-x-auto rounded-lg border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-950">'
+            . '<table class="w-full text-left text-sm border-collapse"><thead class="border-b border-zinc-200 bg-zinc-50/80 text-xs font-medium text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900/50 dark:text-zinc-400"><tr>' . $thead . '</tr></thead><tbody class="divide-y divide-zinc-200 dark:divide-zinc-800">' . $tbody . '</tbody></table></div></div>';
     }
 
     /**
@@ -372,7 +372,7 @@ class UI
             $slides .= '<div class="' . e($itemClass) . '">' . $inner . '</div>';
         }
 
-        $nav = 'carousel-%s absolute top-1/2 -translate-y-1/2 %s z-10 grid h-9 w-9 place-items-center rounded-full bg-black/50 text-white hover:bg-black/70';
+        $nav = 'carousel-%s absolute top-1/2 -translate-y-1/2 %s z-10 grid h-8 w-8 place-items-center rounded-full border border-zinc-200 bg-white/90 text-zinc-700 shadow-xs hover:bg-zinc-100 hover:text-zinc-950 dark:border-zinc-800 dark:bg-zinc-950/90 dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-zinc-50 cursor-pointer transition-colors';
         $attrs = [
             'class' => 'carousel relative ' . ($o['class'] ?? ''),
             'data-autoplay' => !empty($o['autoplay']) ? 'true' : null,
@@ -392,11 +392,11 @@ class UI
     public static function modal(string $id, string $title, string|callable $body, string|callable $footer = '', string $size = 'max-w-lg'): string
     {
         $footerHtml = self::capture($footer);
-        return '<dialog id="' . e($id) . '" data-bb-modal="true" class="m-auto w-full ' . e($size) . ' rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-950/60 backdrop:backdrop-blur-sm dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100">'
-            . '<div class="flex items-center justify-between border-b border-slate-200 px-5 py-4 dark:border-slate-800"><h2 class="text-lg font-semibold">' . e($title) . '</h2>'
-            . '<button type="button" data-close-modal class="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800" aria-label="Cerrar">✕</button></div>'
-            . '<div class="px-5 py-4">' . self::capture($body) . '</div>'
-            . ($footerHtml !== '' ? '<div class="flex justify-end gap-2 border-t border-slate-200 px-5 py-3 dark:border-slate-800">' . $footerHtml . '</div>' : '')
+        return '<dialog id="' . e($id) . '" data-bb-modal="true" class="m-auto w-full ' . e($size) . ' rounded-xl border border-zinc-200 bg-white p-0 text-zinc-950 shadow-2xl backdrop:bg-black/50 backdrop:backdrop-blur-xs dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-50">'
+            . '<div class="flex items-center justify-between border-b border-zinc-200 px-5 py-4 dark:border-zinc-800"><h2 class="text-base font-semibold tracking-tight">' . e($title) . '</h2>'
+            . '<button type="button" data-close-modal class="rounded-md p-1 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-500 dark:hover:bg-zinc-800 dark:hover:text-zinc-100 cursor-pointer transition-colors" aria-label="Cerrar">✕</button></div>'
+            . '<div class="px-5 py-4 text-sm text-zinc-600 dark:text-zinc-400">' . self::capture($body) . '</div>'
+            . ($footerHtml !== '' ? '<div class="flex justify-end gap-2 border-t border-zinc-200 px-5 py-3 dark:border-zinc-800">' . $footerHtml . '</div>' : '')
             . '</dialog>';
     }
 
@@ -411,9 +411,9 @@ class UI
             'top' => 'top-0 inset-x-0 max-h-[85vh] -translate-y-full border-b',
             default => 'right-0 top-0 h-full w-80 max-w-[85vw] translate-x-full border-l',
         };
-        return '<aside id="' . e($id) . '" data-drawer-side="' . e($side) . '" class="drawer fixed z-50 ' . $pos . ' overflow-y-auto border-slate-200 bg-white p-5 shadow-2xl transition-transform duration-300 dark:border-slate-800 dark:bg-slate-900">'
-            . '<div class="mb-4 flex items-center justify-between"><h2 class="text-lg font-semibold">' . e($title) . '</h2>'
-            . '<button type="button" data-drawer-close class="rounded-lg p-1 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800" aria-label="Cerrar">✕</button></div>'
+        return '<aside id="' . e($id) . '" data-drawer-side="' . e($side) . '" class="drawer fixed z-50 ' . $pos . ' overflow-y-auto border-zinc-200 bg-white p-5 text-zinc-950 shadow-2xl transition-transform duration-300 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-50">'
+            . '<div class="mb-4 flex items-center justify-between"><h2 class="text-base font-semibold tracking-tight">' . e($title) . '</h2>'
+            . '<button type="button" data-drawer-close class="rounded-md p-1 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-500 dark:hover:bg-zinc-800 dark:hover:text-zinc-100 cursor-pointer transition-colors" aria-label="Cerrar">✕</button></div>'
             . self::capture($body) . '</aside>';
     }
 
@@ -432,19 +432,19 @@ class UI
         foreach ($tabs as $label => $content) {
             $id = $base . '-' . $i++;
             $isActive = (string) $label === $active;
-            $nav .= '<button type="button" role="tab" data-tab-target="' . $id . '" aria-selected="' . ($isActive ? 'true' : 'false') . '" class="tab-trigger cursor-pointer border-b-2 px-4 py-2 text-sm font-medium '
-                . ($isActive ? 'active border-sky-500 text-sky-400' : 'border-transparent text-slate-500 hover:text-slate-700 dark:hover:text-slate-200') . '">' . e($label) . '</button>';
-            $panels .= '<div id="' . $id . '" role="tabpanel" class="tab-content py-4 ' . ($isActive ? 'active block' : 'hidden') . '">' . self::capture($content) . '</div>';
+            $nav .= '<button type="button" role="tab" data-tab-target="' . $id . '" aria-selected="' . ($isActive ? 'true' : 'false') . '" class="tab-trigger cursor-pointer border-b-2 px-4 py-2 text-sm font-medium transition-colors '
+                . ($isActive ? 'active border-zinc-950 text-zinc-950 dark:border-zinc-50 dark:text-zinc-50' : 'border-transparent text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100') . '">' . e($label) . '</button>';
+            $panels .= '<div id="' . $id . '" role="tabpanel" class="tab-content py-4 text-sm text-zinc-600 dark:text-zinc-400 ' . ($isActive ? 'active block' : 'hidden') . '">' . self::capture($content) . '</div>';
         }
-        return '<div class="tabs"><div class="flex gap-1 overflow-x-auto border-b border-slate-200 dark:border-slate-800" role="tablist">' . $nav . '</div>' . $panels . '</div>';
+        return '<div class="tabs"><div class="flex gap-1 overflow-x-auto border-b border-zinc-200 dark:border-zinc-800" role="tablist">' . $nav . '</div>' . $panels . '</div>';
     }
 
     public static function card(string $title, string|callable $body, string|callable $footer = '', string $class = ''): string
     {
         $footerHtml = self::capture($footer);
-        return '<section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900 ' . e($class) . '">'
-            . ($title !== '' ? '<h2 class="mb-3 text-base font-semibold text-slate-900 dark:text-slate-100">' . e($title) . '</h2>' : '')
-            . '<div class="text-sm text-slate-600 dark:text-slate-300">' . self::capture($body) . '</div>'
+        return '<section class="rounded-xl border border-zinc-200 bg-white p-6 shadow-xs dark:border-zinc-800 dark:bg-zinc-950 ' . e($class) . '">'
+            . ($title !== '' ? '<h2 class="mb-3 text-base font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">' . e($title) . '</h2>' : '')
+            . '<div class="text-sm text-zinc-600 dark:text-zinc-400">' . self::capture($body) . '</div>'
             . ($footerHtml !== '' ? '<div class="mt-4 flex gap-2">' . $footerHtml . '</div>' : '')
             . '</section>';
     }
@@ -454,39 +454,49 @@ class UI
      */
     public static function stat(string $label, string|int|float $value, string $hint = '', string $trend = ''): string
     {
-        $trendClass = str_starts_with($trend, '-') ? 'text-red-500' : 'text-emerald-500';
-        return '<div class="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">'
-            . '<p class="text-xs font-medium uppercase tracking-wide text-slate-500">' . e($label) . '</p>'
-            . '<p class="mt-2 text-2xl font-semibold tabular-nums text-slate-900 dark:text-white">' . e($value) . '</p>'
-            . ($hint !== '' || $trend !== '' ? '<p class="mt-1 text-xs text-slate-500">' . ($trend !== '' ? '<span class="' . $trendClass . '">' . e($trend) . '</span> ' : '') . e($hint) . '</p>' : '')
+        $trendClass = str_starts_with($trend, '-') ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400';
+        return '<div class="rounded-xl border border-zinc-200 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-zinc-950">'
+            . '<p class="text-xs font-medium text-zinc-500 dark:text-zinc-400">' . e($label) . '</p>'
+            . '<p class="mt-2 text-2xl font-semibold tracking-tight tabular-nums text-zinc-950 dark:text-zinc-50">' . e($value) . '</p>'
+            . ($hint !== '' || $trend !== '' ? '<p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">' . ($trend !== '' ? '<span class="' . $trendClass . '">' . e($trend) . '</span> ' : '') . e($hint) . '</p>' : '')
             . '</div>';
     }
 
     /**
-     * Alert box: info | success | warning | error.
+     * Alert box: info | success | warning | error | danger.
      */
     public static function alert(string $message, string $type = 'info', string $title = ''): string
     {
-        $styles = [
-            'info' => 'border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300',
-            'success' => 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
-            'warning' => 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300',
-            'error' => 'border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-300',
+        $dots = [
+            'info' => 'bg-sky-500 ring-4 ring-sky-500/15',
+            'success' => 'bg-emerald-500 ring-4 ring-emerald-500/15',
+            'warning' => 'bg-amber-500 ring-4 ring-amber-500/15',
+            'error' => 'bg-rose-500 ring-4 ring-rose-500/15',
+            'danger' => 'bg-rose-500 ring-4 ring-rose-500/15',
         ];
-        return '<div role="alert" class="rounded-xl border px-4 py-3 text-sm ' . ($styles[$type] ?? $styles['info']) . '">'
-            . ($title !== '' ? '<p class="font-semibold">' . e($title) . '</p>' : '') . '<p>' . e($message) . '</p></div>';
+        $dot = $dots[$type] ?? $dots['info'];
+        return '<div role="alert" class="flex items-start gap-3 rounded-lg border border-zinc-200 bg-white px-4 py-3 text-sm text-zinc-950 shadow-xs dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-50">'
+            . '<span class="mt-1.5 h-2 w-2 shrink-0 rounded-full ' . $dot . '" aria-hidden="true"></span>'
+            . '<div class="min-w-0 flex-1">'
+            . ($title !== '' ? '<p class="font-medium leading-snug">' . e($title) . '</p>' : '')
+            . '<p class="' . ($title !== '' ? 'mt-0.5 text-xs text-zinc-500 dark:text-zinc-400' : 'text-zinc-700 dark:text-zinc-300') . '">' . e($message) . '</p>'
+            . '</div></div>';
     }
 
     public static function badge(string $text, string $type = 'neutral'): string
     {
-        $styles = [
-            'neutral' => 'bg-slate-500/15 text-slate-600 dark:text-slate-300',
-            'success' => 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400',
-            'warning' => 'bg-amber-500/15 text-amber-600 dark:text-amber-400',
-            'error' => 'bg-red-500/15 text-red-600 dark:text-red-400',
-            'info' => 'bg-sky-500/15 text-sky-600 dark:text-sky-400',
+        $dots = [
+            'success' => 'bg-emerald-500',
+            'warning' => 'bg-amber-500',
+            'error' => 'bg-rose-500',
+            'danger' => 'bg-rose-500',
+            'info' => 'bg-sky-500',
         ];
-        return '<span class="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ' . ($styles[$type] ?? $styles['neutral']) . '">' . e($text) . '</span>';
+        $dot = isset($dots[$type])
+            ? '<span class="h-1.5 w-1.5 shrink-0 rounded-full ' . $dots[$type] . '" aria-hidden="true"></span>'
+            : '';
+        return '<span class="inline-flex items-center gap-1.5 rounded-full border border-zinc-200 bg-zinc-50 px-2.5 py-0.5 text-xs font-medium text-zinc-700 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300">'
+            . $dot . e($text) . '</span>';
     }
 
     /**
@@ -505,9 +515,9 @@ class UI
         $query = $_GET;
         $link = static function (int $p, string $label, bool $active = false, bool $disabled = false) use ($baseUrl, $query): string {
             $query['page'] = $p;
-            $cls = 'rounded-lg border px-3 py-1.5 text-xs font-medium ' . ($active
-                ? 'border-violet-500 bg-violet-600 text-white'
-                : 'border-slate-200 text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800');
+            $cls = 'rounded-md border px-3 py-1.5 text-xs font-medium transition-colors ' . ($active
+                ? 'border-zinc-900 bg-zinc-900 text-zinc-50 dark:border-zinc-50 dark:bg-zinc-50 dark:text-zinc-900'
+                : 'border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-300 dark:hover:bg-zinc-800');
             if ($disabled) {
                 return '<span class="' . $cls . ' opacity-40">' . e($label) . '</span>';
             }
@@ -524,8 +534,8 @@ class UI
 
     public static function empty(string $message, string|callable $action = ''): string
     {
-        return '<div class="rounded-2xl border border-dashed border-slate-300 px-6 py-12 text-center dark:border-slate-700">'
-            . '<p class="text-sm text-slate-500">' . e($message) . '</p>'
+        return '<div class="rounded-xl border border-dashed border-zinc-200 px-6 py-12 text-center dark:border-zinc-800">'
+            . '<p class="text-sm text-zinc-500 dark:text-zinc-400">' . e($message) . '</p>'
             . (($a = self::capture($action)) !== '' ? '<div class="mt-4">' . $a . '</div>' : '') . '</div>';
     }
 

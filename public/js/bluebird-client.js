@@ -589,6 +589,13 @@
       const targetPath = parsed.pathname.replace(/\/+$/, "") || "/";
       const navLinks = document.querySelectorAll("header a, aside a, nav a, a[data-bb-link]");
       for (const link of navLinks) {
+        if (
+          link.hasAttribute("data-no-active") ||
+          link.querySelector("img") ||
+          (link.classList.contains("inline-flex") && link.classList.contains("justify-center"))
+        ) {
+          continue;
+        }
         const href = link.getAttribute("href");
         if (!href || href.startsWith("http") || href.startsWith("#")) continue;
         const linkPath =
@@ -617,26 +624,26 @@
           if (isActive) {
             link.setAttribute("aria-current", "page");
             link.classList.add(
-              "bg-sky-500/15",
-              "text-sky-400",
-              "border",
-              "border-sky-500/30",
-              "font-semibold"
+              "bg-zinc-100",
+              "text-zinc-950",
+              "font-medium",
+              "dark:bg-zinc-800/80",
+              "dark:text-zinc-50"
             );
-            link.classList.remove("text-slate-400");
+            link.classList.remove("text-zinc-500", "dark:text-zinc-400");
           } else if (
             link.getAttribute("aria-current") === "page" ||
-            link.classList.contains("bg-sky-500/15")
+            link.classList.contains("bg-zinc-100")
           ) {
             link.removeAttribute("aria-current");
             link.classList.remove(
-              "bg-sky-500/15",
-              "text-sky-400",
-              "border",
-              "border-sky-500/30",
-              "font-semibold"
+              "bg-zinc-100",
+              "text-zinc-950",
+              "font-medium",
+              "dark:bg-zinc-800/80",
+              "dark:text-zinc-50"
             );
-            link.classList.add("text-slate-400");
+            link.classList.add("text-zinc-500", "dark:text-zinc-400");
           }
         }
       }
@@ -2341,19 +2348,20 @@ function bluebird(component, options) {
     }
 
     const type = (options && options.type) || "info";
-    let colorClasses = "bg-slate-900 text-slate-100 border border-slate-700/80";
-    if (type === "success") {
-      colorClasses = "bg-emerald-950/95 text-emerald-100 border border-emerald-500/40";
-    } else if (type === "warning") {
-      colorClasses = "bg-amber-950/95 text-amber-100 border border-amber-500/40";
-    } else if (type === "error" || type === "danger") {
-      colorClasses = "bg-red-950/95 text-red-100 border border-red-500/40";
-    }
+    const dotClasses = {
+      success: "bg-emerald-500 ring-4 ring-emerald-500/15",
+      warning: "bg-amber-500 ring-4 ring-amber-500/15",
+      error: "bg-rose-500 ring-4 ring-rose-500/15",
+      danger: "bg-rose-500 ring-4 ring-rose-500/15",
+      info: "bg-sky-500 ring-4 ring-sky-500/15",
+    };
+    const dotClass = dotClasses[type] || dotClasses.info;
 
     const baseClasses =
-      "fixed bottom-5 left-1/2 -translate-x-1/2 z-[100] flex items-center gap-3 px-5 py-3 rounded-xl shadow-2xl text-sm font-medium transition-all duration-300";
-    snackbarEl.className = `${baseClasses} ${colorClasses} opacity-0 translate-y-4 pointer-events-none`;
-    snackbarEl.textContent = (options && options.message) || "";
+      "fixed bottom-5 left-1/2 -translate-x-1/2 z-[100] flex items-center gap-2.5 px-4 py-2.5 rounded-lg border border-zinc-200 bg-white text-zinc-950 shadow-lg shadow-zinc-950/5 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-50 dark:shadow-black/40 text-sm font-medium transition-all duration-300";
+    snackbarEl.className = `${baseClasses} opacity-0 translate-y-4 pointer-events-none`;
+    snackbarEl.setAttribute("role", type === "error" || type === "danger" ? "alert" : "status");
+    snackbarEl.innerHTML = `<span class="h-2 w-2 shrink-0 rounded-full ${dotClass}" aria-hidden="true"></span><span>${escapeClientHtml((options && options.message) || "")}</span>`;
 
     setTimeout(() => {
       snackbarEl.classList.remove("opacity-0", "translate-y-4", "pointer-events-none");
@@ -2373,12 +2381,12 @@ function bluebird(component, options) {
   if (component === "toast") {
     const position = (options && options.position) || "bottom-right";
     const posMap = {
-      "bottom-right": "fixed bottom-4 right-4 z-[100] flex flex-col gap-2.5 w-full max-w-sm pointer-events-none",
-      "bottom-left": "fixed bottom-4 left-4 z-[100] flex flex-col gap-2.5 w-full max-w-sm pointer-events-none",
-      "top-right": "fixed top-4 right-4 z-[100] flex flex-col gap-2.5 w-full max-w-sm pointer-events-none",
-      "top-left": "fixed top-4 left-4 z-[100] flex flex-col gap-2.5 w-full max-w-sm pointer-events-none",
-      "top-center": "fixed top-4 left-1/2 -translate-x-1/2 z-[100] flex flex-col gap-2.5 w-full max-w-sm pointer-events-none",
-      "bottom-center": "fixed bottom-4 left-1/2 -translate-x-1/2 z-[100] flex flex-col gap-2.5 w-full max-w-sm pointer-events-none",
+      "bottom-right": "fixed bottom-4 right-4 z-[100] flex flex-col gap-2 w-full max-w-sm pointer-events-none",
+      "bottom-left": "fixed bottom-4 left-4 z-[100] flex flex-col gap-2 w-full max-w-sm pointer-events-none",
+      "top-right": "fixed top-4 right-4 z-[100] flex flex-col gap-2 w-full max-w-sm pointer-events-none",
+      "top-left": "fixed top-4 left-4 z-[100] flex flex-col gap-2 w-full max-w-sm pointer-events-none",
+      "top-center": "fixed top-4 left-1/2 -translate-x-1/2 z-[100] flex flex-col gap-2 w-full max-w-sm pointer-events-none",
+      "bottom-center": "fixed bottom-4 left-1/2 -translate-x-1/2 z-[100] flex flex-col gap-2 w-full max-w-sm pointer-events-none",
     };
     const containerClass = posMap[position] || posMap["bottom-right"];
     let container = document.querySelector(`.toast-container[data-position="${position}"]`);
@@ -2386,39 +2394,58 @@ function bluebird(component, options) {
       container = document.createElement("div");
       container.className = `toast-container ${containerClass}`;
       container.setAttribute("data-position", position);
+      container.setAttribute("role", "region");
+      container.setAttribute("aria-live", "polite");
       document.body.appendChild(container);
     }
 
     const toastEl = document.createElement("div");
     const type = (options && options.type) || "info";
-    let variantClass = "bg-slate-900/95 border-slate-700/80 text-slate-100";
-    if (type === "success") {
-      variantClass = "bg-slate-900/95 border-emerald-500/40 text-slate-100";
-    } else if (type === "error" || type === "danger") {
-      variantClass = "bg-slate-900/95 border-red-500/40 text-slate-100";
-    } else if (type === "warning") {
-      variantClass = "bg-slate-900/95 border-amber-500/40 text-slate-100";
-    }
+    const dotClasses = {
+      success: "bg-emerald-500 ring-4 ring-emerald-500/15",
+      error: "bg-rose-500 ring-4 ring-rose-500/15",
+      danger: "bg-rose-500 ring-4 ring-rose-500/15",
+      warning: "bg-amber-500 ring-4 ring-amber-500/15",
+      info: "bg-sky-500 ring-4 ring-sky-500/15",
+    };
+    const dotClass = dotClasses[type] || dotClasses.info;
 
-    toastEl.className = `toast pointer-events-auto flex items-start justify-between gap-3 p-4 rounded-xl border shadow-xl backdrop-blur-md transition-all duration-200 ${variantClass}`;
-    const title = options && options.title
-      ? `<div class="toast-title font-semibold text-sm">${escapeClientHtml(options.title)}</div>`
+    toastEl.setAttribute("role", type === "error" || type === "danger" ? "alert" : "status");
+    toastEl.className =
+      "toast pointer-events-auto flex items-start justify-between gap-3 px-4 py-3.5 rounded-lg border border-zinc-200 bg-white text-zinc-950 shadow-lg shadow-zinc-950/5 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-50 dark:shadow-black/40 transition-all duration-200 opacity-0 translate-y-2";
+
+    const hasTitle = Boolean(options && options.title);
+    const title = hasTitle
+      ? `<div class="toast-title font-medium text-sm text-zinc-950 dark:text-zinc-50 leading-snug">${escapeClientHtml(options.title)}</div>`
       : "";
-    const desc = options && options.description
-      ? `<div class="toast-description text-xs text-slate-300 mt-0.5 leading-relaxed">${escapeClientHtml(options.description)}</div>`
-      : "";
+    const desc =
+      options && options.description
+        ? `<div class="toast-description ${
+            hasTitle
+              ? "text-xs text-zinc-500 dark:text-zinc-400 mt-0.5"
+              : "text-sm text-zinc-700 dark:text-zinc-300"
+          } leading-relaxed">${escapeClientHtml(options.description)}</div>`
+        : "";
 
     toastEl.innerHTML = `
-      <div class="toast-content flex-1 min-w-0">
-        ${title}
-        ${desc}
+      <div class="flex items-start gap-2.5 flex-1 min-w-0">
+        <span class="mt-1.5 h-2 w-2 shrink-0 rounded-full ${dotClass}" aria-hidden="true"></span>
+        <div class="toast-content flex-1 min-w-0">
+          ${title}
+          ${desc}
+        </div>
       </div>
-      <button class="toast-close shrink-0 rounded-lg p-1 text-slate-400 hover:text-white hover:bg-slate-800 transition-colors leading-none" aria-label="Dismiss">&times;</button>
+      <button type="button" class="toast-close shrink-0 rounded-md p-1 text-zinc-400 hover:text-zinc-950 hover:bg-zinc-100 dark:text-zinc-500 dark:hover:text-zinc-50 dark:hover:bg-zinc-800 transition-colors leading-none cursor-pointer" aria-label="Dismiss">&times;</button>
     `;
 
     const closeBtn = toastEl.querySelector(".toast-close");
     closeBtn.addEventListener("click", () => dismissToast(toastEl));
     container.appendChild(toastEl);
+
+    requestAnimationFrame(() => {
+      toastEl.classList.remove("opacity-0", "translate-y-2");
+      toastEl.classList.add("opacity-100", "translate-y-0");
+    });
 
     const duration = (options && options.duration) !== undefined ? options.duration : 4000;
     if (duration > 0) {
@@ -2435,12 +2462,19 @@ function bluebird(component, options) {
     const tabsContainer = targetContent.closest(".tabs") || document.body;
     const allTriggers = tabsContainer.querySelectorAll(".tab-trigger, [data-tab-target]");
     const allContents = tabsContainer.querySelectorAll(".tab-content, [data-tab-content]");
-    const activeClasses = ["active", "border-sky-500", "text-sky-400"];
+    const activeClasses = [
+      "active",
+      "border-zinc-950",
+      "text-zinc-950",
+      "dark:border-zinc-50",
+      "dark:text-zinc-50",
+    ];
     const inactiveClasses = [
       "border-transparent",
-      "text-slate-500",
-      "hover:text-slate-700",
-      "dark:hover:text-slate-200",
+      "text-zinc-500",
+      "hover:text-zinc-900",
+      "dark:text-zinc-400",
+      "dark:hover:text-zinc-100",
     ];
 
     allContents.forEach((c) => {
@@ -2539,7 +2573,7 @@ function bluebird(component, options) {
     if (!overlay) {
       overlay = document.createElement("div");
       overlay.className =
-        "drawer-backdrop fixed inset-0 z-40 bg-slate-950/60 backdrop-blur-xs transition-opacity duration-300 opacity-0 pointer-events-none";
+        "drawer-backdrop fixed inset-0 z-40 bg-black/50 backdrop-blur-xs transition-opacity duration-300 opacity-0 pointer-events-none";
       overlay.setAttribute("data-for", drawerEl.id);
       document.body.appendChild(overlay);
       overlay.addEventListener("click", () => {
@@ -2653,16 +2687,16 @@ function dismissToast(toastEl) {
 function createCommandPaletteModal() {
   const backdrop = document.createElement("div");
   backdrop.className =
-    "command-backdrop fixed inset-0 z-[100] hidden items-start justify-center bg-slate-950/70 backdrop-blur-xs pt-[14vh] px-4";
+    "command-backdrop fixed inset-0 z-[100] hidden items-start justify-center bg-black/50 backdrop-blur-xs pt-[14vh] px-4";
 
   let itemsHtml = "";
   if (customCommandsList && customCommandsList.length > 0) {
     itemsHtml = customCommandsList
       .map(
         (item) => `
-      <div class="command-item flex items-center justify-between px-3 py-2 rounded-lg text-sm text-slate-300 hover:bg-sky-500/15 hover:text-sky-400 cursor-pointer transition-colors" data-navigate="${escapeClientHtml(item.url || item.href || "")}">
+      <div class="command-item flex items-center justify-between px-3 py-2 rounded-md text-sm text-zinc-700 hover:bg-zinc-100 hover:text-zinc-950 dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-zinc-50 cursor-pointer transition-colors" data-navigate="${escapeClientHtml(item.url || item.href || "")}">
         <span>${escapeClientHtml(item.label || item.title || item.name)}</span>
-        <kbd class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700">↵</kbd>
+        <kbd class="text-[10px] px-1.5 py-0.5 rounded bg-zinc-100 text-zinc-500 border border-zinc-200 dark:bg-zinc-900 dark:text-zinc-400 dark:border-zinc-800">↵</kbd>
       </div>
     `
       )
@@ -2670,21 +2704,21 @@ function createCommandPaletteModal() {
   } else {
     itemsHtml = `
       <div class="command-group space-y-1">
-        <div class="command-group-title px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-slate-500">Navigation</div>
-        <div class="command-item flex items-center justify-between px-3 py-2 rounded-lg text-sm text-slate-300 hover:bg-sky-500/15 hover:text-sky-400 cursor-pointer transition-colors" data-navigate="/"><span>Home</span><kbd class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700">↵</kbd></div>
-        <div class="command-item flex items-center justify-between px-3 py-2 rounded-lg text-sm text-slate-300 hover:bg-sky-500/15 hover:text-sky-400 cursor-pointer transition-colors" data-navigate="/about"><span>About Us</span><kbd class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700">↵</kbd></div>
-        <div class="command-item flex items-center justify-between px-3 py-2 rounded-lg text-sm text-slate-300 hover:bg-sky-500/15 hover:text-sky-400 cursor-pointer transition-colors" data-navigate="/login"><span>Login</span><kbd class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700">↵</kbd></div>
-        <div class="command-item flex items-center justify-between px-3 py-2 rounded-lg text-sm text-slate-300 hover:bg-sky-500/15 hover:text-sky-400 cursor-pointer transition-colors" data-navigate="/dashboard"><span>Dashboard</span><kbd class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700">↵</kbd></div>
+        <div class="command-group-title px-3 py-1 text-[11px] font-medium uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Navigation</div>
+        <div class="command-item flex items-center justify-between px-3 py-2 rounded-md text-sm text-zinc-700 hover:bg-zinc-100 hover:text-zinc-950 dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-zinc-50 cursor-pointer transition-colors" data-navigate="/"><span>Home</span><kbd class="text-[10px] px-1.5 py-0.5 rounded bg-zinc-100 text-zinc-500 border border-zinc-200 dark:bg-zinc-900 dark:text-zinc-400 dark:border-zinc-800">↵</kbd></div>
+        <div class="command-item flex items-center justify-between px-3 py-2 rounded-md text-sm text-zinc-700 hover:bg-zinc-100 hover:text-zinc-950 dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-zinc-50 cursor-pointer transition-colors" data-navigate="/about"><span>About Us</span><kbd class="text-[10px] px-1.5 py-0.5 rounded bg-zinc-100 text-zinc-500 border border-zinc-200 dark:bg-zinc-900 dark:text-zinc-400 dark:border-zinc-800">↵</kbd></div>
+        <div class="command-item flex items-center justify-between px-3 py-2 rounded-md text-sm text-zinc-700 hover:bg-zinc-100 hover:text-zinc-950 dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-zinc-50 cursor-pointer transition-colors" data-navigate="/login"><span>Login</span><kbd class="text-[10px] px-1.5 py-0.5 rounded bg-zinc-100 text-zinc-500 border border-zinc-200 dark:bg-zinc-900 dark:text-zinc-400 dark:border-zinc-800">↵</kbd></div>
+        <div class="command-item flex items-center justify-between px-3 py-2 rounded-md text-sm text-zinc-700 hover:bg-zinc-100 hover:text-zinc-950 dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-zinc-50 cursor-pointer transition-colors" data-navigate="/dashboard"><span>Dashboard</span><kbd class="text-[10px] px-1.5 py-0.5 rounded bg-zinc-100 text-zinc-500 border border-zinc-200 dark:bg-zinc-900 dark:text-zinc-400 dark:border-zinc-800">↵</kbd></div>
       </div>
     `;
   }
 
   backdrop.innerHTML = `
-    <div class="command-dialog w-full max-w-lg rounded-2xl border border-slate-800 bg-slate-900 text-slate-100 shadow-2xl overflow-hidden">
-      <div class="command-input-wrapper flex items-center gap-3 px-4 py-3 border-b border-slate-800">
-        <span class="text-slate-400">🔍</span>
-        <input type="text" class="command-input w-full bg-transparent text-sm text-slate-100 placeholder-slate-500 focus:outline-none" placeholder="Type a command or search..." />
-        <kbd class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700">ESC</kbd>
+    <div class="command-dialog w-full max-w-lg rounded-xl border border-zinc-200 bg-white text-zinc-950 shadow-2xl dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-50 overflow-hidden">
+      <div class="command-input-wrapper flex items-center gap-3 px-4 py-3 border-b border-zinc-200 dark:border-zinc-800">
+        <svg class="h-4 w-4 shrink-0 text-zinc-400 dark:text-zinc-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        <input type="text" class="command-input w-full bg-transparent text-sm text-zinc-950 placeholder-zinc-400 dark:text-zinc-50 dark:placeholder-zinc-500 focus:outline-none" placeholder="Type a command or search..." />
+        <kbd class="text-[10px] px-1.5 py-0.5 rounded bg-zinc-100 text-zinc-500 border border-zinc-200 dark:bg-zinc-900 dark:text-zinc-400 dark:border-zinc-800">ESC</kbd>
       </div>
       <div class="command-list max-h-80 overflow-y-auto p-2 space-y-2">
         ${itemsHtml}
@@ -2763,7 +2797,7 @@ function initMobileDrawer() {
   if (!overlay) {
     overlay = document.createElement("div");
     overlay.className =
-      "bluebird-drawer-overlay fixed inset-0 z-40 bg-slate-950/60 backdrop-blur-xs hidden";
+      "bluebird-drawer-overlay fixed inset-0 z-40 bg-black/50 backdrop-blur-xs hidden";
     document.body.appendChild(overlay);
   }
 
@@ -2771,7 +2805,7 @@ function initMobileDrawer() {
   if (!drawer) {
     drawer = document.createElement("div");
     drawer.className =
-      "bluebird-drawer fixed top-0 left-0 z-50 h-full w-72 max-w-[82vw] bg-slate-900 border-r border-slate-800 p-5 overflow-y-auto transition-transform duration-300 -translate-x-full flex flex-col gap-2 shadow-2xl";
+      "bluebird-drawer fixed top-0 left-0 z-50 h-full w-72 max-w-[82vw] bg-white border-r border-zinc-200 dark:bg-zinc-950 dark:border-zinc-800 p-5 overflow-y-auto transition-transform duration-300 -translate-x-full flex flex-col gap-2 shadow-2xl";
     document.body.appendChild(drawer);
   }
   drawer.innerHTML = aside.innerHTML;
@@ -2780,7 +2814,7 @@ function initMobileDrawer() {
     toggle = document.createElement("button");
     toggle.type = "button";
     toggle.className =
-      "bluebird-drawer-toggle md:hidden inline-flex items-center justify-center p-2 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 transition-colors mr-2 cursor-pointer";
+      "bluebird-drawer-toggle md:hidden inline-flex items-center justify-center p-2 rounded-md text-zinc-600 hover:text-zinc-950 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:text-zinc-50 dark:hover:bg-zinc-800 transition-colors mr-2 cursor-pointer";
     toggle.innerHTML = '<span class="text-lg leading-none" aria-hidden="true">☰</span>';
     toggle.setAttribute("aria-label", "Toggle navigation menu");
     const header = document.querySelector("header");
@@ -2823,8 +2857,8 @@ function initSingleCarousel(carousel, opts = {}) {
   if (indicatorsContainer && indicatorsContainer.children.length === 0) {
     items.forEach((_, idx) => {
       const dot = document.createElement("button");
-      dot.className = `carousel-dot w-2.5 h-2.5 rounded-full transition-all ${
-        idx === 0 ? "bg-sky-400 w-5" : "bg-slate-600"
+      dot.className = `carousel-dot h-1.5 rounded-full transition-all cursor-pointer ${
+        idx === 0 ? "bg-zinc-900 dark:bg-zinc-100 w-5" : "bg-zinc-300 dark:bg-zinc-700 w-1.5"
       }`;
       dot.setAttribute("aria-label", `Go to slide ${idx + 1}`);
       dot.addEventListener("click", (e) => {
@@ -2854,9 +2888,9 @@ function initSingleCarousel(carousel, opts = {}) {
     const dots = Array.from(indicatorsContainer.children);
     dots.forEach((dot, idx) => {
       if (idx === activeIndex) {
-        dot.className = "carousel-dot w-5 h-2.5 rounded-full transition-all bg-sky-400";
+        dot.className = "carousel-dot w-5 h-1.5 rounded-full transition-all cursor-pointer bg-zinc-900 dark:bg-zinc-100";
       } else {
-        dot.className = "carousel-dot w-2.5 h-2.5 rounded-full transition-all bg-slate-600";
+        dot.className = "carousel-dot w-1.5 h-1.5 rounded-full transition-all cursor-pointer bg-zinc-300 dark:bg-zinc-700";
       }
     });
   }
@@ -3007,7 +3041,7 @@ function showFieldErrors(form, errors) {
     if (!slot && input) {
       slot = document.createElement("p");
       slot.setAttribute("data-bb-error-for", field);
-      slot.className = "mt-1 text-sm text-red-400";
+      slot.className = "mt-1.5 text-xs font-medium text-rose-600 dark:text-rose-400";
       (input.closest("[data-bb-field]") || input).insertAdjacentElement("afterend", slot);
     }
     if (slot) {
@@ -3297,6 +3331,8 @@ const DEFAULT_SPINNER_SVG =
       const next = current === "dark" ? "light" : "dark";
       html.setAttribute("data-theme", next);
       html.classList.toggle("dark", next === "dark");
+      const themeMeta = document.querySelector('meta[name="theme-color"]');
+      if (themeMeta) themeMeta.setAttribute("content", next === "dark" ? "#09090b" : "#ffffff");
       try {
         localStorage.setItem("bluebird-theme", next);
       } catch (err) {}
@@ -4079,6 +4115,8 @@ function initAllDataTables(container = document) {
       if (savedTheme) {
         document.documentElement.setAttribute("data-theme", savedTheme);
         document.documentElement.classList.toggle("dark", savedTheme === "dark");
+        const themeMeta = document.querySelector('meta[name="theme-color"]');
+        if (themeMeta) themeMeta.setAttribute("content", savedTheme === "dark" ? "#09090b" : "#ffffff");
       }
     } catch (e) {}
   }
@@ -4224,10 +4262,10 @@ class ResponsiveDataTable {
       <section class="w-full">
         ${
           this.options.search
-            ? `<div class="mb-4 flex items-center justify-between"><input type="search" class="datatable-search-input w-full sm:w-72 rounded-lg border border-slate-700 bg-slate-900/90 px-3.5 py-2 text-sm text-slate-100 placeholder-slate-400 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20" placeholder="${lang() ? "Buscar..." : "Search..."}" aria-label="Search"/></div>`
+            ? `<div class="mb-4 flex items-center justify-between"><input type="search" class="datatable-search-input w-full sm:w-72 rounded-md border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-950 placeholder:text-zinc-400 shadow-xs focus:border-zinc-400 focus:outline-none focus:ring-2 focus:ring-zinc-950/10 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-50 dark:placeholder:text-zinc-500 dark:focus:border-zinc-600 dark:focus:ring-zinc-300/15" placeholder="${lang() ? "Buscar..." : "Search..."}" aria-label="Search"/></div>`
             : ""
         }
-        <div class="overflow-x-auto rounded-xl border border-slate-800">
+        <div class="overflow-x-auto rounded-lg border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-950">
           <table class="datatable-table w-full text-sm text-left border-collapse hidden"></table>
           <div class="datatable-mobile p-3 space-y-3"></div>
         </div>
@@ -4254,14 +4292,14 @@ class ResponsiveDataTable {
     const table = this.container.querySelector(".datatable-table");
     table.innerHTML = `
       <thead>
-        <tr class="datatable-header border-b border-slate-800 bg-slate-900/70 text-xs font-semibold uppercase tracking-wider text-slate-400"></tr>
+        <tr class="datatable-header border-b border-zinc-200 bg-zinc-50/80 text-xs font-medium text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900/50 dark:text-zinc-400"></tr>
       </thead>
-      <tbody class="datatable-body divide-y divide-slate-800/70"></tbody>`;
+      <tbody class="datatable-body divide-y divide-zinc-200 bg-white dark:divide-zinc-800 dark:bg-zinc-950"></tbody>`;
     const headerRow = table.querySelector("thead tr");
     this.options.columns.forEach((column) => {
       const th = document.createElement("th");
       th.scope = "col";
-      th.className = "px-4 py-3";
+      th.className = "px-4 py-3 font-medium";
       th.textContent =
         this.options.headerTitles[column.key] || column.title || column.label || column.key;
       headerRow.appendChild(th);
@@ -4269,7 +4307,7 @@ class ResponsiveDataTable {
     if (this.options.edit || this.options.delete) {
       const th = document.createElement("th");
       th.scope = "col";
-      th.className = "px-4 py-3";
+      th.className = "px-4 py-3 font-medium text-right";
       th.textContent = lang() ? "Acciones" : "Actions";
       headerRow.appendChild(th);
     }
@@ -4279,15 +4317,15 @@ class ResponsiveDataTable {
     const tbody = table.querySelector("tbody");
     if (paginatedData.length === 0) {
       const colspan = this.options.columns.length + (this.options.edit || this.options.delete ? 1 : 0);
-      tbody.innerHTML = `<tr><td colspan="${colspan}" class="px-4 py-8 text-center text-slate-500">${escapeClientHtml(this.options.emptyText || (lang() ? "Sin resultados" : "No results"))}</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="${colspan}" class="px-4 py-8 text-center text-zinc-500 dark:text-zinc-400">${escapeClientHtml(this.options.emptyText || (lang() ? "Sin resultados" : "No results"))}</td></tr>`;
     }
     paginatedData.forEach((item) => {
       const row = document.createElement("tr");
-      row.className = "hover:bg-slate-800/40 transition-colors";
+      row.className = "hover:bg-zinc-50 dark:hover:bg-zinc-900/50 transition-colors";
       this.options.columns.forEach((column) => {
         const td = document.createElement("td");
         const isNumeric = column.numeric || typeof item[column.key] === "number";
-        td.className = `px-4 py-3 text-slate-200 ${isNumeric ? "font-mono tabular-nums" : ""}`;
+        td.className = `px-4 py-3 text-zinc-900 dark:text-zinc-100 ${isNumeric ? "font-mono tabular-nums" : ""}`;
         const value = item[column.key];
         if (typeof column.render === "function") {
           const rendered = column.render(value, item);
@@ -4305,21 +4343,23 @@ class ResponsiveDataTable {
       });
       if (this.options.edit || this.options.delete) {
         const td = document.createElement("td");
-        td.className = "px-4 py-3 text-slate-200";
+        td.className = "px-4 py-3 text-zinc-900 dark:text-zinc-100";
         const actionsDiv = document.createElement("div");
-        actionsDiv.className = "flex items-center gap-2";
+        actionsDiv.className = "flex items-center justify-end gap-2";
         if (this.options.edit) {
           const btn = document.createElement("button");
+          btn.type = "button";
           btn.className =
-            "px-2.5 py-1 text-xs font-medium rounded-md border border-slate-700 text-slate-200 hover:bg-slate-800 transition-colors";
+            "px-2.5 py-1 text-xs font-medium rounded-md border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-100 hover:text-zinc-950 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-zinc-50 transition-colors cursor-pointer";
           btn.textContent = lang() ? "Editar" : "Edit";
           btn.onclick = (e) => this.handleAction("edit", e, item);
           actionsDiv.appendChild(btn);
         }
         if (this.options.delete) {
           const btn = document.createElement("button");
+          btn.type = "button";
           btn.className =
-            "px-2.5 py-1 text-xs font-medium rounded-md bg-red-500/15 text-red-400 border border-red-500/30 hover:bg-red-500/25 transition-colors";
+            "px-2.5 py-1 text-xs font-medium rounded-md border border-zinc-200 bg-white text-zinc-600 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-400 dark:hover:border-rose-900/60 dark:hover:bg-rose-950/50 dark:hover:text-rose-400 transition-colors cursor-pointer";
           btn.textContent = lang() ? "Eliminar" : "Delete";
           btn.onclick = (e) => this.handleAction("delete", e, item);
           actionsDiv.appendChild(btn);
@@ -4335,17 +4375,17 @@ class ResponsiveDataTable {
     const mobileView = this.container.querySelector(".datatable-mobile");
     mobileView.innerHTML = "";
     if (this.filteredData.length === 0) {
-      mobileView.innerHTML = `<p class="py-8 text-center text-sm text-slate-500">${escapeClientHtml(this.options.emptyText || (lang() ? "Sin resultados" : "No results"))}</p>`;
+      mobileView.innerHTML = `<p class="py-8 text-center text-sm text-zinc-500 dark:text-zinc-400">${escapeClientHtml(this.options.emptyText || (lang() ? "Sin resultados" : "No results"))}</p>`;
     }
     const startIndex = (this.currentPage - 1) * this.options.rowsPerPage;
     const endIndex = startIndex + this.options.rowsPerPage;
     const paginatedData = this.filteredData.slice(startIndex, endIndex);
     paginatedData.forEach((item) => {
       const card = document.createElement("article");
-      card.className = "rounded-xl border border-slate-800 bg-slate-900/60 p-4 mb-3 shadow-xs";
+      card.className = "rounded-lg border border-zinc-200 bg-white p-4 mb-3 shadow-xs dark:border-zinc-800 dark:bg-zinc-950";
       const summary = document.createElement("h3");
       summary.className =
-        "flex items-center justify-between font-semibold text-slate-100 mb-3 pb-2 border-b border-slate-800";
+        "flex items-center justify-between font-medium text-zinc-950 mb-3 pb-2 border-b border-zinc-200 dark:text-zinc-50 dark:border-zinc-800";
       this.options.summaryFields.forEach((fieldKey) => {
         const value = item[fieldKey];
         summary.innerHTML += `<span>${escapeClientHtml(value !== undefined && value !== null ? value : "-")}</span>`;
@@ -4356,13 +4396,13 @@ class ResponsiveDataTable {
       this.options.columns.forEach((column) => {
         if (this.options.summaryFields.includes(column.key)) return;
         const dt = document.createElement("dt");
-        dt.className = "text-xs font-semibold uppercase tracking-wider text-slate-400";
+        dt.className = "text-xs font-medium text-zinc-500 dark:text-zinc-400";
         dt.textContent =
           this.options.headerTitles[column.key] || column.title || column.label || column.key;
         const dd = document.createElement("dd");
         const cellValue = item[column.key];
         const isNumeric = column.numeric || typeof cellValue === "number";
-        dd.className = `text-slate-200 mb-1 ${isNumeric ? "font-mono tabular-nums" : ""}`;
+        dd.className = `text-zinc-900 dark:text-zinc-100 mb-1 ${isNumeric ? "font-mono tabular-nums" : ""}`;
         if (typeof column.render === "function") {
           const rendered = column.render(cellValue, item);
           if (column.raw || column.html) {
@@ -4381,19 +4421,21 @@ class ResponsiveDataTable {
       card.appendChild(details);
       if (this.options.edit || this.options.delete) {
         const actions = document.createElement("div");
-        actions.className = "flex items-center gap-2 justify-end pt-2 border-t border-slate-800/60";
+        actions.className = "flex items-center gap-2 justify-end pt-3 border-t border-zinc-200 dark:border-zinc-800";
         if (this.options.edit) {
           const btn = document.createElement("button");
+          btn.type = "button";
           btn.className =
-            "px-2.5 py-1 text-xs font-medium rounded-md border border-slate-700 text-slate-200 hover:bg-slate-800 transition-colors";
+            "px-2.5 py-1 text-xs font-medium rounded-md border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-100 hover:text-zinc-950 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-zinc-50 transition-colors cursor-pointer";
           btn.textContent = lang() ? "Editar" : "Edit";
           btn.onclick = (e) => this.handleAction("edit", e, item);
           actions.appendChild(btn);
         }
         if (this.options.delete) {
           const btn = document.createElement("button");
+          btn.type = "button";
           btn.className =
-            "px-2.5 py-1 text-xs font-medium rounded-md bg-red-500/15 text-red-400 border border-red-500/30 hover:bg-red-500/25 transition-colors";
+            "px-2.5 py-1 text-xs font-medium rounded-md border border-zinc-200 bg-white text-zinc-600 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-400 dark:hover:border-rose-900/60 dark:hover:bg-rose-950/50 dark:hover:text-rose-400 transition-colors cursor-pointer";
           btn.textContent = lang() ? "Eliminar" : "Delete";
           btn.onclick = (e) => this.handleAction("delete", e, item);
           actions.appendChild(btn);
@@ -4411,9 +4453,9 @@ class ResponsiveDataTable {
     const pageCount = Math.ceil(this.filteredData.length / this.options.rowsPerPage);
     if (pageCount <= 1) return;
     const baseClass =
-      "px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-800 bg-slate-900 text-slate-300 hover:bg-slate-800 disabled:opacity-40 disabled:pointer-events-none transition-colors";
+      "px-3 py-1.5 text-xs font-medium rounded-md border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-100 disabled:opacity-40 disabled:pointer-events-none dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-300 dark:hover:bg-zinc-800 transition-colors cursor-pointer";
     const activeClass =
-      "px-3 py-1.5 text-xs font-semibold rounded-lg bg-sky-500 text-slate-950 border border-sky-400";
+      "px-3 py-1.5 text-xs font-medium rounded-md border border-zinc-900 bg-zinc-900 text-zinc-50 dark:border-zinc-50 dark:bg-zinc-50 dark:text-zinc-900";
     const prevButton = document.createElement("button");
     prevButton.textContent = "«";
     prevButton.className = baseClass;
@@ -4460,7 +4502,7 @@ class ResponsiveDataTable {
 
   createEllipsis() {
     const span = document.createElement("span");
-    span.className = "px-2 text-xs text-slate-500";
+    span.className = "px-2 text-xs text-zinc-500 dark:text-zinc-400";
     span.textContent = "...";
     return span;
   }

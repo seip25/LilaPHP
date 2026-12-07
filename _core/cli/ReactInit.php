@@ -251,18 +251,18 @@ export default function App({ title = 'Panel React' }: AppProps) {
   const ctx = window.__LILA__;
 
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+    <div className="rounded-xl border border-zinc-200 bg-white p-6 shadow-xs dark:border-zinc-800 dark:bg-zinc-950">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="text-lg font-semibold text-slate-900 dark:text-white">{title}</h2>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+          <h2 className="text-lg font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">{title}</h2>
+          <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
             {ctx?.appName ?? 'LilaPHP'} · Modo: {ctx?.isDesktop ? 'Desktop' : 'Web'}
           </p>
         </div>
         <button
           type="button"
           onClick={() => setCount((c) => c + 1)}
-          className="cursor-pointer rounded-lg bg-violet-600 px-4 py-2 text-sm font-medium text-white hover:bg-violet-500"
+          className="cursor-pointer rounded-md bg-zinc-900 px-4 py-2 text-sm font-medium text-zinc-50 shadow-xs hover:bg-zinc-900/90 dark:bg-zinc-50 dark:text-zinc-900 dark:hover:bg-zinc-50/90"
         >
           Clicks: {count}
         </button>

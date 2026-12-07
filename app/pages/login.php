@@ -20,7 +20,7 @@ action('login', function () {
 });
 ?>
 <div class="mx-auto max-w-sm">
-    <h1 class="mb-6 text-center text-2xl font-semibold text-slate-900 dark:text-white">Ingresar</h1>
+    <h1 class="mb-6 text-center text-2xl font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">Ingresar</h1>
     <?= UI::card('', function () { ?>
         <?= UI::form(['action' => 'login', 'loading' => 'Ingresando...', 'toast' => false], function () { ?>
             <?= UI::input('email', 'Email', ['type' => 'email', 'required' => true, 'autocomplete' => 'email']) ?>
@@ -28,5 +28,5 @@ action('login', function () {
             <?= UI::button('Ingresar', ['type' => 'submit', 'class' => 'w-full']) ?>
         <?php }) ?>
     <?php }) ?>
-    <p class="mt-4 text-center text-sm text-slate-500">¿No tenés cuenta? <a href="/register" class="text-violet-400 hover:underline">Registrate</a></p>
+    <p class="mt-4 text-center text-sm text-zinc-500 dark:text-zinc-400">¿No tenés cuenta? <a href="/register" class="font-medium text-zinc-900 underline underline-offset-4 dark:text-zinc-100">Registrate</a></p>
 </div>

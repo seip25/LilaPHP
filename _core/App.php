@@ -137,9 +137,9 @@ class App
 
         return <<<HTML
 <!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{$class}</title>
-<style>body{margin:0;font:14px/1.5 system-ui,sans-serif;background:#0b1020;color:#e2e8f0}main{max-width:1100px;margin:auto;padding:24px}
-h1{font-size:20px;color:#f87171;margin:0 0 4px}.where{color:#94a3b8;margin-bottom:16px}pre{background:#111827;border:1px solid #1f2937;border-radius:10px;padding:14px;overflow:auto;font:12px/1.6 ui-monospace,monospace}
-pre span{display:block}pre span.hl{background:#7f1d1d55}pre b{display:inline-block;width:44px;color:#64748b;font-weight:400}.badge{display:inline-block;background:#7c3aed;color:#fff;border-radius:6px;padding:2px 8px;font-size:12px;margin-bottom:10px}</style></head>
+<style>body{margin:0;font:14px/1.5 system-ui,sans-serif;background:#09090b;color:#fafafa}main{max-width:1100px;margin:auto;padding:24px}
+h1{font-size:20px;color:#fb7185;margin:0 0 4px}.where{color:#a1a1aa;margin-bottom:16px}pre{background:#18181b;border:1px solid #27272a;border-radius:10px;padding:14px;overflow:auto;font:12px/1.6 ui-monospace,monospace}
+pre span{display:block}pre span.hl{background:#88133755}pre b{display:inline-block;width:44px;color:#71717a;font-weight:400}.badge{display:inline-block;background:#27272a;color:#fafafa;border:1px solid #3f3f46;border-radius:6px;padding:2px 8px;font-size:12px;margin-bottom:10px}</style></head>
 <body><main><span class="badge">LilaPHP · debug</span><h1>{$class}: {$msg}</h1><div class="where">{$where}</div><pre>{$snippet}</pre><h2>Stack trace</h2><pre>{$trace}</pre></main></body></html>
 HTML;
     }

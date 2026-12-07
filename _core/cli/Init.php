@@ -256,9 +256,9 @@ GIT . "\n";
         $navLinks = $auth !== 'none'
             ? <<<'PHP'
                 <?php if (\Core\Auth::check()): ?>
-                    <a href="/dashboard" class="text-sm font-medium text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white">Dashboard</a>
+                    <a href="/dashboard" class="text-sm font-medium text-zinc-600 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-zinc-50">Dashboard</a>
                 <?php else: ?>
-                    <a href="/login" class="text-sm font-medium text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white">Ingresar</a>
+                    <a href="/login" class="text-sm font-medium text-zinc-600 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-zinc-50">Ingresar</a>
                 <?php endif ?>
 PHP
             : '';
@@ -277,10 +277,10 @@ PHP
     <?= \$head ?>
     <?= \\Core\\View::tailwind() ?>
 </head>
-<body <?= \$bodyAttrs ?> class="min-h-screen bg-slate-50 text-slate-800 antialiased dark:bg-[#0b1020] dark:text-slate-200">
-    <header class="border-b border-slate-200 bg-white/80 backdrop-blur dark:border-slate-800 dark:bg-slate-950/70">
+<body <?= \$bodyAttrs ?> class="min-h-screen bg-white text-zinc-950 antialiased dark:bg-zinc-950 dark:text-zinc-50">
+    <header class="border-b border-zinc-200 bg-white/80 backdrop-blur dark:border-zinc-800 dark:bg-zinc-950/80">
         <nav class="mx-auto flex max-w-6xl items-center justify-between px-4 py-3 sm:px-6">
-            <a href="/" class="text-base font-semibold text-slate-900 dark:text-white"><?= e(config('APP_NAME', '{$appName}')) ?></a>
+            <a href="/" data-no-active class="text-base font-semibold tracking-tight text-zinc-950 dark:text-zinc-50"><?= e(config('APP_NAME', '{$appName}')) ?></a>
             <div class="flex items-center gap-4">
 {$navLinks}
             </div>
@@ -316,11 +316,11 @@ page([
 ]);
 ?>
 <section class="py-12 text-center">
-    <h1 class="text-4xl font-bold tracking-tight text-slate-900 dark:text-white">
+    <h1 class="text-4xl font-bold tracking-tight text-zinc-950 dark:text-zinc-50">
         <?= e(config('APP_NAME', '{$appName}')) ?>
     </h1>
-    <p class="mx-auto mt-4 max-w-xl text-base text-slate-500 dark:text-slate-400">
-        Proyecto minimalista listo. Editá <code class="text-violet-400">app/pages/index.php</code> para empezar.
+    <p class="mx-auto mt-4 max-w-xl text-base text-zinc-500 dark:text-zinc-400">
+        Proyecto minimalista listo. Editá <code class="font-mono text-zinc-900 dark:text-zinc-100">app/pages/index.php</code> para empezar.
     </p>
     <div class="mt-6 flex justify-center gap-3">
         {$cta}
@@ -329,7 +329,7 @@ page([
 
 <div class="mx-auto max-w-xl">
     <x-card title="Componentes x-* listos">
-        <p class="text-sm text-slate-500 dark:text-slate-400">
+        <p class="text-sm text-zinc-500 dark:text-zinc-400">
             Usá etiquetas declarativas como <code>&lt;x-card&gt;</code>, <code>&lt;x-form&gt;</code>, <code>&lt;x-input&gt;</code> y <code>&lt;x-button&gt;</code> directamente en tus páginas PHP.
         </p>
     </x-card>
@@ -406,7 +406,7 @@ PHP . "\n";
     private function loginPage(bool $fullAuth): string
     {
         $links = $fullAuth
-            ? "\n    <div class=\"mt-4 flex justify-between text-sm text-slate-500\">\n        <a href=\"/register\" class=\"text-violet-400 hover:underline\">Crear cuenta</a>\n        <a href=\"/forgot\" class=\"text-violet-400 hover:underline\">Olvidé mi contraseña</a>\n    </div>"
+            ? "\n    <div class=\"mt-4 flex justify-between text-sm text-zinc-500 dark:text-zinc-400\">\n        <a href=\"/register\" class=\"font-medium text-zinc-900 underline underline-offset-4 dark:text-zinc-100\">Crear cuenta</a>\n        <a href=\"/forgot\" class=\"font-medium text-zinc-900 underline underline-offset-4 dark:text-zinc-100\">Olvidé mi contraseña</a>\n    </div>"
             : '';
 
         return <<<PHP
@@ -431,7 +431,7 @@ action('login', function () {
 });
 ?>
 <div class="mx-auto max-w-sm">
-    <h1 class="mb-6 text-center text-2xl font-semibold text-slate-900 dark:text-white">Ingresar</h1>
+    <h1 class="mb-6 text-center text-2xl font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">Ingresar</h1>
     <x-card>
         <x-form action="login" loading="Ingresando..." :toast="false">
             <x-input name="email" label="Email" type="email" autocomplete="email" required />
@@ -475,7 +475,7 @@ action('register', function () {
 });
 ?>
 <div class="mx-auto max-w-sm">
-    <h1 class="mb-6 text-center text-2xl font-semibold text-slate-900 dark:text-white">Crear cuenta</h1>
+    <h1 class="mb-6 text-center text-2xl font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">Crear cuenta</h1>
     <x-card>
         <x-form action="register" loading="Creando..." :toast="false">
             <x-input name="name" label="Nombre" autocomplete="name" required />
@@ -485,7 +485,7 @@ action('register', function () {
             <x-button type="submit" class="w-full">Crear cuenta</x-button>
         </x-form>
     </x-card>
-    <p class="mt-4 text-center text-sm text-slate-500">¿Ya tenés cuenta? <a href="/login" class="text-violet-400 hover:underline">Ingresá</a></p>
+    <p class="mt-4 text-center text-sm text-zinc-500 dark:text-zinc-400">¿Ya tenés cuenta? <a href="/login" class="font-medium text-zinc-900 underline underline-offset-4 dark:text-zinc-100">Ingresá</a></p>
 </div>
 PHP . "\n";
     }
@@ -510,14 +510,14 @@ action('forgot', function () {
 });
 ?>
 <div class="mx-auto max-w-sm">
-    <h1 class="mb-6 text-center text-2xl font-semibold text-slate-900 dark:text-white">Recuperar contraseña</h1>
+    <h1 class="mb-6 text-center text-2xl font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">Recuperar contraseña</h1>
     <x-card>
         <x-form action="forgot" loading="Enviando..." reset>
             <x-input name="email" label="Email" type="email" autocomplete="email" required />
             <x-button type="submit" class="w-full">Enviar instrucciones</x-button>
         </x-form>
     </x-card>
-    <p class="mt-4 text-center text-sm text-slate-500"><a href="/login" class="text-violet-400 hover:underline">Volver a ingresar</a></p>
+    <p class="mt-4 text-center text-sm text-zinc-500 dark:text-zinc-400"><a href="/login" class="font-medium text-zinc-900 underline underline-offset-4 dark:text-zinc-100">Volver a ingresar</a></p>
 </div>
 PHP . "\n";
     }
@@ -560,8 +560,8 @@ action('logout', function () {
 ?>
 <div class="mb-6 flex flex-wrap items-center justify-between gap-4">
     <div>
-        <h1 class="text-2xl font-bold text-slate-900 dark:text-white">Dashboard</h1>
-        <p class="text-sm text-slate-500 dark:text-slate-400">Sesión iniciada como <?= e(\$user['email'] ?? '') ?></p>
+        <h1 class="text-2xl font-bold tracking-tight text-zinc-950 dark:text-zinc-50">Dashboard</h1>
+        <p class="text-sm text-zinc-500 dark:text-zinc-400">Sesión iniciada como <?= e(\$user['email'] ?? '') ?></p>
     </div>
     <x-button action="logout" variant="secondary" size="sm">Cerrar sesión</x-button>
 </div>

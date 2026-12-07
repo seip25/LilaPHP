@@ -351,7 +351,7 @@ class View
         $msg = self::escape($message);
         Response::html(
             "<!DOCTYPE html><html lang=\"es\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>{$title}</title>"
-            . '<style>body{font-family:system-ui,sans-serif;background:#0b1020;color:#e2e8f0;display:grid;place-items:center;min-height:100vh;margin:0}main{text-align:center;padding:2rem}h1{font-size:3rem;margin:0 0 .5rem;color:#a78bfa}a{color:#38bdf8}</style>'
+            . '<style>body{font-family:system-ui,sans-serif;background:#09090b;color:#fafafa;display:grid;place-items:center;min-height:100vh;margin:0}main{text-align:center;padding:2rem}h1{font-size:3rem;margin:0 0 .5rem;color:#fafafa;letter-spacing:-0.025em}p{color:#a1a1aa}a{color:#fafafa;text-underline-offset:4px}</style>'
             . "</head><body><main><h1>{$title}</h1><p>{$msg}</p><p><a href=\"/\">Volver al inicio</a></p></main></body></html>",
             $status
         );

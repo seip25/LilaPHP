@@ -14,8 +14,8 @@ $user = Auth::user();
 $notes = Note::ofUser(Auth::id());
 $done = count(array_filter($notes, static fn ($n) => (bool) $n->done));
 ?>
-<h1 class="text-2xl font-semibold text-slate-900 dark:text-white">Hola, <?= e($user['name'] ?? '') ?> 👋</h1>
-<p class="mt-1 text-sm text-slate-500">Este panel es 100% PHP: navegá entre secciones y mirá cómo solo cambia el contenido.</p>
+<h1 class="text-2xl font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">Hola, <?= e($user['name'] ?? '') ?> 👋</h1>
+<p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">Este panel es 100% PHP: navegá entre secciones y mirá cómo solo cambia el contenido.</p>
 
 <div class="mt-6 grid gap-4 sm:grid-cols-3">
     <?= UI::stat('Notas', count($notes)) ?>

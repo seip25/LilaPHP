@@ -105,7 +105,7 @@ action('guardar', function (array \$input) {
     return ['message' => 'Guardado'];
 });
 ?>
-<h1 class="text-2xl font-semibold text-slate-900 dark:text-white">{$title}</h1>
+<h1 class="text-2xl font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">{$title}</h1>
 
 PHP;
         return $this->write("app/pages/{$path}.php", $stub);
@@ -315,7 +315,7 @@ action('eliminar', function (array \$input) {
 \$items = array_map(static fn ({$class} \$m) => \$m->toArray(), {$class}::all('1=1 ORDER BY id DESC'));
 ?>
 <div class="mb-6 flex items-center justify-between gap-3">
-    <h1 class="text-2xl font-semibold text-slate-900 dark:text-white">{$title}</h1>
+    <h1 class="text-2xl font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">{$title}</h1>
     <?= UI::button('Nuevo', ['modal' => 'nuevo-{$plural}']) ?>
 </div>
 
@@ -350,8 +350,8 @@ action('guardar', function () use (\$item, \$rules) {
     redirect('/panel/{$plural}', 'Cambios guardados');
 });
 ?>
-<a href="/panel/{$plural}" class="text-sm text-slate-500">← Volver</a>
-<h1 class="mt-2 mb-6 text-2xl font-semibold text-slate-900 dark:text-white">Editar #<?= e(\$item->id) ?></h1>
+<a href="/panel/{$plural}" class="text-sm text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100">← Volver</a>
+<h1 class="mt-2 mb-6 text-2xl font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">Editar #<?= e(\$item->id) ?></h1>
 
 <div class="max-w-2xl">
     <?= UI::card('', UI::form(['action' => 'guardar'], function () use (\$item) { ?>
@@ -378,8 +378,8 @@ PHP;
  * @var string \$slot  Inner HTML (third argument of component())
  */
 ?>
-<div class="rounded-xl border border-slate-200 p-4 dark:border-slate-800">
-    <h3 class="font-semibold"><?= e(\$title ?? '') ?></h3>
+<div class="rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-950">
+    <h3 class="font-semibold tracking-tight text-zinc-950 dark:text-zinc-50"><?= e(\$title ?? '') ?></h3>
     <?= \$slot ?>
 </div>
 

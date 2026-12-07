@@ -1,24 +1,24 @@
 /* LilaPHP docs — hand-written, no build step */
 :root {
   --bg: #ffffff;
-  --bg-soft: #f7f7fb;
+  --bg-soft: #fafafa;
   --bg-elev: #ffffff;
-  --border: #e6e6ef;
-  --text: #1f2133;
-  --text-soft: #5b5f78;
-  --text-faint: #8a8ea8;
-  --accent: #7c3aed;
-  --accent-soft: #f1eafe;
-  --accent-text: #6d28d9;
-  --link: #6d28d9;
-  --code-bg: #0f1222;
-  --code-text: #e5e7f5;
-  --inline-code-bg: #f1f0f7;
-  --tip: #0e9f6e;
-  --warn: #c27803;
-  --danger: #dc2626;
-  --shadow: 0 1px 2px rgba(20, 20, 50, .06), 0 8px 24px rgba(20, 20, 50, .06);
-  --radius: 12px;
+  --border: #e4e4e7;
+  --text: #09090b;
+  --text-soft: #52525b;
+  --text-faint: #71717a;
+  --accent: #18181b;
+  --accent-soft: #f4f4f5;
+  --accent-text: #09090b;
+  --link: #09090b;
+  --code-bg: #09090b;
+  --code-text: #fafafa;
+  --inline-code-bg: #f4f4f5;
+  --tip: #10b981;
+  --warn: #f59e0b;
+  --danger: #f43f5e;
+  --shadow: 0 1px 2px rgba(9, 9, 11, .05), 0 8px 24px rgba(9, 9, 11, .06);
+  --radius: 10px;
   --sidebar: 268px;
   --toc: 220px;
   --header: 60px;
@@ -26,19 +26,19 @@
 }
 
 :root[data-theme="dark"] {
-  --bg: #0b0d1a;
-  --bg-soft: #10132a;
-  --bg-elev: #12152b;
-  --border: #22264a;
-  --text: #e7e8f5;
-  --text-soft: #a6a9c8;
-  --text-faint: #6f7396;
-  --accent: #a78bfa;
-  --accent-soft: rgba(167, 139, 250, .12);
-  --accent-text: #c4b5fd;
-  --link: #c4b5fd;
-  --code-bg: #0a0c19;
-  --inline-code-bg: #1a1e3a;
+  --bg: #09090b;
+  --bg-soft: #111113;
+  --bg-elev: #18181b;
+  --border: #27272a;
+  --text: #fafafa;
+  --text-soft: #a1a1aa;
+  --text-faint: #71717a;
+  --accent: #fafafa;
+  --accent-soft: rgba(255, 255, 255, .06);
+  --accent-text: #fafafa;
+  --link: #fafafa;
+  --code-bg: #111113;
+  --inline-code-bg: #18181b;
   --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 10px 30px rgba(0, 0, 0, .35);
   color-scheme: dark;
 }
@@ -139,17 +139,17 @@ img { max-width: 100%; }
 kbd { font: 12px ui-monospace, monospace; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 6px; padding: 1px 6px; background: var(--bg-soft); }
 
 /* ---------- Code ---------- */
-.code { position: relative; margin: 18px 0 24px; border-radius: var(--radius); background: var(--code-bg); border: 1px solid #1d2140; overflow: hidden; }
+.code { position: relative; margin: 18px 0 24px; border-radius: var(--radius); background: var(--code-bg); border: 1px solid #27272a; overflow: hidden; }
 .code .code-title {
   display: flex; align-items: center; gap: 8px; padding: 8px 14px;
-  font: 12px ui-monospace, monospace; color: #9aa0c8; border-bottom: 1px solid #1d2140; background: #0d1020;
+  font: 12px ui-monospace, monospace; color: #a1a1aa; border-bottom: 1px solid #27272a; background: #18181b;
 }
-.code .code-title::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #a78bfa; }
+.code .code-title::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #71717a; }
 .code pre { margin: 0; padding: 16px 18px; overflow-x: auto; }
 .code pre code { font: 13.5px/1.65 "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-ligatures: none; color: var(--code-text); background: none !important; padding: 0 !important; }
 .copy-btn {
-  position: absolute; top: 7px; right: 8px; font: 12px "Inter", sans-serif; color: #c7cbea;
-  background: #1c2142; border: 1px solid #2a3060; border-radius: 7px; padding: 3px 9px; cursor: pointer; opacity: 0; transition: opacity .15s;
+  position: absolute; top: 7px; right: 8px; font: 12px "Inter", sans-serif; color: #e4e4e7;
+  background: #27272a; border: 1px solid #3f3f46; border-radius: 7px; padding: 3px 9px; cursor: pointer; opacity: 0; transition: opacity .15s;
 }
 .code:hover .copy-btn, .copy-btn:focus { opacity: 1; }
 .copy-btn.done { color: #6ee7b7; }
@@ -181,8 +181,8 @@ a.card:hover { border-color: var(--accent); text-decoration: none; transform: tr
 .hero .actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 24px 0 8px; }
 .btn { display: inline-flex; align-items: center; gap: 8px; padding: 10px 18px; border-radius: 10px; font-weight: 600; font-size: 15px; border: 1px solid var(--border); color: var(--text); background: var(--bg-elev); }
 .btn:hover { text-decoration: none; border-color: var(--accent); }
-.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-:root[data-theme="dark"] .btn.primary { color: #12052b; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fafafa; }
+:root[data-theme="dark"] .btn.primary { color: #09090b; }
 
 .compare { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .compare > div { border: 1px solid var(--border); border-radius: var(--radius); padding: 16px 18px; }

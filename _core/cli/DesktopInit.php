@@ -670,7 +670,7 @@ MD . "\n";
             'src-tauri/binaries/.gitkeep' => '',
             'src-tauri/php/.gitkeep' => '',
             'src-tauri/icons/.gitkeep' => '',
-            'loading/index.html' => "<!doctype html><html><head><meta charset=\"utf-8\"><title>{$name}</title></head><body style=\"margin:0;display:grid;place-items:center;height:100vh;font-family:system-ui;background:#0b1020;color:#cbd5e1\">Cargando…</body></html>\n",
+            'loading/index.html' => "<!doctype html><html><head><meta charset=\"utf-8\"><title>{$name}</title></head><body style=\"margin:0;display:grid;place-items:center;height:100vh;font-family:system-ui;background:#09090b;color:#a1a1aa\">Cargando…</body></html>\n",
             'README.md' => $this->readme($name),
         ];
 

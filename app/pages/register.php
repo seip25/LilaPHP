@@ -28,7 +28,7 @@ action('register', function () {
 });
 ?>
 <div class="mx-auto max-w-sm">
-    <h1 class="mb-6 text-center text-2xl font-semibold text-slate-900 dark:text-white">Crear cuenta</h1>
+    <h1 class="mb-6 text-center text-2xl font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">Crear cuenta</h1>
     <?= UI::card('', function () { ?>
         <?= UI::form(['action' => 'register', 'loading' => 'Creando...', 'toast' => false], function () { ?>
             <?= UI::input('name', 'Nombre', ['required' => true, 'autocomplete' => 'name']) ?>
@@ -38,5 +38,5 @@ action('register', function () {
             <?= UI::button('Crear cuenta', ['type' => 'submit', 'class' => 'w-full']) ?>
         <?php }) ?>
     <?php }) ?>
-    <p class="mt-4 text-center text-sm text-slate-500">¿Ya tenés cuenta? <a href="/login" class="text-violet-400 hover:underline">Ingresá</a></p>
+    <p class="mt-4 text-center text-sm text-zinc-500 dark:text-zinc-400">¿Ya tenés cuenta? <a href="/login" class="font-medium text-zinc-900 underline underline-offset-4 dark:text-zinc-100">Ingresá</a></p>
 </div>
