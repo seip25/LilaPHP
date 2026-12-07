@@ -388,7 +388,8 @@ class View
         $__level = ob_get_level();
         ob_start();
         try {
-            require $__file;
+            $__compiled = Template::compileFile($__file);
+            require $__compiled;
         } catch (\Throwable $e) {
             while (ob_get_level() > $__level) {
                 ob_end_clean();

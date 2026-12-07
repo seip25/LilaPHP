@@ -16,6 +16,7 @@ namespace Core;
 class Config
 {
     public static string $DIR_PROJECT = '';
+    public static string $DIR_PACKAGE = '';
     public static string $DIR_CORE = '';
     public static string $DIR_APP = '';
     public static string $DIR_PUBLIC = '';
@@ -60,6 +61,15 @@ class Config
     public static string $DEEPSEEK_API_KEY = '';
     public static string $ANTHROPIC_API_KEY = '';
     public static string $OLLAMA_BASE_URL = 'http://localhost:11434';
+
+    public static string $MAIL_DRIVER = 'log';
+    public static string $MAIL_HOST = '127.0.0.1';
+    public static int $MAIL_PORT = 587;
+    public static string $MAIL_USER = '';
+    public static string $MAIL_PASSWORD = '';
+    public static string $MAIL_ENCRYPTION = 'starttls';
+    public static string $MAIL_FROM = 'noreply@localhost';
+    public static string $MAIL_FROM_NAME = '';
 
     /** @var array<string, mixed> */
     private static array $env = [];
@@ -167,8 +177,17 @@ class Config
 
     private static function initPaths(): void
     {
-        self::$DIR_PROJECT = dirname(__DIR__);
-        self::$DIR_CORE = self::$DIR_PROJECT . '/_core';
+        self::$DIR_CORE = __DIR__;
+        self::$DIR_PACKAGE = dirname(__DIR__);
+
+        if (defined('LILA_ROOT') && is_string(LILA_ROOT) && LILA_ROOT !== '') {
+            self::$DIR_PROJECT = rtrim(LILA_ROOT, '/\\');
+        } elseif (str_ends_with(str_replace('\\', '/', self::$DIR_PACKAGE), '/vendor/seip25/lila-php')) {
+            self::$DIR_PROJECT = dirname(self::$DIR_PACKAGE, 3);
+        } else {
+            self::$DIR_PROJECT = self::$DIR_PACKAGE;
+        }
+
         self::$DIR_APP = self::$DIR_PROJECT . '/app';
         self::$DIR_PUBLIC = self::$DIR_PROJECT . '/public';
 
@@ -233,6 +252,15 @@ class Config
         self::$DEEPSEEK_API_KEY = $str('DEEPSEEK_API_KEY', self::$AI_KEY);
         self::$ANTHROPIC_API_KEY = $str('ANTHROPIC_API_KEY', self::$AI_KEY);
         self::$OLLAMA_BASE_URL = $str('OLLAMA_BASE_URL', 'http://localhost:11434');
+
+        self::$MAIL_DRIVER = strtolower($str('MAIL_DRIVER', 'log'));
+        self::$MAIL_HOST = $str('MAIL_HOST', '127.0.0.1');
+        self::$MAIL_PORT = (int) ($e['MAIL_PORT'] ?? 587);
+        self::$MAIL_USER = $str('MAIL_USER');
+        self::$MAIL_PASSWORD = $str('MAIL_PASSWORD');
+        self::$MAIL_ENCRYPTION = strtolower($str('MAIL_ENCRYPTION', 'starttls'));
+        self::$MAIL_FROM = $str('MAIL_FROM', 'noreply@localhost');
+        self::$MAIL_FROM_NAME = $str('MAIL_FROM_NAME', self::$APP_NAME);
     }
 
     /**

@@ -31,12 +31,17 @@ class App
         Request::reset();
         Response::reset();
         Page::reset();
+        Template::reset();
+        Vite::reset();
+        Desktop::reset();
         Session::reset();
         Auth::reset();
         Dispatcher::$context = null;
 
         try {
+            \Cli\Migrate::autoMigrate();
             Security::guardDesktop();
+            Desktop::boot();
             Response::handlePreflight();
             Security::applyGeneralSecurityHeaders();
 

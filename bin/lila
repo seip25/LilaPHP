@@ -1,0 +1,29 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+/**
+ * LilaPHP CLI binary (`vendor/bin/lila` or `php bin/lila`).
+ */
+
+if (PHP_SAPI !== 'cli') {
+    http_response_code(404);
+    exit;
+}
+
+$packageRoot = dirname(__DIR__);
+$normalized = str_replace('\\', '/', $packageRoot);
+
+if (!defined('LILA_ROOT')) {
+    if (str_ends_with($normalized, '/vendor/seip25/lila-php')) {
+        define('LILA_ROOT', dirname($packageRoot, 3));
+    } else {
+        $cwd = getcwd();
+        define('LILA_ROOT', ($cwd !== false && $cwd !== '') ? $cwd : $packageRoot);
+    }
+}
+
+require $packageRoot . '/_core/bootstrap.php';
+
+exit(\Cli\Runner::run($argv));

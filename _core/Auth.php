@@ -19,6 +19,8 @@ class Auth
 {
     private static ?array $user = null;
     private static bool $loaded = false;
+    /** @var array<string, array<int, string>> App-level role → permissions map. */
+    private static array $permissions = [];
 
     public static function reset(): void
     {
@@ -152,5 +154,109 @@ class Auth
     {
         $url = Session::pull('_intended', $default);
         return is_string($url) ? $url : $default;
+    }
+
+    /**
+     * Current authenticated user's role, or null when not signed in.
+     */
+    public static function role(): ?string
+    {
+        $user = self::user();
+        return isset($user['role']) && $user['role'] !== '' ? (string) $user['role'] : null;
+    }
+
+    /**
+     * True when the current user has one of the given roles (case-insensitive).
+     *
+     * @param string|array<int, string> $roles
+     */
+    public static function hasRole(string|array $roles): bool
+    {
+        $current = self::role();
+        if ($current === null) {
+            return false;
+        }
+        $allowed = array_map(static fn ($r): string => strtolower((string) $r), (array) $roles);
+        return in_array(strtolower($current), $allowed, true);
+    }
+
+    /**
+     * Registers permissions per role, e.g.:
+     *   Auth::definePermissions(['admin' => ['*'], 'accountant' => ['entries.*', 'reports.view']]);
+     *
+     * @param array<string, array<int, string>> $map
+     */
+    public static function definePermissions(array $map): void
+    {
+        foreach ($map as $role => $perms) {
+            self::$permissions[strtolower((string) $role)] = array_values(array_map('strval', $perms));
+        }
+    }
+
+    /**
+     * True when the current user holds the given permission (supports `*` and `prefix.*` wildcards).
+     */
+    public static function can(string $permission): bool
+    {
+        $user = self::user();
+        if ($user === null) {
+            return false;
+        }
+
+        $granted = [];
+        $role = self::role();
+        if ($role !== null && isset(self::$permissions[strtolower($role)])) {
+            $granted = self::$permissions[strtolower($role)];
+        }
+
+        if (isset($user['permissions'])) {
+            $userPerms = is_string($user['permissions'])
+                ? (json_decode($user['permissions'], true) ?: [])
+                : (array) $user['permissions'];
+            $granted = array_merge($granted, array_map('strval', $userPerms));
+        }
+
+        foreach ($granted as $pattern) {
+            if ($pattern === '*' || $pattern === $permission) {
+                return true;
+            }
+            if (str_ends_with($pattern, '.*') && str_starts_with($permission, substr($pattern, 0, -1))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Requires authentication and one of the allowed roles (403 otherwise).
+     *
+     * @param string|array<int, string> $roles
+     */
+    public static function requireRole(string|array $roles, string $loginUrl = '/login'): void
+    {
+        self::require($loginUrl);
+        if (!self::hasRole($roles)) {
+            self::denyAccess();
+        }
+    }
+
+    /**
+     * Requires authentication and a specific permission (403 otherwise).
+     */
+    public static function requirePermission(string $permission, string $loginUrl = '/login'): void
+    {
+        self::require($loginUrl);
+        if (!self::can($permission)) {
+            self::denyAccess();
+        }
+    }
+
+    private static function denyAccess(): never
+    {
+        $msg = Config::$APP_LANG === 'en' ? 'Forbidden' : 'No tenés permisos para acceder.';
+        if (Dispatcher::$context === 'routes' || (Request::wantsJson() && !Request::isBluebird())) {
+            Response::error($msg, 403);
+        }
+        View::error(403, $msg);
     }
 }

@@ -21,6 +21,7 @@ class Optimize extends Command
         }
 
         Cache::clear();
+        \Core\Template::clearCache();
         $this->success($this->t('Caché limpiada.', 'Cache cleared.'));
 
         $command = $_SERVER['argv'][1] ?? '';

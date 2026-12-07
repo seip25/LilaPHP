@@ -276,6 +276,82 @@ class Database
     }
 
     /**
+     * Checks whether a table exists in the current database.
+     */
+    public function tableExists(string $table): bool
+    {
+        if (!$this->db) {
+            return false;
+        }
+        $safeTable = preg_replace('/[^a-zA-Z0-9_]/', '', $table);
+        if ($safeTable === '') {
+            return false;
+        }
+        return match ($this->driver) {
+            'sqlite' => (bool) $this->db->query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = " . $this->db->quote($safeTable) . ' LIMIT 1')->fetchColumn(),
+            'pgsql' => (bool) $this->db->query("SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = " . $this->db->quote($safeTable) . ' LIMIT 1')->fetchColumn(),
+            default => (bool) $this->db->query('SHOW TABLES LIKE ' . $this->db->quote($safeTable))->fetchColumn(),
+        };
+    }
+
+    /**
+     * Returns lowercase column names currently present on `$table`.
+     *
+     * @return array<int, string>
+     */
+    public function getColumns(string $table): array
+    {
+        if (!$this->db || !$this->tableExists($table)) {
+            return [];
+        }
+        $safeTable = preg_replace('/[^a-zA-Z0-9_]/', '', $table);
+        $cols = match ($this->driver) {
+            'sqlite' => array_column($this->db->query("PRAGMA table_info(`{$safeTable}`)")->fetchAll(), 'name'),
+            'pgsql' => $this->db->query('SELECT column_name FROM information_schema.columns WHERE table_name = ' . $this->db->quote($safeTable))->fetchAll(PDO::FETCH_COLUMN),
+            default => array_column($this->db->query("SHOW COLUMNS FROM `{$safeTable}`")->fetchAll(), 'Field'),
+        };
+        return array_values(array_map('strtolower', array_map('strval', $cols)));
+    }
+
+    /**
+     * Computes a non-destructive migration plan for `$table` without executing DDL.
+     *
+     * @param array<string, array<string, mixed>> $schema
+     * @return array{table: string, action: string, add_columns: array<int, string>, extra_columns: array<int, string>}
+     */
+    public function planTable(string $table, array $schema): array
+    {
+        $safeTable = preg_replace('/[^a-zA-Z0-9_]/', '', $table) ?: $table;
+        $desired = [];
+        foreach (array_keys($schema) as $name) {
+            $col = preg_replace('/[^a-zA-Z0-9_]/', '', (string) $name);
+            if ($col !== '') {
+                $desired[] = strtolower($col);
+            }
+        }
+
+        if (!$this->tableExists($safeTable)) {
+            return [
+                'table' => $safeTable,
+                'action' => 'create',
+                'add_columns' => $desired,
+                'extra_columns' => [],
+            ];
+        }
+
+        $existing = $this->getColumns($safeTable);
+        $add = array_values(array_diff($desired, $existing));
+        $extra = array_values(array_diff($existing, $desired));
+
+        return [
+            'table' => $safeTable,
+            'action' => $add !== [] ? 'alter' : 'ok',
+            'add_columns' => $add,
+            'extra_columns' => $extra,
+        ];
+    }
+
+    /**
      * Adds columns declared in the model schema that do not exist yet in the table,
      * so `php cli.php migrate` evolves existing databases without data loss.
      *
@@ -283,12 +359,7 @@ class Database
      */
     private function addMissingColumns(string $table, array $columnDefs): void
     {
-        $existing = match ($this->driver) {
-            'sqlite' => array_column($this->db->query("PRAGMA table_info(`{$table}`)")->fetchAll(), 'name'),
-            'pgsql' => $this->db->query("SELECT column_name FROM information_schema.columns WHERE table_name = " . $this->db->quote($table))->fetchAll(PDO::FETCH_COLUMN),
-            default => array_column($this->db->query("SHOW COLUMNS FROM `{$table}`")->fetchAll(), 'Field'),
-        };
-        $existing = array_map('strtolower', $existing);
+        $existing = $this->getColumns($table);
 
         foreach ($columnDefs as $def) {
             if (!preg_match('/^`([A-Za-z0-9_]+)`/', $def, $m) || in_array(strtolower($m[1]), $existing, true)) {

@@ -51,6 +51,7 @@ class Page
         self::$cacheKey = null;
         self::$cacheTtl = 0;
         View::reset();
+        Template::reset();
     }
 
     /**

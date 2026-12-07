@@ -78,6 +78,29 @@ if (!function_exists('view')) {
     }
 }
 
+if (!function_exists('vite')) {
+    /**
+     * Renders Vite HMR or production manifest tags for an entry point.
+     */
+    function vite(string $entry = 'resources/react/main.tsx'): string
+    {
+        return \Core\Vite::tags($entry);
+    }
+}
+
+if (!function_exists('react_island')) {
+    /**
+     * Renders a React island mount point (`<div data-lila-react="...">`).
+     *
+     * @param array<string, mixed> $props
+     * @param array<string, mixed> $options
+     */
+    function react_island(string $component, array $props = [], array $options = []): string
+    {
+        return \Core\Vite::island($component, $props, $options);
+    }
+}
+
 // ----------------------------------------------------------------------
 // Responses
 // ----------------------------------------------------------------------

@@ -226,6 +226,34 @@ class Dispatcher
         if ($path === '/_lila/ping') {
             Response::json(['status' => 'ok', 'time' => time()], 200, ['Cache-Control' => 'no-store']);
         }
+        if (str_starts_with($path, '/_lila/desktop/') && Desktop::isLoopback()) {
+            if ($path === '/_lila/desktop/info') {
+                $cfg = Desktop::config();
+                Response::json([
+                    'name' => $cfg['name'] ?? Config::$APP_NAME,
+                    'version' => $cfg['version'] ?? '0.1.0',
+                    'dataDir' => Config::storage(),
+                    'updateUrl' => $cfg['updateUrl'] ?? '',
+                ], 200, ['Cache-Control' => 'no-store']);
+            }
+            if ($path === '/_lila/desktop/check-update') {
+                Response::json(Desktop::checkUpdate(), 200, ['Cache-Control' => 'no-store']);
+            }
+            if ($path === '/_lila/desktop/backup') {
+                if (Request::getMethod() !== 'POST') {
+                    Response::header('Allow', 'POST');
+                    Response::error('Method Not Allowed', 405);
+                }
+                if (!Security::validateCsrfToken()) {
+                    Response::error('Invalid CSRF token', 419);
+                }
+                $backupPath = Desktop::backupDatabase('manual');
+                Response::json([
+                    'status' => $backupPath !== null ? 'ok' : 'error',
+                    'path' => $backupPath,
+                ], $backupPath !== null ? 200 : 500, ['Cache-Control' => 'no-store']);
+            }
+        }
         View::error(404, 'Not Found');
     }
 

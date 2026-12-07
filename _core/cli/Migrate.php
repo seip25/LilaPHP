@@ -6,25 +6,29 @@ namespace Cli;
 
 use Core\Config;
 use Core\Database;
+use Core\Logger;
 
 /**
- * `php cli.php migrate [--fresh] [--quiet]`
+ * `php cli.php migrate [--plan] [--fresh] [--quiet]`
  *
  * Creates the tables declared by `getSchema()` in app/models/*.php and adds new columns
- * to existing tables (never drops data). `--fresh` drops every table first (asks unless --yes).
+ * to existing tables (never drops data). `--plan` previews changes without touching the DB.
  */
 class Migrate extends Command
 {
+    private static bool $autoMigrated = false;
+
     public function run(array $args): int
     {
         $quiet = $this->hasFlag($args, 'quiet');
+        $planOnly = $this->hasFlag($args, 'plan');
         $this->assumeYes = $this->hasFlag($args, 'yes', 'y');
 
         if (!$quiet) {
-            $this->banner($this->t('Migraciones', 'Migrations'));
+            $this->banner($planOnly ? $this->t('Plan de migraciones', 'Migration plan') : $this->t('Migraciones', 'Migrations'));
         }
 
-        if (in_array(Config::$DB_TYPE, ['mysql', 'pgsql'], true)) {
+        if (!$planOnly && in_array(Config::$DB_TYPE, ['mysql', 'pgsql'], true)) {
             $setup = new Database(dbName: '');
             if ($setup->getConnection() !== null) {
                 $setup->createDatabase(Config::$DB_NAME);
@@ -37,6 +41,12 @@ class Migrate extends Command
             return 1;
         }
 
+        $models = $this->discoverModels($quiet);
+
+        if ($planOnly) {
+            return $this->printPlan($db, $models);
+        }
+
         if ($this->hasFlag($args, 'fresh', 'refresh')) {
             if (Config::$APP_ENV === 'production' && !$this->confirm($this->t('¿BORRAR todas las tablas en PRODUCCIÓN?', 'DROP all tables in PRODUCTION?'), false)) {
                 return 1;
@@ -46,6 +56,59 @@ class Migrate extends Command
         }
 
         $count = 0;
+        foreach ($models as $item) {
+            if ($db->createTable($item['table'], $item['schema'])) {
+                $count++;
+                if (!$quiet) {
+                    $this->success($item['table']);
+                }
+            } else {
+                $this->error($this->t("Falló la tabla {$item['table']} (ver storage/logs)", "Table {$item['table']} failed (see storage/logs)"));
+            }
+        }
+
+        $this->success($this->t("{$count} tablas sincronizadas.", "{$count} tables synchronized."));
+        return 0;
+    }
+
+    /**
+     * Runs additive migrations once per process when `LILA_AUTO_MIGRATE=true`.
+     */
+    public static function autoMigrate(): void
+    {
+        if (self::$autoMigrated) {
+            return;
+        }
+        self::$autoMigrated = true;
+
+        $enabled = filter_var(Config::get('LILA_AUTO_MIGRATE', false), FILTER_VALIDATE_BOOLEAN);
+        if (!$enabled) {
+            return;
+        }
+
+        try {
+            if (Config::isDesktop()) {
+                \Core\Desktop::backupBeforeMigration();
+            }
+            $db = new Database();
+            if ($db->getConnection() === null) {
+                return;
+            }
+            $migrator = new self();
+            foreach ($migrator->discoverModels(true) as $item) {
+                $db->createTable($item['table'], $item['schema']);
+            }
+        } catch (\Throwable $e) {
+            Logger::error('LILA_AUTO_MIGRATE failed: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * @return array<int, array{class: string, table: string, schema: array<string, array<string, mixed>>}>
+     */
+    private function discoverModels(bool $quiet): array
+    {
+        $items = [];
         foreach (glob(Config::$DIR_APP . '/models/*.php') ?: [] as $file) {
             $class = 'Models\\' . basename($file, '.php');
             if (!class_exists($class)) {
@@ -60,7 +123,9 @@ class Migrate extends Command
             $table = (fn () => $this->table)->call($instance);
             $schema = $class::getSchema();
             if (count($schema) <= 1) {
-                $this->warning("{$class}: getSchema() " . $this->t('vacío, se omite.', 'is empty, skipped.'));
+                if (!$quiet) {
+                    $this->warning("{$class}: getSchema() " . $this->t('vacío, se omite.', 'is empty, skipped.'));
+                }
                 continue;
             }
             $schema += [
@@ -71,17 +136,44 @@ class Migrate extends Command
                 $schema['deleted_at'] = ['type' => 'timestamp', 'nullable' => true];
             }
 
-            if ($db->createTable($table, $schema)) {
-                $count++;
-                if (!$quiet) {
-                    $this->success("{$table}");
-                }
+            $items[] = ['class' => $class, 'table' => $table, 'schema' => $schema];
+        }
+        return $items;
+    }
+
+    /**
+     * @param array<int, array{class: string, table: string, schema: array<string, array<string, mixed>>}> $models
+     */
+    private function printPlan(Database $db, array $models): int
+    {
+        if ($models === []) {
+            $this->info($this->t('No se encontraron modelos en app/models/.', 'No models found in app/models/.'));
+            return 0;
+        }
+
+        $pending = 0;
+        foreach ($models as $item) {
+            $plan = $db->planTable($item['table'], $item['schema']);
+            if ($plan['action'] === 'create') {
+                $pending++;
+                $this->line("  \033[32m+ CREATE TABLE\033[0m {$plan['table']} (" . count($plan['add_columns']) . ' ' . $this->t('columnas', 'columns') . ')');
+            } elseif ($plan['action'] === 'alter') {
+                $pending++;
+                $this->line("  \033[33m~ ALTER TABLE\033[0m {$plan['table']}: + " . implode(', ', $plan['add_columns']));
             } else {
-                $this->error($this->t("Falló la tabla {$table} (ver storage/logs)", "Table {$table} failed (see storage/logs)"));
+                $this->line("  \033[2m= {$plan['table']} (" . $this->t('sin cambios', 'up to date') . ")\033[0m");
+            }
+            if ($plan['extra_columns'] !== []) {
+                $this->warning("  {$plan['table']}: " . $this->t('columnas extra en DB (no se borran): ', 'extra columns in DB (kept): ') . implode(', ', $plan['extra_columns']));
             }
         }
 
-        $this->success($this->t("{$count} tablas sincronizadas.", "{$count} tables synchronized."));
+        $this->line();
+        if ($pending === 0) {
+            $this->success($this->t('La base de datos está al día.', 'Database is up to date.'));
+        } else {
+            $this->info($this->t("{$pending} cambio(s) pendiente(s). Ejecutá `migrate` para aplicar.", "{$pending} pending change(s). Run `migrate` to apply."));
+        }
         return 0;
     }
 }

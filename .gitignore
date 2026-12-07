@@ -27,6 +27,8 @@ desktop/src-tauri/binaries/*
 !desktop/src-tauri/binaries/.gitkeep
 desktop/src-tauri/php/*
 !desktop/src-tauri/php/.gitkeep
+desktop/php/*
+!desktop/php/.gitkeep
 desktop/src-tauri/gen/
 
 # OS / IDE
@@ -35,4 +37,5 @@ Thumbs.db
 .idea/
 .vscode/
 *.log
-bin/
+bin/*
+!bin/lila

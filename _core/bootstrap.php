@@ -19,25 +19,34 @@ if (PHP_VERSION_ID < 80300) {
     exit(1);
 }
 
-$__lilaRoot = dirname(__DIR__);
+$__lilaPackage = dirname(__DIR__);
+if (defined('LILA_ROOT') && is_string(LILA_ROOT) && LILA_ROOT !== '') {
+    $__lilaProject = rtrim(LILA_ROOT, '/\\');
+} elseif (str_ends_with(str_replace('\\', '/', $__lilaPackage), '/vendor/seip25/lila-php')) {
+    $__lilaProject = dirname($__lilaPackage, 3);
+} else {
+    $__lilaProject = $__lilaPackage;
+}
 
-if (is_file($__lilaRoot . '/vendor/autoload.php')) {
-    require_once $__lilaRoot . '/vendor/autoload.php';
+if (is_file($__lilaProject . '/vendor/autoload.php')) {
+    require_once $__lilaProject . '/vendor/autoload.php';
+} elseif (is_file($__lilaPackage . '/vendor/autoload.php')) {
+    require_once $__lilaPackage . '/vendor/autoload.php';
 }
 
 /**
  * Namespace → directory map (PSR-4 style, no Composer required).
  */
-spl_autoload_register(static function (string $class) use ($__lilaRoot): void {
+spl_autoload_register(static function (string $class) use ($__lilaProject): void {
     static $map = null;
     $map ??= [
-        'Core\\' => $__lilaRoot . '/_core/',
-        'Cli\\' => $__lilaRoot . '/_core/cli/',
-        'Models\\' => $__lilaRoot . '/app/models/',
-        'Services\\' => $__lilaRoot . '/app/services/',
-        'Middleware\\' => $__lilaRoot . '/app/middleware/',
-        'Sockets\\' => $__lilaRoot . '/app/sockets/',
-        'App\\' => $__lilaRoot . '/app/',
+        'Core\\' => __DIR__ . '/',
+        'Cli\\' => __DIR__ . '/cli/',
+        'Models\\' => $__lilaProject . '/app/models/',
+        'Services\\' => $__lilaProject . '/app/services/',
+        'Middleware\\' => $__lilaProject . '/app/middleware/',
+        'Sockets\\' => $__lilaProject . '/app/sockets/',
+        'App\\' => $__lilaProject . '/app/',
     ];
 
     foreach ($map as $prefix => $dir) {
@@ -100,4 +109,4 @@ register_shutdown_function(static function (): void {
     }
 });
 
-unset($__lilaRoot);
+unset($__lilaPackage, $__lilaProject);
