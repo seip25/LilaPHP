@@ -376,6 +376,14 @@ class Request
     }
 
     /**
+     * Returns the client User-Agent header (empty string when absent).
+     */
+    public static function userAgent(): string
+    {
+        return trim((string) ($_SERVER['HTTP_USER_AGENT'] ?? ''));
+    }
+
+    /**
      * True when the request reached the app through HTTPS (directly or via a trusted proxy).
      */
     public static function isSecure(): bool

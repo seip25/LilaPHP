@@ -115,7 +115,7 @@ class Migrate extends Command
                 continue;
             }
             $ref = new \ReflectionClass($class);
-            if ($ref->isAbstract() || !$ref->isSubclassOf(\Models\BaseModel::class)) {
+            if ($ref->isAbstract() || !$ref->isSubclassOf(\Core\Model::class)) {
                 continue;
             }
 

@@ -76,7 +76,7 @@ CSRF applies to unsafe verbs when the request carries the session cookie and no 
 - `DB::fetchAll/fetch/fetchColumn/insert/update/upsert/delete/count/exists/transaction`. Always bind parameters.
   Identifiers in insert/update are validated by `Database::ident()`.
 - `Database::tableExists()`, `getColumns()`, `planTable()` support non-destructive inspection.
-- Models (`app/models`) extend `Models\BaseModel` and declare `getSchema()`; `migrate` creates tables and adds missing columns (never drops); `migrate --plan` previews changes; `LILA_AUTO_MIGRATE=true` runs additive sync once per process in `App::handle()`.
+- Models (`app/models`) extend `Core\Model` (or `Models\BaseModel` alias) and declare `getSchema()`; `migrate` creates tables and adds missing columns (never drops); `migrate --plan` previews changes; `LILA_AUTO_MIGRATE=true` runs additive sync once per process in `App::handle()`.
 - `Core\TableQuery::fromRequest()` handles whitelisted search, filters, sorting, pagination (`paginate()`) and exports (`all()`).
 - `Core\Export::csv()` / `csvString()` outputs UTF-8 BOM CSV with spreadsheet formula-injection neutralization.
 - SQLite is the default (WAL, busy_timeout). `DB_FILE=storage/...` resolves inside `DATA_DIR`.

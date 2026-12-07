@@ -72,7 +72,9 @@ DB::transaction(function () use ($factura) {
 <?php
 namespace Models;
 
-class Cliente extends BaseModel
+use Core\Model;
+
+class Cliente extends Model
 {
     protected string $table = 'clientes';
     protected bool $softDelete = true;          // delete() marca deleted_at

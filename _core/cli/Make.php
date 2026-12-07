@@ -231,10 +231,12 @@ declare(strict_types=1);
 
 namespace Models;
 
+use Core\Model;
+
 /**
  * Table `{$table}`. Run `php cli.php migrate` after editing getSchema().
  */
-class {$class} extends BaseModel
+class {$class} extends Model
 {
     protected string \$table = '{$table}';
 

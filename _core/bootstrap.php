@@ -11,7 +11,7 @@ if (defined('LILAPHP_BOOTSTRAPPED')) {
     return;
 }
 define('LILAPHP_BOOTSTRAPPED', true);
-define('LILAPHP_VERSION', '3.0.0');
+define('LILAPHP_VERSION', '2.2.0');
 
 if (PHP_VERSION_ID < 80300) {
     error_log('LilaPHP requires PHP 8.3 or newer.');
@@ -67,6 +67,9 @@ if (!class_exists('DB', false)) {
 }
 if (!class_exists('AI', false)) {
     class_alias(\Core\AI::class, 'AI');
+}
+if (!is_file($__lilaProject . '/app/models/BaseModel.php') && !class_exists('Models\\BaseModel', false)) {
+    class_alias(\Core\Model::class, 'Models\\BaseModel');
 }
 
 \Core\Config::load();

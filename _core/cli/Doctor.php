@@ -77,7 +77,13 @@ class Doctor extends Command
 
         $this->check(is_dir(Config::$DIR_APP . '/pages') || is_dir(Config::$DIR_APP . '/routes'), 'app/pages', 'app/pages ' . $this->t('no existe', 'not found'));
         $this->soft(is_file(Config::$DIR_PUBLIC . '/js/bluebird-client.js'), 'bluebird-client.js', 'public/js/bluebird-client.js ' . $this->t('no existe', 'missing'));
-        $this->soft(Config::isDev() || is_file(Config::$DIR_PUBLIC . '/css/app.css'), 'Tailwind ' . $this->t('compilado', 'compiled'), $this->t('Producción sin CSS compilado: php cli.php css:build', 'Production without compiled CSS: php cli.php css:build'));
+        if (is_file(Config::$DIR_PUBLIC . '/css/app.css')) {
+            $this->soft(true, 'Tailwind ' . $this->t('compilado', 'compiled') . ' (public/css/app.css)', '');
+        } elseif (Config::isDev()) {
+            $this->soft(is_file(Config::$DIR_PUBLIC . '/js/tailwind.js'), 'Tailwind (dev: tailwind.js)', 'public/js/tailwind.js ' . $this->t('no existe', 'missing'));
+        } else {
+            $this->soft(false, '', $this->t('Producción sin CSS compilado: php cli.php css:build', 'Production without compiled CSS: php cli.php css:build'));
+        }
 
         $franken = $this->which('frankenphp');
         $this->soft($franken !== null, 'FrankenPHP ' . ($franken ?? ''), $this->t('FrankenPHP no instalado (opcional): curl https://frankenphp.dev/install.sh | sh', 'FrankenPHP not installed (optional): curl https://frankenphp.dev/install.sh | sh'));

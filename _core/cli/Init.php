@@ -65,16 +65,11 @@ class Init extends Command
             'public/index.php' => $this->frontController(),
             'cli.php' => $this->cliWrapper(),
             '.env_example' => $this->envTemplate($pkg, $appName, $slug),
-            '.gitignore' => $this->gitignoreTemplate(),
             'app/layouts/app.php' => $this->layoutTemplate($appName, $auth),
             'app/pages/index.php' => $this->indexPage($appName, $auth, $withReact),
         ];
 
         if ($auth !== 'none') {
-            $baseSrc = "{$pkg}/app/models/BaseModel.php";
-            if (is_file($baseSrc)) {
-                $files['app/models/BaseModel.php'] = (string) file_get_contents($baseSrc);
-            }
             $files['app/models/User.php'] = $this->userModel();
             $files['app/middleware/Auth.php'] = $this->authMiddleware();
             $files['app/pages/login.php'] = $this->loginPage($auth === 'full');
@@ -96,6 +91,8 @@ class Init extends Command
             file_put_contents($path, $content);
             $this->success($rel);
         }
+
+        $this->ensureGitignore("{$root}/.gitignore", $force);
 
         $envFile = "{$root}/.env";
         if (!is_file($envFile) || $force) {
@@ -200,6 +197,30 @@ PHP . "\n";
         $raw = (string) preg_replace('/^APP_NAME=.*$/m', 'APP_NAME=' . $quotedName, $raw);
         $raw = (string) preg_replace('/^SERVICE_NAME=.*$/m', 'SERVICE_NAME=' . $slug, $raw);
         return $raw;
+    }
+
+    private function ensureGitignore(string $file, bool $force): void
+    {
+        if (!is_file($file) || $force) {
+            file_put_contents($file, $this->gitignoreTemplate());
+            $this->success('.gitignore');
+            return;
+        }
+
+        $existing = (string) file_get_contents($file);
+        $required = ['vendor/', '.env', '.env.bak', 'storage/*/*', '!storage/*/.gitkeep', '*.sqlite*', 'desktop/php/*', '!desktop/php/.gitkeep'];
+        $toAdd = [];
+        foreach ($required as $entry) {
+            if (!preg_match('/^' . preg_quote($entry, '/') . '$/m', $existing)) {
+                $toAdd[] = $entry;
+            }
+        }
+
+        if ($toAdd !== []) {
+            $updated = rtrim($existing) . "\n\n# LilaPHP\n" . implode("\n", $toAdd) . "\n";
+            file_put_contents($file, $updated);
+            $this->success('.gitignore ' . $this->t('(reglas de LilaPHP agregadas)', '(LilaPHP rules merged)'));
+        }
     }
 
     private function gitignoreTemplate(): string
@@ -326,7 +347,9 @@ declare(strict_types=1);
 
 namespace Models;
 
-class User extends BaseModel
+use Core\Model;
+
+class User extends Model
 {
     protected string $table = 'users';
 
