@@ -33,7 +33,7 @@ class UI
      * Button or link.
      *
      * Options:
-     *   variant  primary|secondary|danger|ghost|success   size sm|md|lg
+     *   variant  primary|secondary|outline|danger|soft-danger|subtle-danger|ghost|success   size sm|md|lg
      *   href     render an <a> (SPA navigation)            type submit|button
      *   action   server action name (POST to current page or `url`), with `payload` (array)
      *   url      endpoint for the action / plain fetch     method POST|DELETE|...
@@ -99,6 +99,8 @@ class UI
             'primary' => 'bg-zinc-900 text-zinc-50 hover:bg-zinc-900/90 shadow-xs dark:bg-zinc-50 dark:text-zinc-900 dark:hover:bg-zinc-50/90',
             'secondary' => 'bg-zinc-100 text-zinc-900 hover:bg-zinc-300 shadow-xs dark:bg-zinc-950 dark:text-zinc-50 dark:hover:bg-zinc-800/80',
             'danger' => 'bg-rose-600 text-white hover:bg-rose-600/90 shadow-xs dark:bg-rose-900/90 dark:text-rose-50 dark:hover:bg-rose-900',
+            'soft-danger' => 'border border-rose-200 bg-rose-50 text-rose-600 hover:border-rose-300 hover:bg-rose-100 dark:border-rose-900/60 dark:bg-rose-950/50 dark:text-rose-400 dark:hover:border-rose-800 dark:hover:bg-rose-950/80',
+            'subtle-danger' => 'border border-rose-200 bg-rose-50 text-rose-600 hover:border-rose-300 hover:bg-rose-100 dark:border-rose-900/60 dark:bg-rose-950/50 dark:text-rose-400 dark:hover:border-rose-800 dark:hover:bg-rose-950/80',
             'success' => 'bg-emerald-600 text-white hover:bg-emerald-600/90 shadow-xs dark:bg-emerald-900/90 dark:text-emerald-50 dark:hover:bg-emerald-900',
             'ghost' => 'text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950 dark:text-zinc-400 dark:hover:bg-zinc-800/80 dark:hover:text-zinc-50',
             'outline'=> 'border border-zinc-200 bg-white text-zinc-900 hover:bg-zinc-100 shadow-xs dark:border-zinc-800 dark:bg-zinc-800 dark:text-zinc-50 dark:hover:bg-zinc-800/80',

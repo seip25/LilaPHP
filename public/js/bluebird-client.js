@@ -4515,7 +4515,7 @@ class ResponsiveDataTable {
           const btn = document.createElement("button");
           btn.type = "button";
           btn.className =
-            "px-2.5 py-1 text-xs font-medium rounded-md border border-zinc-200 bg-white text-zinc-600 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-400 dark:hover:border-rose-900/60 dark:hover:bg-rose-950/50 dark:hover:text-rose-400 transition-colors cursor-pointer";
+            "px-2.5 py-1 text-xs font-medium rounded-md border border-rose-200 bg-rose-50 text-rose-600 hover:border-rose-300 hover:bg-rose-100 dark:border-rose-900/60 dark:bg-rose-950/50 dark:text-rose-400 dark:hover:border-rose-800 dark:hover:bg-rose-950/80 transition-colors cursor-pointer";
           btn.textContent = lang() ? "Eliminar" : "Delete";
           btn.onclick = (e) => this.handleAction("delete", e, item);
           actions.appendChild(btn);

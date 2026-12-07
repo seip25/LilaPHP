@@ -37,6 +37,13 @@ return [
 
         $btn = UI::button('Guardar');
         assert_contains('bg-zinc-900', $btn);
+
+        $soft = UI::button('Eliminar', ['variant' => 'soft-danger']);
+        assert_contains('bg-rose-50', $soft);
+        assert_contains('text-rose-600', $soft);
+
+        $subtle = Template::render('button', ['variant' => 'subtle-danger'], 'Borrar');
+        assert_contains('bg-rose-50', $subtle);
     },
 
     'Validate checks rules and localizes `in` rule in es and en' => function (): void {
