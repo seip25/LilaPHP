@@ -121,6 +121,12 @@ class Database
         }
     }
 
+    private function quote(string $name): string
+    {
+        $q = $this->driver === 'pgsql' ? '"' : '`';
+        return $q . $name . $q;
+    }
+
     /**
      * Creates a database if it does not exist (MySQL/PostgreSQL).
      */
@@ -133,6 +139,13 @@ class Database
             $safeName = preg_replace('/[^a-zA-Z0-9_]/', '', $name);
             if ($safeName === '') {
                 return false;
+            }
+            if ($this->driver === 'pgsql') {
+                $exists = $this->db->query('SELECT 1 FROM pg_database WHERE datname = ' . $this->db->quote($safeName))->fetchColumn();
+                if (!$exists) {
+                    $this->db->exec("CREATE DATABASE \"{$safeName}\"");
+                }
+                return true;
             }
             $this->db->exec("CREATE DATABASE IF NOT EXISTS `{$safeName}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
             return true;
@@ -156,6 +169,17 @@ class Database
                     $safeT = preg_replace('/[^a-zA-Z0-9_]/', '', (string)$t);
                     if ($safeT !== '') {
                         $this->db->exec("DROP TABLE IF EXISTS `{$safeT}`");
+                    }
+                }
+                return true;
+            }
+
+            if ($this->driver === 'pgsql') {
+                $tables = $this->db->query("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")->fetchAll(PDO::FETCH_COLUMN);
+                foreach ($tables as $t) {
+                    $safeT = preg_replace('/[^a-zA-Z0-9_]/', '', (string)$t);
+                    if ($safeT !== '') {
+                        $this->db->exec("DROP TABLE IF EXISTS \"{$safeT}\" CASCADE");
                     }
                 }
                 return true;
@@ -190,6 +214,7 @@ class Database
             if ($safeTable === '') {
                 return false;
             }
+            $qTable = $this->quote($safeTable);
 
             $cols = [];
             $indexes = [];
@@ -207,25 +232,49 @@ class Database
                     'bigint' => $this->driver === 'sqlite' ? 'INTEGER' : 'BIGINT',
                     'decimal', 'money' => $this->driver === 'sqlite' ? 'NUMERIC' : 'DECIMAL(' . ($def['precision'] ?? 15) . ',' . ($def['scale'] ?? 2) . ')',
                     'date' => $this->driver === 'sqlite' ? 'TEXT' : 'DATE',
-                    'json' => $this->driver === 'mysql' ? 'JSON' : 'TEXT',
+                    'json' => match ($this->driver) {
+                        'mysql' => 'JSON',
+                        'pgsql' => 'JSONB',
+                        default => 'TEXT',
+                    },
                     'string', 'varchar' => ($this->driver === 'sqlite' ? 'TEXT' : 'VARCHAR(' . ($def['length'] ?? 255) . ')'),
                     'text' => 'TEXT',
                     'timestamp', 'datetime' => ($this->driver === 'sqlite' ? 'DATETIME' : 'TIMESTAMP'),
-                    'float', 'double' => ($this->driver === 'sqlite' ? 'REAL' : 'DOUBLE'),
-                    'bool', 'boolean' => ($this->driver === 'sqlite' ? 'INTEGER' : 'TINYINT(1)'),
+                    'float', 'double' => match ($this->driver) {
+                        'sqlite' => 'REAL',
+                        'pgsql' => 'DOUBLE PRECISION',
+                        default => 'DOUBLE',
+                    },
+                    'bool', 'boolean' => match ($this->driver) {
+                        'sqlite' => 'INTEGER',
+                        'pgsql' => 'BOOLEAN',
+                        default => 'TINYINT(1)',
+                    },
                     default => 'TEXT'
                 };
 
                 $nullPart = ($def['nullable'] ?? true) ? 'NULL' : 'NOT NULL';
-                $defaultPart = isset($def['default'])
-                    ? ($def['default'] === 'CURRENT_TIMESTAMP' ? 'DEFAULT CURRENT_TIMESTAMP' : ($def['default'] === null ? 'DEFAULT NULL' : "DEFAULT '" . addslashes((string)$def['default']) . "'"))
-                    : '';
+                $defaultPart = '';
+                if (array_key_exists('default', $def)) {
+                    if ($def['default'] === 'CURRENT_TIMESTAMP') {
+                        $defaultPart = 'DEFAULT CURRENT_TIMESTAMP';
+                    } elseif ($def['default'] === null) {
+                        $defaultPart = 'DEFAULT NULL';
+                    } elseif ($this->driver === 'pgsql' && in_array($type, ['bool', 'boolean'], true)) {
+                        $defaultPart = 'DEFAULT ' . ($def['default'] ? 'TRUE' : 'FALSE');
+                    } else {
+                        $defaultPart = "DEFAULT '" . addslashes((string)$def['default']) . "'";
+                    }
+                }
 
                 $autoInc = '';
                 if (!empty($def['autoIncrement'])) {
                     if ($this->driver === 'sqlite') {
                         $sqlType = 'INTEGER';
                         $autoInc = 'PRIMARY KEY AUTOINCREMENT';
+                        $primaryKey = $safeCol;
+                    } elseif ($this->driver === 'pgsql') {
+                        $autoInc = 'GENERATED BY DEFAULT AS IDENTITY';
                         $primaryKey = $safeCol;
                     } else {
                         $autoInc = 'AUTO_INCREMENT';
@@ -236,7 +285,7 @@ class Database
                     $primaryKey = $safeCol;
                 }
 
-                $cols[] = trim("`{$safeCol}` {$sqlType} {$nullPart} {$defaultPart} {$autoInc}");
+                $cols[] = trim($this->quote($safeCol) . " {$sqlType} {$nullPart} {$defaultPart} {$autoInc}");
 
                 if (!empty($def['unique'])) {
                     $indexes[] = ['type' => 'UNIQUE', 'column' => $safeCol, 'name' => "uniq_{$safeTable}_{$safeCol}"];
@@ -246,19 +295,21 @@ class Database
             }
 
             if ($primaryKey && $this->driver !== 'sqlite') {
-                $cols[] = "PRIMARY KEY (`{$primaryKey}`)";
+                $cols[] = 'PRIMARY KEY (' . $this->quote($primaryKey) . ')';
             }
 
             $colsSql = implode(",\n  ", $cols);
             $engine = $this->driver === 'mysql' ? ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci' : '';
-            $createSql = "CREATE TABLE IF NOT EXISTS `{$safeTable}` (\n  {$colsSql}\n){$engine};";
+            $createSql = "CREATE TABLE IF NOT EXISTS {$qTable} (\n  {$colsSql}\n){$engine};";
             $this->db->exec($createSql);
             $this->addMissingColumns($safeTable, $cols);
 
             foreach ($indexes as $idx) {
-                if ($this->driver === 'sqlite') {
+                if ($this->driver === 'sqlite' || $this->driver === 'pgsql') {
                     $uniqueKw = $idx['type'] === 'UNIQUE' ? 'UNIQUE' : '';
-                    $this->db->exec("CREATE {$uniqueKw} INDEX IF NOT EXISTS `{$idx['name']}` ON `{$safeTable}` (`{$idx['column']}`);");
+                    $qIdx = $this->quote($idx['name']);
+                    $qCol = $this->quote($idx['column']);
+                    $this->db->exec("CREATE {$uniqueKw} INDEX IF NOT EXISTS {$qIdx} ON {$qTable} ({$qCol});");
                 } else {
                     $exists = $this->db->query("SHOW INDEX FROM `{$safeTable}` WHERE Key_name = '{$idx['name']}'")->fetch();
                     if (!$exists) {
@@ -306,7 +357,7 @@ class Database
         }
         $safeTable = preg_replace('/[^a-zA-Z0-9_]/', '', $table);
         $cols = match ($this->driver) {
-            'sqlite' => array_column($this->db->query("PRAGMA table_info(`{$safeTable}`)")->fetchAll(), 'name'),
+            'sqlite' => array_column($this->db->query('PRAGMA table_info(' . $this->quote($safeTable) . ')')->fetchAll(), 'name'),
             'pgsql' => $this->db->query('SELECT column_name FROM information_schema.columns WHERE table_name = ' . $this->db->quote($safeTable))->fetchAll(PDO::FETCH_COLUMN),
             default => array_column($this->db->query("SHOW COLUMNS FROM `{$safeTable}`")->fetchAll(), 'Field'),
         };
@@ -360,12 +411,13 @@ class Database
     private function addMissingColumns(string $table, array $columnDefs): void
     {
         $existing = $this->getColumns($table);
+        $qTable = $this->quote($table);
 
         foreach ($columnDefs as $def) {
-            if (!preg_match('/^`([A-Za-z0-9_]+)`/', $def, $m) || in_array(strtolower($m[1]), $existing, true)) {
+            if (!preg_match('/^[`"]?([A-Za-z0-9_]+)[`"]?/', $def, $m) || in_array(strtolower($m[1]), $existing, true)) {
                 continue;
             }
-            if (str_contains($def, 'AUTO') || str_starts_with($def, 'PRIMARY')) {
+            if (str_contains($def, 'AUTO') || str_contains($def, 'IDENTITY') || str_starts_with($def, 'PRIMARY')) {
                 continue;
             }
             if ($this->driver === 'sqlite') {
@@ -375,7 +427,7 @@ class Database
                     $def = str_replace('NOT NULL', 'NULL', $def);
                 }
             }
-            $this->db->exec("ALTER TABLE `{$table}` ADD COLUMN {$def}");
+            $this->db->exec("ALTER TABLE {$qTable} ADD COLUMN {$def}");
             Logger::info("Column added: {$table}.{$m[1]}");
         }
     }
@@ -493,12 +545,19 @@ class Database
 
     /**
      * Inserts a record or updates it on unique/primary key duplicate.
+     *
+     * @param array<int, string> $updateFields
+     * @param array<int, string> $conflictColumns Target key(s) for SQLite/PostgreSQL ON CONFLICT (defaults to `['id']` or first key)
      */
-    public static function upsert(string $table, array $data, array $updateFields = []): int|string
+    public static function upsert(string $table, array $data, array $updateFields = [], array $conflictColumns = []): int|string
     {
         $pdo = self::getInstance();
         if (!$pdo) {
             throw new \RuntimeException('Database connection is not available.');
+        }
+
+        if ($data === []) {
+            throw new \InvalidArgumentException('DB::upsert() requires at least one column.');
         }
 
         $keys = array_map('strval', array_keys($data));
@@ -508,8 +567,12 @@ class Database
         $safeTable = self::ident($table);
 
         if (Config::$DB_TYPE === 'sqlite' || Config::$DB_TYPE === 'pgsql') {
+            $conflictCols = $conflictColumns !== []
+                ? $conflictColumns
+                : (array_key_exists('id', $data) ? ['id'] : [$keys[0]]);
+            $conflictSql = implode(', ', array_map([self::class, 'ident'], $conflictCols));
             $updates = implode(', ', array_map(static fn (string $k): string => self::ident($k) . ' = excluded.' . self::ident($k), $targetUpdates));
-            $sql = "INSERT INTO {$safeTable} ({$fields}) VALUES ({$placeholders}) ON CONFLICT DO UPDATE SET {$updates}";
+            $sql = "INSERT INTO {$safeTable} ({$fields}) VALUES ({$placeholders}) ON CONFLICT ({$conflictSql}) DO UPDATE SET {$updates}";
         } else {
             $updates = implode(', ', array_map(static fn (string $k): string => self::ident($k) . ' = VALUES(' . self::ident($k) . ')', $targetUpdates));
             $sql = "INSERT INTO {$safeTable} ({$fields}) VALUES ({$placeholders}) ON DUPLICATE KEY UPDATE {$updates}";

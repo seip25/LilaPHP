@@ -65,6 +65,7 @@ class Init extends Command
             'public/index.php' => $this->frontController(),
             'cli.php' => $this->cliWrapper(),
             '.env_example' => $this->envTemplate($pkg, $appName, $slug),
+            'app/assets/app.css' => $this->appCssTemplate($root),
             'app/layouts/app.php' => $this->layoutTemplate($appName, $auth),
             'app/pages/index.php' => $this->indexPage($appName, $auth, $withReact),
         ];
@@ -79,6 +80,7 @@ class Init extends Command
         if ($auth === 'full') {
             $files['app/pages/register.php'] = $this->registerPage();
             $files['app/pages/forgot.php'] = $this->forgotPage();
+            $files['app/pages/reset.php'] = $this->resetPage();
         }
 
         foreach ($files as $rel => $content) {
@@ -249,6 +251,32 @@ public/hot
 Thumbs.db
 *.log
 GIT . "\n";
+    }
+
+    private function appCssTemplate(string $root): string
+    {
+        $coreSource = is_dir($root . '/vendor/seip25/lila-php/_core')
+            ? '@source "../../vendor/seip25/lila-php/_core";'
+            : '@source "../../_core";';
+
+        return <<<CSS
+@import "tailwindcss";
+
+@source "../../app";
+{$coreSource}
+@source "../../public/js/bluebird-client.js";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+    --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+}
+
+@layer base {
+    :root { color-scheme: light; }
+    .dark { color-scheme: dark; }
+}
+CSS . "\n";
     }
 
     private function layoutTemplate(string $appName, string $auth): string
@@ -496,6 +524,8 @@ PHP . "\n";
 <?php
 
 use Core\Auth;
+use Core\Mail;
+use Core\Security;
 
 page(['title' => 'Recuperar contraseña', 'robots' => 'noindex']);
 
@@ -505,8 +535,26 @@ if (Auth::check()) {
 
 action('forgot', function () {
     $data = validate(['email' => 'required|email']);
-    \Core\Logger::info('Password reset requested', ['email' => $data['email']]);
-    return ['message' => 'Si el email existe, te enviaremos instrucciones para restablecer tu clave.'];
+    $email = strtolower(trim((string) $data['email']));
+    $user = DB::fetch('SELECT id, name, email FROM users WHERE LOWER(email) = ? AND deleted_at IS NULL LIMIT 1', [$email]);
+
+    if ($user !== null) {
+        $token = Security::signToken([
+            'purpose' => 'password_reset',
+            'uid' => $user['id'],
+            'email' => $user['email'],
+        ], 1800);
+        $link = url('/reset', ['token' => $token]);
+        Mail::send(
+            (string) $user['email'],
+            'Restablecer contraseña · ' . config('APP_NAME', 'LilaPHP'),
+            '<p>Hola ' . e($user['name'] ?? '') . ',</p>'
+            . '<p>Usá este enlace (válido por 30 minutos) para elegir una nueva contraseña:</p>'
+            . '<p><a href="' . e($link) . '">' . e($link) . '</a></p>'
+        );
+    }
+
+    return ['message' => 'Si el email existe, te enviamos un enlace para restablecer tu clave.'];
 });
 ?>
 <div class="mx-auto max-w-sm">
@@ -518,6 +566,57 @@ action('forgot', function () {
         </x-form>
     </x-card>
     <p class="mt-4 text-center text-sm text-zinc-500 dark:text-zinc-400"><a href="/login" class="font-medium text-zinc-900 underline underline-offset-4 dark:text-zinc-100">Volver a ingresar</a></p>
+</div>
+PHP . "\n";
+    }
+
+    private function resetPage(): string
+    {
+        return <<<'PHP'
+<?php
+
+use Core\Auth;
+use Core\Security;
+
+page(['title' => 'Nueva contraseña', 'robots' => 'noindex']);
+
+if (Auth::check()) {
+    redirect('/dashboard');
+}
+
+$token = (string) input('token', '');
+$claims = $token !== '' ? Security::verifyToken($token) : null;
+$validToken = is_array($claims) && ($claims['purpose'] ?? '') === 'password_reset' && !empty($claims['uid']);
+
+action('reset', function () {
+    $token = (string) input('token', '');
+    $claims = $token !== '' ? Security::verifyToken($token) : null;
+    if (!is_array($claims) || ($claims['purpose'] ?? '') !== 'password_reset' || empty($claims['uid'])) {
+        fail('El enlace expiró o es inválido.');
+    }
+
+    $data = validate(['password' => 'required|min_length:8|confirmed']);
+    DB::update('users', ['password' => Security::hashPassword((string) $data['password'])], 'id = ?', [$claims['uid']]);
+    redirect('/login', 'Contraseña actualizada. Ya podés ingresar.');
+});
+?>
+<div class="mx-auto max-w-sm">
+    <h1 class="mb-6 text-center text-2xl font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">Nueva contraseña</h1>
+    <x-card>
+        <?php if (!$validToken): ?>
+            <x-alert type="danger" title="Enlace inválido">Este enlace venció o no es válido. Solicitá uno nuevo.</x-alert>
+            <div class="mt-4">
+                <x-button href="/forgot" variant="secondary" class="w-full">Solicitar nuevo enlace</x-button>
+            </div>
+        <?php else: ?>
+            <x-form action="reset" loading="Actualizando..." :toast="false">
+                <input type="hidden" name="token" value="<?= e($token) ?>">
+                <x-input name="password" label="Nueva contraseña" type="password" autocomplete="new-password" hint="Mínimo 8 caracteres" required />
+                <x-input name="password_confirmation" label="Repetir contraseña" type="password" autocomplete="new-password" required />
+                <x-button type="submit" class="w-full">Guardar contraseña</x-button>
+            </x-form>
+        <?php endif; ?>
+    </x-card>
 </div>
 PHP . "\n";
     }

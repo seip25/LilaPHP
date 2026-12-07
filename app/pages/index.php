@@ -1,7 +1,5 @@
 <?php
 
-use Core\UI;
-
 page([
     'title' => 'LilaPHP · Apps PHP rápidas, livianas y sin build',
     'description' => 'Framework PHP minimalista: páginas en un solo archivo, SPA sin JavaScript, SQLite y deploy en un comando.',
@@ -38,6 +36,12 @@ $features = [
     ['icon' => '🖥️', 'title' => 'También escritorio', 'text' => 'El mismo código PHP corre como app offline con Tauri y SQLite local.'],
     ['icon' => '🪶', 'title' => '~20 MB de RAM', 'text' => 'Sin Node ni Docker en producción. Ideal para muchas apps chicas en un VPS.'],
 ];
+
+$slides = [
+    '<div class="grid h-44 place-items-center rounded-xl border border-zinc-200 bg-zinc-50/70 px-6 text-center dark:border-zinc-800 dark:bg-zinc-900/50"><div><p class="font-mono text-lg font-semibold text-zinc-950 dark:text-zinc-50">&lt;x-carousel /&gt;</p><p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">Deslizamiento nativo con snap y autoplay</p></div></div>',
+    '<div class="grid h-44 place-items-center rounded-xl border border-zinc-200 bg-zinc-50/70 px-6 text-center dark:border-zinc-800 dark:bg-zinc-900/50"><div><p class="font-mono text-lg font-semibold text-zinc-950 dark:text-zinc-50">&lt;x-datatable /&gt;</p><p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">Búsqueda, paginación y tarjetas en móvil</p></div></div>',
+    '<div class="grid h-44 place-items-center rounded-xl border border-zinc-200 bg-zinc-50/70 px-6 text-center dark:border-zinc-800 dark:bg-zinc-900/50"><div><p class="font-mono text-lg font-semibold text-zinc-950 dark:text-zinc-50">&lt;x-form&gt; + action()</p><p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">Validación en el servidor sin recargar</p></div></div>',
+];
 ?>
 <section class="py-12 text-center sm:py-20">
     <span
@@ -53,41 +57,31 @@ $features = [
         Escribí el 90% en PHP. Bluebird se encarga de la navegación sin recarga, formularios, toasts, tablas y modales.
     </p>
     <div class="mt-8 flex flex-wrap justify-center gap-3">
-        <x-button variant="secondary" size="lg">
-            <a href="/panel">Ver panel de ejemplo</a>
-        </x-button>
-        <x-button  variant="outline" size="lg">
-           <a href="https://seip25.github.io/LilaPHP/" >Documentación</a> 
-        </x-button>
-        <?= UI::button('Ver el panel de ejemplo', ['href' => '/panel', 'size' => 'lg']) ?>
-        <?= UI::button('Documentación', ['href' => 'https://seip25.github.io/LilaPHP/', 'variant' => 'secondary', 'size' => 'lg', 'external' => true]) ?>
+        <x-button href="/panel" size="lg" variant="primary">Ver el panel de ejemplo</x-button>
+        <x-button href="https://seip25.github.io/LilaPHP/" variant="outline" size="lg" external>Documentación</x-button>
     </div>
 </section>
 
 <section class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
     <?php foreach ($features as $f): ?>
-        <?= component('feature', $f) ?>
+        <x-feature :icon="$f['icon']" :title="$f['title']" :text="$f['text']" />
     <?php endforeach; ?>
 </section>
 
 <section class="mt-16">
     <h2 class="mb-4 text-xl font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">Componentes desde PHP</h2>
-    <?= UI::carousel([
-        '<div class="grid h-44 place-items-center rounded-xl border border-zinc-200 bg-zinc-50/70 px-6 text-center dark:border-zinc-800 dark:bg-zinc-900/50"><div><p class="font-mono text-lg font-semibold text-zinc-950 dark:text-zinc-50">UI::carousel()</p><p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">Deslizamiento nativo con snap y autoplay</p></div></div>',
-        '<div class="grid h-44 place-items-center rounded-xl border border-zinc-200 bg-zinc-50/70 px-6 text-center dark:border-zinc-800 dark:bg-zinc-900/50"><div><p class="font-mono text-lg font-semibold text-zinc-950 dark:text-zinc-50">UI::datatable()</p><p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">Búsqueda, paginación y tarjetas en móvil</p></div></div>',
-        '<div class="grid h-44 place-items-center rounded-xl border border-zinc-200 bg-zinc-50/70 px-6 text-center dark:border-zinc-800 dark:bg-zinc-900/50"><div><p class="font-mono text-lg font-semibold text-zinc-950 dark:text-zinc-50">UI::form() + action()</p><p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">Validación en el servidor sin recargar</p></div></div>',
-    ], ['autoplay' => true, 'interval' => 3000]) ?>
+    <x-carousel :items="$slides" autoplay :interval="3000" />
 </section>
 
 <section class="mx-auto mt-16 max-w-xl">
-    <?= UI::card('Contacto', function () { ?>
+    <x-card title="Contacto">
         <p class="mb-4">Este formulario se envía sin recargar, valida en el servidor y marca los campos con error. Sin
             JavaScript también funciona.</p>
-        <?= UI::form(['action' => 'contacto', 'reset' => true, 'loading' => 'Enviando...'], function () { ?>
-            <?= UI::input('nombre', 'Nombre', ['required' => true, 'autocomplete' => 'name']) ?>
-            <?= UI::input('email', 'Email', ['type' => 'email', 'required' => true, 'autocomplete' => 'email']) ?>
-            <?= UI::textarea('mensaje', 'Mensaje', ['required' => true]) ?>
-            <?= UI::button('Enviar', ['type' => 'submit']) ?>
-        <?php }) ?>
-    <?php }) ?>
+        <x-form action="contacto" reset loading="Enviando...">
+            <x-input name="nombre" label="Nombre" autocomplete="name" required />
+            <x-input name="email" label="Email" type="email" autocomplete="email" required />
+            <x-textarea name="mensaje" label="Mensaje" required />
+            <x-button type="submit">Enviar</x-button>
+        </x-form>
+    </x-card>
 </section>

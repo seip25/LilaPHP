@@ -2618,6 +2618,7 @@ function bluebird(component, options) {
     if (!dialog) return;
     if (action === "open" && typeof dialog.showModal === "function" && !dialog.open) {
       dialog.showModal();
+      dialog.querySelectorAll("textarea[data-auto-resize]").forEach(resizeTextarea);
     } else if (action === "close" && typeof dialog.close === "function" && dialog.open) {
       dialog.close();
     } else if (action === "toggle") {
@@ -2625,6 +2626,7 @@ function bluebird(component, options) {
         dialog.close();
       } else if (!dialog.open && typeof dialog.showModal === "function") {
         dialog.showModal();
+        dialog.querySelectorAll("textarea[data-auto-resize]").forEach(resizeTextarea);
       }
     }
   }
@@ -2646,6 +2648,78 @@ if (typeof window !== "undefined" && window.Bluebird) {
   window.Bluebird.modal = (id, action = "open") => bluebird("modal", { id, action });
   window.Bluebird.toast = (opts) => bluebird("toast", opts);
   window.Bluebird.snackbar = (opts) => bluebird("snackbar", opts);
+  window.Bluebird.confirm = (message, opts) => showConfirmModal(message, opts);
+}
+
+/**
+ * Resizes an auto-resize textarea without collapsing hidden elements (e.g. inside closed dialogs).
+ * @param {HTMLTextAreaElement} el
+ */
+function resizeTextarea(el) {
+  if (!el || el.offsetParent === null || el.scrollHeight === 0) return;
+  el.style.height = "auto";
+  const minH = parseFloat(getComputedStyle(el).minHeight) || 96;
+  el.style.height = Math.max(el.scrollHeight + 2, minH) + "px";
+}
+
+/**
+ * Shadcn-styled confirmation <dialog> returning a Promise<boolean>.
+ * @param {string} message
+ * @param {{title?: string, confirmText?: string, cancelText?: string, variant?: 'primary'|'danger'}} [options]
+ * @returns {Promise<boolean>}
+ */
+function showConfirmModal(message, options = {}) {
+  return new Promise((resolve) => {
+    let dialog = document.getElementById("bb-confirm-dialog");
+    if (!dialog) {
+      dialog = document.createElement("dialog");
+      dialog.id = "bb-confirm-dialog";
+      dialog.setAttribute("data-bb-modal", "true");
+      dialog.className =
+        "m-auto w-full max-w-sm rounded-xl border border-zinc-200 bg-white p-0 text-zinc-950 shadow-2xl backdrop:bg-black/50 backdrop:backdrop-blur-xs dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-50";
+      document.body.appendChild(dialog);
+    }
+
+    const isEs = lang();
+    const title = options.title || (isEs ? "Confirmar acción" : "Confirm action");
+    const confirmText = options.confirmText || (isEs ? "Confirmar" : "Confirm");
+    const cancelText = options.cancelText || (isEs ? "Cancelar" : "Cancel");
+    const isDanger = options.variant === "danger" || /eliminar|borrar|delete|remove/i.test(String(message));
+
+    const confirmBtnClass = isDanger
+      ? "inline-flex items-center justify-center rounded-md bg-rose-600 px-3.5 py-2 text-xs font-medium text-white shadow-xs hover:bg-rose-600/90 dark:bg-rose-900/90 dark:text-rose-50 dark:hover:bg-rose-900 transition-colors cursor-pointer"
+      : "inline-flex items-center justify-center rounded-md bg-zinc-900 px-3.5 py-2 text-xs font-medium text-zinc-50 shadow-xs hover:bg-zinc-900/90 dark:bg-zinc-50 dark:text-zinc-900 dark:hover:bg-zinc-50/90 transition-colors cursor-pointer";
+
+    dialog.innerHTML = `
+      <div class="p-5">
+        <h3 class="text-base font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">${escapeClientHtml(title)}</h3>
+        <p class="mt-2 text-sm text-zinc-500 dark:text-zinc-400 leading-relaxed">${escapeClientHtml(message)}</p>
+        <div class="mt-5 flex justify-end gap-2">
+          <button type="button" data-bb-confirm-cancel class="inline-flex items-center justify-center rounded-md border border-zinc-200 bg-white px-3.5 py-2 text-xs font-medium text-zinc-900 shadow-xs hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-50 dark:hover:bg-zinc-800/80 transition-colors cursor-pointer">${escapeClientHtml(cancelText)}</button>
+          <button type="button" data-bb-confirm-ok class="${confirmBtnClass}">${escapeClientHtml(confirmText)}</button>
+        </div>
+      </div>
+    `;
+
+    let settled = false;
+    const finish = (val) => {
+      if (settled) return;
+      settled = true;
+      if (dialog.open) dialog.close();
+      resolve(val);
+    };
+
+    dialog.querySelector("[data-bb-confirm-cancel]").addEventListener("click", () => finish(false));
+    dialog.querySelector("[data-bb-confirm-ok]").addEventListener("click", () => finish(true));
+    dialog.addEventListener("cancel", (ev) => {
+      ev.preventDefault();
+      finish(false);
+    }, { once: true });
+    dialog.addEventListener("close", () => finish(false), { once: true });
+
+    dialog.showModal();
+    setTimeout(() => dialog.querySelector("[data-bb-confirm-ok]")?.focus(), 10);
+  });
 }
 
 /**
@@ -3200,10 +3274,18 @@ const DEFAULT_SPINNER_SVG =
 
     const confirmTrigger = e.target.closest("[data-confirm]");
     if (confirmTrigger) {
-      const msg = confirmTrigger.getAttribute("data-confirm") || "Are you sure?";
-      if (!window.confirm(msg)) {
+      if (confirmTrigger.__bb_confirmed__) {
+        confirmTrigger.__bb_confirmed__ = false;
+      } else {
         e.preventDefault();
         e.stopImmediatePropagation();
+        const msg = confirmTrigger.getAttribute("data-confirm") || "Are you sure?";
+        showConfirmModal(msg).then((ok) => {
+          if (ok) {
+            confirmTrigger.__bb_confirmed__ = true;
+            confirmTrigger.click();
+          }
+        });
         return;
       }
     }
@@ -3370,9 +3452,11 @@ const DEFAULT_SPINNER_SVG =
       }
 
       const confirmMsg = bbButton.getAttribute("data-bb-confirm");
-      if (confirmMsg && !window.confirm(confirmMsg)) {
+      if (confirmMsg) {
         e.preventDefault();
-        return;
+        const variant = bbButton.getAttribute("data-bb-btn-action")?.includes("elimin") ? "danger" : "primary";
+        const ok = await showConfirmModal(confirmMsg, { variant });
+        if (!ok) return;
       }
 
       const cfg = bbButton.__bb_btn_config__ || {};
@@ -3616,9 +3700,7 @@ const DEFAULT_SPINNER_SVG =
     }
 
     if (e.target.matches("textarea[data-auto-resize]")) {
-      const textarea = e.target;
-      textarea.style.height = "auto";
-      textarea.style.height = textarea.scrollHeight + 2 + "px";
+      resizeTextarea(e.target);
     }
   });
 
@@ -3674,8 +3756,9 @@ const DEFAULT_SPINNER_SVG =
     if (form.getAttribute("aria-busy") === "true") return;
 
     const confirmMsg = form.getAttribute("data-bb-confirm");
-    if (confirmMsg && !window.confirm(confirmMsg)) {
-      return;
+    if (confirmMsg) {
+      const ok = await showConfirmModal(confirmMsg);
+      if (!ok) return;
     }
 
     const cfg = form.__bb_form_config__ || {};
@@ -4103,10 +4186,7 @@ function initAllDataTables(container = document) {
     initMobileDrawer();
     document.querySelectorAll(".carousel").forEach((c) => initSingleCarousel(c));
     initAllDataTables(document);
-    document.querySelectorAll("textarea[data-auto-resize]").forEach((t) => {
-      t.style.height = "auto";
-      t.style.height = t.scrollHeight + 2 + "px";
-    });
+    document.querySelectorAll("textarea[data-auto-resize]").forEach(resizeTextarea);
     if (window.Bluebird && typeof window.Bluebird.initAllFetch === "function") {
       window.Bluebird.initAllFetch(document);
     }
@@ -4359,7 +4439,7 @@ class ResponsiveDataTable {
           const btn = document.createElement("button");
           btn.type = "button";
           btn.className =
-            "px-2.5 py-1 text-xs font-medium rounded-md border border-zinc-200 bg-white text-zinc-600 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-400 dark:hover:border-rose-900/60 dark:hover:bg-rose-950/50 dark:hover:text-rose-400 transition-colors cursor-pointer";
+            "px-2.5 py-1 text-xs font-medium rounded-md border border-rose-200 bg-rose-50 text-rose-600 hover:border-rose-300 hover:bg-rose-100 dark:border-rose-900/60 dark:bg-rose-950/50 dark:text-rose-400 dark:hover:border-rose-800 dark:hover:bg-rose-950/80 transition-colors cursor-pointer";
           btn.textContent = lang() ? "Eliminar" : "Delete";
           btn.onclick = (e) => this.handleAction("delete", e, item);
           actionsDiv.appendChild(btn);
@@ -4523,7 +4603,12 @@ class ResponsiveDataTable {
     if (!opt) return;
     const id = item.id !== undefined ? item.id : item;
     if (typeof opt === "object") {
-      if (opt.confirm && !window.confirm(String(opt.confirm).replace("{id}", id))) return;
+      if (opt.confirm) {
+        const ok = await showConfirmModal(String(opt.confirm).replace("{id}", id), {
+          variant: type === "delete" ? "danger" : "primary",
+        });
+        if (!ok) return;
+      }
       if (opt.href) {
         const href = String(opt.href).replace(/\{(\w+)\}/g, (_, k) => encodeURIComponent(item[k] ?? ""));
         if (window.Bluebird?.navigate) window.Bluebird.navigate(href);

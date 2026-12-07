@@ -1,7 +1,5 @@
 <?php
 
-use Core\UI;
-
 page([
     'title' => 'Nosotros · LilaPHP',
     'description' => 'La filosofía de LilaPHP: simple, rápido y mantenible.',
@@ -27,20 +25,21 @@ HTML;
     </p>
 
     <div class="mt-8">
-        <?= UI::tabs([
-            'Simple' => $simpleTab,
-            'Rápido' => $rapidoTab,
-            'Portable' => $portableTab,
-        ]) ?>
+        <x-tabs :tabs="['Simple' => $simpleTab, 'Rápido' => $rapidoTab, 'Portable' => $portableTab]" />
     </div>
 
     <div class="mt-8 flex flex-wrap gap-2">
-        <?= UI::button('Abrir modal', ['modal' => 'demo-modal', 'variant' => 'secondary']) ?>
-        <?= UI::button('Success', ['variant' => 'ghost', 'attrs' => ['data-toast' => 'Cambios guardados correctamente.', 'data-toast-title' => 'Listo', 'data-toast-type' => 'success']]) ?>
-        <?= UI::button('Info', ['variant' => 'ghost', 'attrs' => ['data-toast' => 'Hay una nueva versión disponible.', 'data-toast-title' => 'Información', 'data-toast-type' => 'info']]) ?>
-        <?= UI::button('Warning', ['variant' => 'ghost', 'attrs' => ['data-toast' => 'Revisá los datos antes de continuar.', 'data-toast-title' => 'Atención', 'data-toast-type' => 'warning']]) ?>
-        <?= UI::button('Danger', ['variant' => 'ghost', 'attrs' => ['data-toast' => 'No se pudo completar la acción.', 'data-toast-title' => 'Error', 'data-toast-type' => 'danger']]) ?>
+        <x-button modal="demo-modal" variant="outline">Abrir modal</x-button>
+        <x-button variant="ghost" data-toast="Cambios guardados correctamente." data-toast-title="Listo" data-toast-type="success">Success</x-button>
+        <x-button variant="ghost" data-toast="Hay una nueva versión disponible." data-toast-title="Información" data-toast-type="info">Info</x-button>
+        <x-button variant="ghost" data-toast="Revisá los datos antes de continuar." data-toast-title="Atención" data-toast-type="warning">Warning</x-button>
+        <x-button variant="ghost" data-toast="No se pudo completar la acción." data-toast-title="Error" data-toast-type="danger">Danger</x-button>
     </div>
 
-    <?= UI::modal('demo-modal', 'Modal nativo', '<p>Un <code>&lt;dialog&gt;</code> generado con <code>UI::modal()</code>.</p>', UI::button('Cerrar', ['variant' => 'secondary', 'attrs' => ['data-close-modal' => true]])) ?>
+    <x-modal id="demo-modal" title="Modal nativo">
+        <p>Un <code>&lt;dialog&gt;</code> generado con <code>&lt;x-modal&gt;</code>.</p>
+        <div class="mt-5 flex justify-end">
+            <x-button variant="secondary" data-close-modal="true">Cerrar</x-button>
+        </div>
+    </x-modal>
 </article>

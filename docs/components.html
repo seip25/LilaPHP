@@ -3,11 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Componentes UI · LilaPHP</title>
-  <meta name="description" content="Core\UI: formularios, inputs, botones, DataTable responsive, carrusel, modal, drawer, tabs, cards, stats, alertas y paginación desde PHP.">
+  <title>Componentes &lt;x-*&gt; y Core\UI · LilaPHP</title>
+  <meta name="description" content="Guía completa de componentes declarativos &lt;x-*&gt;, props dinámicos, slots, componentes propios y Core\UI en LilaPHP.">
   <link rel="canonical" href="https://seip25.github.io/LilaPHP/components.html">
-  <meta property="og:title" content="Componentes UI · LilaPHP">
-  <meta property="og:description" content="Core\UI: formularios, inputs, botones, DataTable responsive, carrusel, modal, drawer, tabs, cards, stats, alertas y paginación desde PHP.">
+  <meta property="og:title" content="Componentes &lt;x-*&gt; y Core\UI · LilaPHP">
+  <meta property="og:description" content="Guía completa de componentes declarativos &lt;x-*&gt;, props dinámicos, slots, componentes propios y Core\UI en LilaPHP.">
   <meta property="og:image" content="https://seip25.github.io/LilaPHP/assets/lila.png">
   <link rel="icon" href="favicon.ico">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -23,165 +23,283 @@
   <aside class="d-sidebar" id="d-sidebar"></aside>
   <main class="d-main">
     <article class="d-content">
-<h1>Componentes UI</h1>
-<p class="lead">Podés escribir componentes de dos formas equivalentes: con etiquetas declarativas <code>&lt;x-*&gt;</code> (precompiladas y cacheadas en <code>storage/cache/views/</code>) o con llamadas directas a <code>Core\UI</code> (<code>&lt;?= UI::algo(...) ?&gt;</code>). Ambos generan el mismo HTML con Tailwind cableado a <a href="frontend.html">Bluebird</a>.</p>
+<h1>Componentes &lt;x-*&gt;</h1>
+<p class="lead">LilaPHP incluye un precompilador nativo (<code>Core\Template</code>) que transforma etiquetas declarativas <code>&lt;x-*&gt;</code> en componentes UI listos para producción, con estética minimalista y cableados automáticamente a <a href="frontend.html">Bluebird</a>.</p>
 
-<h2 id="x-components">Componentes declarativos &lt;x-*&gt;</h2>
-<p><code>Core\Template</code> traduce etiquetas <code>&lt;x-*&gt;</code> automáticamente antes de ejecutar la vista. Si un archivo PHP no tiene <code>&lt;x-</code>, se ejecuta directo con costo cero. Los bloques <code>&lt;?php ... ?&gt;</code>, <code>&lt;script&gt;</code>, <code>&lt;style&gt;</code>, <code>&lt;pre&gt;</code> y <code>&lt;code&gt;</code> no se alteran.</p>
+<h2 id="como-funciona">Cómo funciona el compilador</h2>
+<p>Antes de ejecutar una vista o componente, <code>Core\Template::compileFile()</code> inspecciona el archivo:</p>
+<ul>
+  <li><strong>Cero costo si no los usás:</strong> si el archivo no contiene <code>&lt;x-</code>, se ejecuta directamente sin compilar ni copiar nada.</li>
+  <li><strong>Caché automática:</strong> los templates compilados se guardan en <code>storage/cache/views/</code> y se recompilan automáticamente cuando cambia la fecha de modificación del archivo origen (o manualmente con <code>php cli.php cache:clear</code>).</li>
+  <li><strong>Zonas protegidas:</strong> el compilador usa el tokenizer de PHP (<code>token_get_all</code>) y nunca toca código dentro de <code>&lt;?php ... ?&gt;</code>, <code>&lt;script&gt;</code>, <code>&lt;style&gt;</code>, <code>&lt;pre&gt;</code> o <code>&lt;code&gt;</code>.</li>
+  <li><strong>Prioridad de resolución:</strong> primero busca un componente tuyo en <code>app/components/</code> y, si no existe, usa los integrados de <code>Core\UI</code> / <code>Core\Vite</code>.</li>
+</ul>
 
+<h2 id="sintaxis">Sintaxis de atributos y slots</h2>
 <div class="code" data-lang="php"><textarea>
-<x-card title="Nuevo cliente">
-    <x-form action="guardar" loading="Guardando..." reset>
-        <x-input name="nombre" label="Nombre" required />
-        <x-input name="email" label="Email" type="email" :value="$email" />
-        <x-select name="plan" label="Plan" :options="['basic' => 'Básico', 'pro' => 'Pro']" />
-        <x-button type="submit" :disabled="$bloqueado">Guardar</x-button>
-    </x-form>
+<!-- 1. Atributos literales (string) -->
+<x-input name="nombre" label="Nombre" placeholder="Ana Pérez" />
+
+<!-- 2. Expresiones PHP dinámicas (:prop="expr") -->
+<x-input name="email" label="Email" type="email" :value="$cliente->email" />
+<x-select name="plan" label="Plan" :options="['basic' => 'Básico', 'pro' => 'Pro']" :value="$plan" />
+
+<!-- 3. Atributos booleanos (equivalen a true) -->
+<x-form action="guardar" reset>
+    <x-input name="titulo" label="Título" required />
+    <x-button type="submit" :disabled="$soloLectura">Guardar</x-button>
+</x-form>
+
+<!-- 4. Slots (etiquetas abiertas con contenido anidado) -->
+<x-card title="Perfil">
+    <p>Cualquier HTML o PHP va directo al $slot del componente.</p>
 </x-card>
 
-<x-datatable :rows="$clientes" :columns="['id' => '#', 'nombre' => 'Nombre']" />
-<x-alert type="info" title="Aviso">Cambios guardados en SQLite.</x-alert>
-<x-badge type="success">Activo</x-badge>
+<!-- 5. Atributos HTML extra (reenviados automáticamente a attrs) -->
+<x-input name="precio" label="Precio" type="number" min="0" step="0.01" data-currency="ARS" />
+<x-button variant="ghost" data-toast="Copiado" data-toast-type="success">Copiar</x-button>
 </textarea></div>
 
 <table>
-  <tr><th>Sintaxis</th><th>Qué hace</th></tr>
-  <tr><td><code>prop="valor"</code></td><td>Atributo de texto literal</td></tr>
-  <tr><td><code>:prop="$expr"</code></td><td>Expresión PHP dinámica (variables, arrays, comparaciones, booleanos)</td></tr>
-  <tr><td><code>required</code>, <code>reset</code>, <code>disabled</code></td><td>Atributo booleano (<code>true</code>)</td></tr>
-  <tr><td><code>&lt;x-admin.sidebar /&gt;</code></td><td>Busca primero <code>app/components/admin/sidebar.php</code> (o <code>index.php</code>) pasando los props como variables locales y <code>$slot</code></td></tr>
-  <tr><td><code>&lt;x-react name="App" :props="$data" /&gt;</code></td><td>Monta una isla React con Vite (ver <a href="frontend.html#react-vite">React + Vite</a>)</td></tr>
+  <tr><th>Sintaxis</th><th>Resultado en PHP</th><th>Notas</th></tr>
+  <tr><td><code>prop="texto"</code></td><td><code>'prop' =&gt; 'texto'</code></td><td>Valor literal de texto</td></tr>
+  <tr><td><code>:prop="$expr"</code></td><td><code>'prop' =&gt; ($expr)</code></td><td>Cualquier expresión PHP válida (variables, arrays, ternarios, llamadas)</td></tr>
+  <tr><td><code>required</code>, <code>reset</code></td><td><code>'required' =&gt; true</code></td><td>Atributo booleano sin valor</td></tr>
+  <tr><td><code>min="0"</code>, <code>data-*</code>, <code>aria-*</code></td><td><code>'attrs' =&gt; ['min' =&gt; '0', ...]</code></td><td>Los atributos HTML desconocidos se reenvían al control interno automáticamente</td></tr>
+  <tr><td><code>&lt;x-carpeta.item /&gt;</code></td><td><code>app/components/carpeta/item.php</code></td><td>Los puntos resuelven subdirectorios (o <code>item/index.php</code>)</td></tr>
 </table>
 
-<p>Etiquetas integradas: <code>x-form</code>, <code>x-input</code>, <code>x-textarea</code>, <code>x-select</code>, <code>x-checkbox</code>, <code>x-button</code>, <code>x-card</code>, <code>x-modal</code>, <code>x-drawer</code>, <code>x-tabs</code>, <code>x-datatable</code>, <code>x-carousel</code>, <code>x-stat</code>, <code>x-alert</code>, <code>x-badge</code>, <code>x-pagination</code>, <code>x-empty</code> y <code>x-react</code>.</p>
+<div class="callout warn"><strong>Comillas en props dinámicos</strong><p>Si usás <code>:prop="..."</code> con comillas dobles afuera, usá comillas simples adentro para strings PHP (ej. <code>:columns="['id' =&gt; '#']"</code>). Si necesitás HTML complejo o comillas dobles en un prop, definí una variable antes (ej. <code>$slides = [...]</code>) y pasala con <code>:items="$slides"</code>.</p></div>
 
-<h2>Core\UI (PHP directo)</h2>
+<h2 id="formularios">Formularios e inputs</h2>
+<p>Los formularios con <code>&lt;x-form&gt;</code> envían por <code>fetch</code> vía Bluebird sin recargar la página, validan en el servidor con <code>validate()</code>, inyectan el token CSRF automáticamente y resaltan los errores de cada campo. También funcionan como POST tradicional si el navegador tiene JS desactivado.</p>
+
 <div class="code" data-lang="php"><textarea>
-<?php use Core\UI; ?>
+<x-form action="guardar" loading="Guardando..." reset>
+    <x-input name="nombre" label="Nombre" autocomplete="name" required />
+    <x-input name="email" label="Email" type="email" autocomplete="email" hint="Usaremos este correo para avisos" />
+    <x-select name="rol" label="Rol" :options="['user' => 'Usuario', 'admin' => 'Admin']" placeholder="Elegí un rol" />
+    <x-textarea name="bio" label="Biografía" :rows="4" />
+    <x-checkbox name="activo" label="Cuenta activa" :checked="(bool) $user->activo" />
+
+    <div class="flex justify-end gap-2">
+        <x-button href="/usuarios" variant="secondary">Cancelar</x-button>
+        <x-button type="submit">Guardar cambios</x-button>
+    </div>
+</x-form>
 </textarea></div>
 
-<div class="callout tip"><strong>Closures como contenido</strong><p>Formularios, modales, cards y tabs aceptan un string o una función. Dentro de la función podés cerrar <code>?&gt;</code> y escribir HTML normal. Si necesitás variables de afuera, pasalas con <code>use ($var)</code>.</p></div>
-
-<h2>Formulario</h2>
-<div class="code" data-lang="php"><textarea>
-<?= UI::form(['action' => 'guardar', 'reset' => true, 'loading' => 'Guardando...'], function () { ?>
-    <?= UI::input('nombre', 'Nombre', ['required' => true, 'placeholder' => 'Ana Pérez']) ?>
-    <?= UI::input('email', 'Email', ['type' => 'email', 'autocomplete' => 'email']) ?>
-    <?= UI::select('plan', 'Plan', ['basic' => 'Básico', 'pro' => 'Pro'], ['placeholder' => 'Elegí uno']) ?>
-    <?= UI::textarea('notas', 'Notas', ['rows' => 3, 'hint' => 'Opcional']) ?>
-    <?= UI::checkbox('acepto', 'Acepto los términos') ?>
-    <?= UI::button('Guardar', ['type' => 'submit']) ?>
-<?php }) ?>
-</textarea></div>
 <table>
-  <tr><th>Opción de <code>UI::form</code></th><th>Descripción</th></tr>
-  <tr><td><code>action</code></td><td>Nombre de la acción de la página (<code>action('guardar', ...)</code>)</td></tr>
-  <tr><td><code>url</code>, <code>method</code></td><td>Enviar a otra URL / verbo (<code>PUT</code>, <code>DELETE</code> usan <code>_method</code>)</td></tr>
-  <tr><td><code>reset</code>, <code>redirect</code>, <code>toast</code>, <code>confirm</code></td><td>Comportamiento al terminar</td></tr>
-  <tr><td><code>partial</code></td><td>Selector donde insertar el HTML devuelto</td></tr>
-  <tr><td><code>files</code></td><td><code>true</code> agrega <code>enctype="multipart/form-data"</code></td></tr>
-  <tr><td><code>class</code>, <code>id</code>, <code>attrs</code></td><td>Atributos extra</td></tr>
+  <tr><th>Etiqueta</th><th>Props principales</th></tr>
+  <tr><td><code>&lt;x-form&gt;</code></td><td><code>action</code>, <code>url</code>, <code>method</code> (<code>POST|PUT|PATCH|DELETE|GET</code>), <code>reset</code>, <code>redirect</code>, <code>toast</code> (<code>:toast="false"</code>), <code>partial</code>, <code>confirm</code>, <code>files</code>, <code>loading</code>, <code>novalidate</code>, <code>class</code></td></tr>
+  <tr><td><code>&lt;x-input&gt;</code></td><td><code>name</code>, <code>label</code>, <code>type</code>, <code>value</code>, <code>placeholder</code>, <code>required</code>, <code>autocomplete</code>, <code>hint</code>, <code>class</code> + cualquier atributo HTML (<code>min</code>, <code>max</code>, <code>step</code>, <code>pattern</code>)</td></tr>
+  <tr><td><code>&lt;x-textarea&gt;</code></td><td><code>name</code>, <code>label</code>, <code>value</code>, <code>rows</code>, <code>placeholder</code>, <code>required</code>, <code>hint</code>, <code>:autoResize="false"</code></td></tr>
+  <tr><td><code>&lt;x-select&gt;</code></td><td><code>name</code>, <code>label</code>, <code>:options="['val' =&gt; 'Texto']"</code>, <code>value</code>, <code>placeholder</code>, <code>required</code>, <code>hint</code></td></tr>
+  <tr><td><code>&lt;x-checkbox&gt;</code></td><td><code>name</code>, <code>label</code>, <code>:checked="$bool"</code>, <code>value</code></td></tr>
 </table>
-<p>Los inputs completan solos el valor anterior (<code>old()</code>) y muestran el error del campo. Opciones comunes: <code>type</code>, <code>value</code>, <code>placeholder</code>, <code>required</code>, <code>hint</code>, <code>class</code>, <code>attrs</code> (ej. <code>['step' => '0.01', 'min' => 0]</code>).</p>
 
-<h2>Botón</h2>
-<div class="code" data-lang="php"><textarea>
-<?= UI::button('Nuevo cliente', ['href' => '/clientes/nuevo']) ?>                 <!-- link -->
-<?= UI::button('Guardar', ['type' => 'submit']) ?>
-<?= UI::button('Eliminar', ['variant' => 'danger', 'action' => 'eliminar',
-    'payload' => ['id' => 5], 'confirm' => '¿Seguro?']) ?>                        <!-- acción -->
-<?= UI::button('Abrir', ['modal' => 'mi-modal', 'variant' => 'secondary']) ?>
-<?= UI::button('Docs', ['href' => 'https://...', 'external' => true, 'variant' => 'ghost', 'size' => 'sm']) ?>
-</textarea></div>
-<p>Variantes: <code>primary</code>, <code>secondary</code>, <code>danger</code>, <code>success</code>, <code>ghost</code>. Tamaños: <code>sm</code>, <code>md</code>, <code>lg</code>. Para usar el estilo en otro elemento: <code>UI::buttonClasses('secondary')</code>.</p>
+<h2 id="botones">Botones y acciones</h2>
+<p><code>&lt;x-button&gt;</code> soporta navegación SPA (<code>href</code>), acciones de servidor sin formulario (<code>action</code>), modales (<code>modal</code>), drawers (<code>drawer</code>) y diálogos de confirmación integrados (<code>confirm</code>).</p>
 
-<h2>DataTable</h2>
-<p>Tabla con búsqueda, paginación y vista de tarjetas en móvil. Se renderiza primero como <code>&lt;table&gt;</code> normal (sirve sin JS y para SEO) y Bluebird la mejora.</p>
 <div class="code" data-lang="php"><textarea>
-<?= UI::datatable($clientes, [
-    'id' => '#',
-    'nombre' => 'Nombre',
-    'saldo' => ['key' => 'saldo', 'label' => 'Saldo', 'numeric' => true],
-], [
-    'rowsPerPage' => 15,
-    'summaryFields' => ['nombre'],                         // título de la tarjeta en móvil
-    'edit' => ['href' => '/clientes/{id}'],               // navega
-    'delete' => ['action' => 'eliminar', 'confirm' => '¿Eliminar #{id}?'],   // acción con {id}
-    'empty' => 'Todavía no hay clientes',
-]) ?>
+<!-- Navegación SPA -->
+<x-button href="/clientes/nuevo">Nuevo cliente</x-button>
+<x-button href="https://docs.ejemplo.com" variant="secondary" external>Documentación</x-button>
+
+<!-- Abrir modal o drawer -->
+<x-button modal="crear-modal" variant="secondary">Abrir modal</x-button>
+<x-button drawer="filtros-drawer" variant="ghost" size="sm">Filtros</x-button>
+
+<!-- Acción directa al servidor sin <form> -->
+<x-button
+    variant="danger"
+    action="eliminar"
+    :payload="['id' => $item->id]"
+    confirm="¿Eliminar este registro?"
+    loading="Eliminando...">
+    Eliminar
+</x-button>
+
+<!-- Disparo declarativo de toast -->
+<x-button variant="ghost" data-toast="Enlace copiado" data-toast-type="info">Copiar</x-button>
 </textarea></div>
-<p><code>$rows</code> puede ser un array de arrays o de modelos. Solo se envían al navegador las columnas declaradas (más <code>id</code>), así no se filtran campos como <code>password</code>.</p>
-<p>La acción de borrar recibe <code>['id' => ...]</code> y, si responde bien, la fila desaparece sin recargar:</p>
+<p>Variantes disponibles: <code>primary</code> (monocromo por defecto), <code>secondary</code> (outline), <code>danger</code>, <code>success</code> y <code>ghost</code>. Tamaños: <code>sm</code>, <code>md</code>, <code>lg</code>.</p>
+
+<h2 id="datatable">DataTable responsive</h2>
+<p><code>&lt;x-datatable&gt;</code> renderiza primero una tabla HTML semántica en el servidor y luego Bluebird la hidrata con búsqueda instantánea, paginación, vista en tarjetas para móvil y botones de editar/eliminar con confirmación integrada.</p>
+
+<div class="code" data-lang="php"><textarea>
+<x-datatable
+    :rows="$clientes"
+    :columns="[
+        'id' => '#',
+        'nombre' => 'Nombre',
+        'saldo' => ['key' => 'saldo', 'label' => 'Saldo', 'numeric' => true],
+    ]"
+    :rowsPerPage="15"
+    :summaryFields="['nombre']"
+    :edit="['href' => '/clientes/{id}']"
+    :delete="['action' => 'eliminar', 'confirm' => '¿Eliminar a #{id}?']"
+    empty="Todavía no hay clientes."
+/>
+</textarea></div>
+
+<div class="callout tip"><strong>Seguridad automática en columnas</strong><p>Solo se serializan hacia el navegador las claves declaradas en <code>:columns</code> (más <code>id</code>), evitando filtrar columnas sensibles como <code>password</code> o tokens aunque pases modelos completos en <code>:rows</code>.</p></div>
+
+<p>La acción <code>eliminar</code> recibe <code>['id' =&gt; ...]</code>; al responder éxito, Bluebird muestra el toast y remueve la fila sin recargar:</p>
 <div class="code" data-lang="php"><textarea>
 action('eliminar', function (array $input) {
-    Cliente::find((int) $input['id'])?->delete();
+    $cliente = Cliente::find((int) ($input['id'] ?? 0));
+    if (!$cliente) fail('No existe.', [], 404);
+    $cliente->delete();
     return ['message' => 'Cliente eliminado'];
 });
 </textarea></div>
-<div class="callout"><strong>¿Miles de filas?</strong><p>La DataTable trabaja en el navegador, ideal hasta unos pocos miles de registros. Para más, paginá en el servidor con <code>Modelo::paginate()</code> + <code>UI::pagination($meta)</code>.</p></div>
 
-<h2>Modal</h2>
+<h2 id="modales-drawers">Modales, Drawers, Tabs y Carrusel</h2>
 <div class="code" data-lang="php"><textarea>
-<?= UI::button('Nueva nota', ['modal' => 'nueva-nota']) ?>
+<!-- Modal nativo (<dialog>) -->
+<x-button modal="nueva-nota">Nueva nota</x-button>
 
-<?= UI::modal('nueva-nota', 'Nueva nota', UI::form(['action' => 'crear'], function () { ?>
-    <?= UI::input('titulo', 'Título', ['required' => true]) ?>
-    <?= UI::button('Guardar', ['type' => 'submit']) ?>
-<?php }), footer: '', size: 'max-w-lg') ?>
+<x-modal id="nueva-nota" title="Nueva nota" size="max-w-lg">
+    <x-form action="crear" loading="Guardando...">
+        <x-input name="title" label="Título" required />
+        <x-textarea name="body" label="Contenido" />
+        <div class="flex justify-end gap-2">
+            <x-button variant="secondary" data-close-modal="true">Cancelar</x-button>
+            <x-button type="submit">Guardar</x-button>
+        </div>
+    </x-form>
+</x-modal>
+
+<!-- Drawer lateral (left | right | top | bottom) -->
+<x-drawer id="filtros-drawer" title="Filtros" side="right">
+    <p>Contenido del panel lateral...</p>
+</x-drawer>
+
+<!-- Tabs -->
+<x-tabs :tabs="['Resumen' => $resumenHtml, 'Actividad' => $actividadHtml]" active="Resumen" />
+
+<!-- Carrusel -->
+<x-carousel :items="$slides" autoplay :interval="4000" />
 </textarea></div>
-<p>Usa <code>&lt;dialog&gt;</code> nativo: accesible, cierra con <kbd>Esc</kbd> y con click afuera. Si la acción hace <code>redirect()</code> a la misma página, el modal se cierra solo al re-renderizar.</p>
 
-<h2>Drawer</h2>
-<div class="code" data-lang="php"><textarea>
-<?= UI::button('Filtros', ['drawer' => 'filtros', 'variant' => 'secondary']) ?>
-<?= UI::drawer('filtros', 'Filtros', '<p>...</p>', side: 'right') ?>   <!-- left | right | top | bottom -->
-</textarea></div>
+<h2 id="feedback">Cards, Stats, Alerts, Badges y Paginación</h2>
+<p><code>&lt;x-alert&gt;</code> y <code>&lt;x-badge&gt;</code> usan la paleta neutra del tema actual (light/dark) con un punto indicador de color según el tipo (<code>success</code>, <code>info</code>, <code>warning</code>, <code>error</code> / <code>danger</code>).</p>
 
-<h2>Tabs</h2>
 <div class="code" data-lang="php"><textarea>
-<?= UI::tabs([
-    'Datos' => fn () => component('cliente-datos', ['cliente' => $cliente]),
-    'Facturas' => '<p>...</p>',
-    'Notas' => function () use ($cliente) { ?> <p><?= e($cliente->notas) ?></p> <?php },
-], active: 'Datos') ?>
-</textarea></div>
-
-<h2>Carrusel</h2>
-<div class="code" data-lang="php"><textarea>
-<?= UI::carousel([
-    ['image' => '/images/slide1.jpg', 'title' => 'Envíos gratis', 'text' => 'En compras mayores a $2000', 'href' => '/promos'],
-    ['image' => '/images/slide2.jpg', 'title' => 'Nueva colección'],
-    '<div class="h-48 grid place-items-center bg-violet-600 text-white rounded-xl">HTML libre</div>',
-], ['autoplay' => true, 'interval' => 4000]) ?>
-</textarea></div>
-<p>Scroll con snap, swipe táctil, arrastre con mouse, indicadores y autoplay que se pausa al pasar el mouse.</p>
-
-<h2>Card, Stat, Alert, Badge</h2>
-<div class="code" data-lang="php"><textarea>
-<?= UI::card('Resumen del mes', '<p>Facturado: $ 125.000</p>', UI::button('Ver detalle', ['href' => '/reportes'])) ?>
+<x-card title="Resumen mensual">
+    <p>Facturado: $ 125.000</p>
+</x-card>
 
 <div class="grid gap-4 sm:grid-cols-3">
-    <?= UI::stat('Ventas', '$ 125.000', 'vs mes anterior', '+12%') ?>
-    <?= UI::stat('Clientes', 342) ?>
-    <?= UI::stat('Pendientes', 7, '', '-3') ?>
+    <x-stat label="Ventas" value="$ 125.000" hint="vs mes anterior" trend="+12%" />
+    <x-stat label="Clientes" :value="$totalClientes" />
+    <x-stat label="Pendientes" :value="$pendientes" trend="-3" />
 </div>
 
-<?= UI::alert('Tu plan vence en 3 días.', 'warning', 'Atención') ?>   <!-- info | success | warning | error -->
-<?= UI::badge('Pagada', 'success') ?>
-<?= UI::empty('No hay facturas todavía.', UI::button('Crear factura', ['href' => '/facturas/nueva'])) ?>
+<x-alert type="warning" title="Atención">Tu certificado vence en 3 días.</x-alert>
+<x-alert type="success">Backup completado sin errores.</x-alert>
+
+<x-badge type="success">Activo</x-badge>
+<x-badge type="info">En revisión</x-badge>
+<x-badge type="warning">Pendiente</x-badge>
+<x-badge type="danger">Vencido</x-badge>
+
+<x-empty message="No hay registros todavía.">
+    <x-button modal="crear-item">Crear el primero</x-button>
+</x-empty>
+
+<!-- Paginación server-side combinada con Modelo::paginate() o TableQuery -->
+<x-pagination :meta="$result['meta']" />
 </textarea></div>
 
-<h2>Paginación de servidor</h2>
+<h2 id="componentes-propios">Componentes propios y composición avanzada</h2>
+<p>Podés crear tus propios componentes en <code>app/components/</code> y usarlos con sintaxis <code>&lt;x-*&gt;</code> en cualquier página, layout o dentro de otro componente:</p>
+
+<div class="code" data-lang="php"><textarea>
+<?php // app/components/ui/section-header.php
+/** @var string $title @var string $subtitle @var string $slot */
+?>
+<div class="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-zinc-200 pb-4 dark:border-zinc-800">
+    <div>
+        <h1 class="text-2xl font-semibold tracking-tight text-zinc-950 dark:text-zinc-50"><?= e($title ?? '') ?></h1>
+        <?php if (!empty($subtitle)): ?>
+            <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400"><?= e($subtitle) ?></p>
+        <?php endif; ?>
+    </div>
+    <?php if ($slot !== ''): ?>
+        <div class="flex items-center gap-2"><?= $slot ?></div>
+    <?php endif; ?>
+</div>
+</textarea></div>
+
+<p>Uso en cualquier página (las subcarpetas se separan con punto):</p>
+<div class="code" data-lang="php"><textarea>
+<x-ui.section-header title="Facturas" subtitle="Emitidas en el período actual">
+    <x-button href="/facturas/exportar" variant="secondary" size="sm">Exportar CSV</x-button>
+    <x-button modal="nueva-factura" size="sm">Nueva factura</x-button>
+</x-ui.section-header>
+</textarea></div>
+
+<div class="callout tip"><strong>Sobrescribir componentes integrados</strong><p>Como <code>Core\Template</code> busca primero en <code>app/components/</code>, si creás <code>app/components/card.php</code> o <code>app/components/alert.php</code>, tu implementación reemplaza automáticamente a <code>&lt;x-card&gt;</code> o <code>&lt;x-alert&gt;</code> en todo el proyecto.</p></div>
+
+<h2 id="receta-crud">Receta completa: CRUD en un archivo</h2>
 <div class="code" data-lang="php"><textarea>
 <?php
-$result = Models\Factura::paginate(['estado' => input('estado')]);   // lee ?page=&per_page=&sort=&order=
+page(['title' => 'Productos', 'layout' => 'admin', 'middleware' => [Middleware\Auth::class]]);
+
+action('crear', function () {
+    $data = validate(['nombre' => 'required|max_length:120', 'precio' => 'required|numeric']);
+    DB::insert('productos', $data);
+    redirect('/panel/productos', 'Producto creado');
+});
+
+action('eliminar', function (array $input) {
+    DB::delete('productos', 'id = ?', [(int) ($input['id'] ?? 0)]);
+    return ['message' => 'Producto eliminado'];
+});
+
+$productos = DB::fetchAll('SELECT id, nombre, precio FROM productos ORDER BY id DESC');
 ?>
-<?= UI::datatable($result['data'], $columnas, ['pagination' => false, 'search' => false]) ?>
-<?= UI::pagination($result['meta']) ?>   <!-- links con data-scroll="false" -->
+<div class="mb-6 flex items-center justify-between">
+    <h1 class="text-2xl font-semibold tracking-tight">Productos</h1>
+    <x-button modal="nuevo-producto">Nuevo</x-button>
+</div>
+
+<?php if ($productos === []): ?>
+    <x-empty message="No hay productos cargados.">
+        <x-button modal="nuevo-producto">Agregar el primero</x-button>
+    </x-empty>
+<?php else: ?>
+    <x-datatable
+        :rows="$productos"
+        :columns="['id' => '#', 'nombre' => 'Nombre', 'precio' => ['key' => 'precio', 'label' => 'Precio', 'numeric' => true]]"
+        :summaryFields="['nombre']"
+        :edit="['href' => '/panel/productos/{id}']"
+        :delete="['action' => 'eliminar', 'confirm' => '¿Eliminar producto #{id}?']"
+    />
+<?php endif; ?>
+
+<x-modal id="nuevo-producto" title="Nuevo producto">
+    <x-form action="crear" loading="Guardando...">
+        <x-input name="nombre" label="Nombre" required />
+        <x-input name="precio" label="Precio" type="number" step="0.01" min="0" required />
+        <div class="flex justify-end gap-2">
+            <x-button variant="secondary" data-close-modal="true">Cancelar</x-button>
+            <x-button type="submit">Guardar</x-button>
+        </div>
+    </x-form>
+</x-modal>
 </textarea></div>
 
-<h2>Tus propios componentes</h2>
-<p>Para HTML propio y reutilizable usá archivos en <code>app/components</code> y <code>component('nombre', $props)</code> (ver <a href="pages.html#componentes-propios">Páginas</a>). Para atributos, <code>UI::attrs(['class' => 'x', 'disabled' => true])</code> arma el string escapado.</p>
+<h2 id="core-ui">Uso equivalente con Core\UI (PHP directo)</h2>
+<p>Todas las etiquetas integradas delegan en <code>Core\UI</code>, por lo que podés usar llamadas PHP directas cuando construyas HTML dinámicamente desde helpers o servicios:</p>
+<div class="code" data-lang="php"><textarea>
+<?php use Core\UI; ?>
+<?= UI::card('Título', fn () => UI::button('Guardar', ['type' => 'submit'])) ?>
+<?= UI::attrs(['class' => 'px-3', 'disabled' => true]) ?>
+</textarea></div>
     </article>
   </main>
   <aside class="d-toc" id="d-toc"></aside>

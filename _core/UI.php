@@ -97,10 +97,11 @@ class UI
         $sizes = ['sm' => 'px-3 py-1.5 text-xs', 'md' => 'px-4 py-2 text-sm', 'lg' => 'px-5 py-2.5 text-sm'];
         $variants = [
             'primary' => 'bg-zinc-900 text-zinc-50 hover:bg-zinc-900/90 shadow-xs dark:bg-zinc-50 dark:text-zinc-900 dark:hover:bg-zinc-50/90',
-            'secondary' => 'border border-zinc-200 bg-white text-zinc-900 hover:bg-zinc-100 shadow-xs dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-50 dark:hover:bg-zinc-800/80',
+            'secondary' => 'bg-zinc-100 text-zinc-900 hover:bg-zinc-300 shadow-xs dark:bg-zinc-950 dark:text-zinc-50 dark:hover:bg-zinc-800/80',
             'danger' => 'bg-rose-600 text-white hover:bg-rose-600/90 shadow-xs dark:bg-rose-900/90 dark:text-rose-50 dark:hover:bg-rose-900',
             'success' => 'bg-emerald-600 text-white hover:bg-emerald-600/90 shadow-xs dark:bg-emerald-900/90 dark:text-emerald-50 dark:hover:bg-emerald-900',
             'ghost' => 'text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950 dark:text-zinc-400 dark:hover:bg-zinc-800/80 dark:hover:text-zinc-50',
+            'outline'=> 'border border-zinc-200 bg-white text-zinc-900 hover:bg-zinc-100 shadow-xs dark:border-zinc-800 dark:bg-zinc-800 dark:text-zinc-50 dark:hover:bg-zinc-800/80',
         ];
         return $base . ' ' . ($sizes[$size] ?? $sizes['md']) . ' ' . ($variants[$variant] ?? $variants['primary']);
     }
@@ -197,7 +198,7 @@ class UI
             'placeholder' => $o['placeholder'] ?? null,
             'required' => !empty($o['required']) ? true : null,
             'data-auto-resize' => ($o['autoResize'] ?? true) ? true : null,
-            'class' => trim(self::inputClasses() . ' ' . ($o['class'] ?? '')),
+            'class' => trim(self::inputClasses() . ' min-h-24 ' . ($o['class'] ?? '')),
         ] + (array) ($o['attrs'] ?? []);
 
         return self::field($name, $label, $id, '<textarea' . self::attrs($attrs) . '>' . e($value) . '</textarea>', $o);

@@ -1,7 +1,6 @@
 <?php
 
 use Core\Auth;
-use Core\UI;
 use Models\Note;
 
 page([
@@ -37,31 +36,32 @@ $notes = array_map(static fn (Note $n) => [
 <div class="mb-6 flex flex-wrap items-center justify-between gap-3">
     <div>
         <h1 class="text-2xl font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">Notas</h1>
-        <p class="text-sm text-zinc-500 dark:text-zinc-400">CRUD completo con <code>action()</code>, <code>UI::datatable()</code> y <code>UI::modal()</code>.</p>
+        <p class="text-sm text-zinc-500 dark:text-zinc-400">CRUD completo con <code>action()</code>, <code>&lt;x-datatable&gt;</code> y <code>&lt;x-modal&gt;</code>.</p>
     </div>
-    <?= UI::button('Nueva nota', ['modal' => 'nueva-nota']) ?>
+    <x-button modal="nueva-nota">Nueva nota</x-button>
 </div>
 
 <?php if ($notes === []): ?>
-    <?= UI::empty('Todavía no tenés notas.', UI::button('Crear la primera', ['modal' => 'nueva-nota'])) ?>
+    <x-empty message="Todavía no tenés notas.">
+        <x-button modal="nueva-nota">Crear la primera</x-button>
+    </x-empty>
 <?php else: ?>
-    <?= UI::datatable($notes, [
-        'id' => '#',
-        'title' => 'Título',
-        'estado' => 'Estado',
-        'created_at' => 'Creada',
-    ], [
-        'summaryFields' => ['title'],
-        'edit' => ['href' => '/panel/notas/{id}'],
-        'delete' => ['action' => 'eliminar', 'confirm' => '¿Eliminar la nota #{id}?'],
-    ]) ?>
+    <x-datatable
+        :rows="$notes"
+        :columns="['id' => '#', 'title' => 'Título', 'estado' => 'Estado', 'created_at' => 'Creada']"
+        :summaryFields="['title']"
+        :edit="['href' => '/panel/notas/{id}']"
+        :delete="['action' => 'eliminar', 'confirm' => '¿Eliminar la nota #{id}?']"
+    />
 <?php endif; ?>
 
-<?= UI::modal('nueva-nota', 'Nueva nota', UI::form(['action' => 'crear', 'loading' => 'Guardando...'], function () { ?>
-    <?= UI::input('title', 'Título', ['required' => true]) ?>
-    <?= UI::textarea('body', 'Contenido') ?>
-    <div class="flex justify-end gap-2">
-        <?= UI::button('Cancelar', ['variant' => 'secondary', 'attrs' => ['data-close-modal' => true]]) ?>
-        <?= UI::button('Guardar', ['type' => 'submit']) ?>
-    </div>
-<?php })) ?>
+<x-modal id="nueva-nota" title="Nueva nota">
+    <x-form action="crear" loading="Guardando...">
+        <x-input name="title" label="Título" required />
+        <x-textarea name="body" label="Contenido" />
+        <div class="flex justify-end gap-2">
+            <x-button variant="secondary" data-close-modal="true">Cancelar</x-button>
+            <x-button type="submit">Guardar</x-button>
+        </div>
+    </x-form>
+</x-modal>

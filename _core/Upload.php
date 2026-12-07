@@ -14,6 +14,8 @@ namespace Core;
  */
 class Upload
 {
+    private static ?string $lastError = null;
+
     private static array $defaultAllowedMimes = [
         'image/jpeg'      => 'jpg',
         'image/png'       => 'png',
@@ -22,6 +24,16 @@ class Upload
         'image/webp'      => 'webp',
         'application/pdf' => 'pdf'
     ];
+
+    public static function reset(): void
+    {
+        self::$lastError = null;
+    }
+
+    public static function lastError(): ?string
+    {
+        return self::$lastError;
+    }
 
     /**
      * Safely processes and saves an uploaded file (`$_FILES['key']`).
@@ -38,24 +50,30 @@ class Upload
         ?array $allowedMimes = null,
         int $maxSizeMax = 10485760
     ): string|false {
+        self::$lastError = null;
+
         if (!isset($file['tmp_name'], $file['error'], $file['size']) || $file['error'] !== UPLOAD_ERR_OK) {
-            Logger::warning('Upload failure: invalid file structure or upload error code ' . ($file['error'] ?? 'unknown'));
+            self::$lastError = 'Invalid upload or upload error code ' . ($file['error'] ?? 'unknown');
+            Logger::warning('Upload failure: ' . self::$lastError);
             return false;
         }
 
         if ($file['size'] > $maxSizeMax || $file['size'] <= 0) {
-            Logger::warning("Upload rejected: size ({$file['size']} bytes) exceeds maximum limit ({$maxSizeMax} bytes).");
+            self::$lastError = "File size ({$file['size']} bytes) is empty or exceeds {$maxSizeMax} bytes.";
+            Logger::warning('Upload rejected: ' . self::$lastError);
             return false;
         }
 
         $tmpPath = (string) $file['tmp_name'];
         if (!is_uploaded_file($tmpPath)) {
-            Logger::error('Upload security warning: file is not a legitimate HTTP POST upload (`is_uploaded_file` check failed).');
+            self::$lastError = 'File is not a legitimate HTTP POST upload.';
+            Logger::error('Upload security warning: ' . self::$lastError);
             return false;
         }
 
         $finfo = finfo_open(FILEINFO_MIME_TYPE);
         if ($finfo === false) {
+            self::$lastError = 'Unable to initialize MIME inspection.';
             return false;
         }
         $realMime = finfo_file($finfo, $tmpPath);
@@ -63,7 +81,8 @@ class Upload
 
         $allowed = $allowedMimes ?? self::$defaultAllowedMimes;
         if (!isset($allowed[$realMime])) {
-            Logger::warning("Upload rejected: unallowed real MIME type `{$realMime}`.");
+            self::$lastError = "Disallowed MIME type `{$realMime}`.";
+            Logger::warning('Upload rejected: ' . self::$lastError);
             return false;
         }
 
@@ -71,7 +90,8 @@ class Upload
 
         $chunk = file_get_contents($tmpPath, false, null, 0, 8192);
         if ($chunk !== false && (stripos($chunk, '<?php') !== false || stripos($chunk, '<?=') !== false || stripos($chunk, '<script') !== false)) {
-            Logger::error('Upload security blocked: PHP or Script payload detected inside file bytes!');
+            self::$lastError = 'Executable PHP or script payload detected inside file.';
+            Logger::error('Upload security blocked: ' . self::$lastError);
             @unlink($tmpPath);
             return false;
         }
@@ -88,7 +108,45 @@ class Upload
             return $newFilename;
         }
 
+        self::$lastError = 'Failed to move uploaded file to storage.';
         return false;
+    }
+
+    /**
+     * Safely serves an uploaded file from storage (prevents path traversal and forces nosniff).
+     */
+    public static function serve(string $filename, ?string $directory = null, bool $download = false): never
+    {
+        $cleanName = basename($filename);
+        $dir = rtrim($directory ?? Config::storage('uploads'), '/');
+        $path = "{$dir}/{$cleanName}";
+
+        if ($cleanName === '' || !is_file($path) || !is_readable($path)) {
+            View::error(404, 'File not found.');
+        }
+
+        $finfo = finfo_open(FILEINFO_MIME_TYPE);
+        $mime = $finfo !== false ? (finfo_file($finfo, $path) ?: 'application/octet-stream') : 'application/octet-stream';
+        if ($finfo !== false) {
+            finfo_close($finfo);
+        }
+
+        Response::discardOutput();
+        if (!headers_sent()) {
+            http_response_code(200);
+            header('Content-Type: ' . $mime);
+            header('Content-Length: ' . (string) filesize($path));
+            header('X-Content-Type-Options: nosniff');
+            header('Cache-Control: private, max-age=3600');
+            $disposition = $download ? 'attachment' : 'inline';
+            header('Content-Disposition: ' . $disposition . '; filename="' . str_replace('"', '', $cleanName) . '"');
+        }
+
+        if (Request::getMethod() !== 'HEAD') {
+            readfile($path);
+        }
+
+        throw new HaltResponse();
     }
 
     /**

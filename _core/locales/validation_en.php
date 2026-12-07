@@ -28,4 +28,5 @@ return [
     'base64' => "Field ':field' must be a valid Base64 string",
     'unique' => "The ':field' has already been taken",
     'exists' => "The selected ':field' is invalid",
+    'in' => "Field ':field' must be one of: :values",
 ];

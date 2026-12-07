@@ -9,6 +9,34 @@ namespace Core;
  */
 class Security
 {
+    private static ?string $cspNonce = null;
+
+    public static function reset(): void
+    {
+        self::$cspNonce = null;
+    }
+
+    /**
+     * Per-request CSP nonce (compatible with Bluebird's `getPageNonce()`).
+     */
+    public static function cspNonce(): string
+    {
+        return self::$cspNonce ??= base64_encode(random_bytes(16));
+    }
+
+    /**
+     * Sends a Content-Security-Policy header using the current request nonce.
+     */
+    public static function applyCsp(?string $policy = null): void
+    {
+        if (headers_sent()) {
+            return;
+        }
+        $nonce = self::cspNonce();
+        $policy ??= "default-src 'self'; script-src 'self' 'nonce-{$nonce}' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'self'";
+        header('Content-Security-Policy: ' . $policy);
+    }
+
     /**
      * Defensive headers sent with every dynamic response.
      */
@@ -189,6 +217,46 @@ class Security
             }
         }
         return hash('sha256', $key, true);
+    }
+
+    /**
+     * Creates a signed, expiring token (HMAC-SHA256 using APP_KEY) for password resets, email verification, etc.
+     *
+     * @param array<string, mixed> $payload
+     */
+    public static function signToken(array $payload, int $ttlSeconds = 3600): string
+    {
+        $payload['exp'] = time() + max(1, $ttlSeconds);
+        $encoded = rtrim(strtr(base64_encode((string) json_encode($payload, JSON_UNESCAPED_UNICODE)), '+/', '-_'), '=');
+        $sig = rtrim(strtr(base64_encode(hash_hmac('sha256', $encoded, self::key(), true)), '+/', '-_'), '=');
+        return $encoded . '.' . $sig;
+    }
+
+    /**
+     * Verifies a token created by `signToken()` and returns its payload or null if invalid/expired.
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function verifyToken(string $token): ?array
+    {
+        $parts = explode('.', $token, 2);
+        if (count($parts) !== 2) {
+            return null;
+        }
+        [$encoded, $sig] = $parts;
+        $expected = rtrim(strtr(base64_encode(hash_hmac('sha256', $encoded, self::key(), true)), '+/', '-_'), '=');
+        if (!hash_equals($expected, $sig)) {
+            return null;
+        }
+        $raw = base64_decode(strtr($encoded, '-_', '+/'), true);
+        if ($raw === false) {
+            return null;
+        }
+        $data = json_decode($raw, true);
+        if (!is_array($data) || !isset($data['exp']) || (int) $data['exp'] < time()) {
+            return null;
+        }
+        return $data;
     }
 
     /**

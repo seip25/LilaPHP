@@ -28,4 +28,5 @@ return [
     'base64' => "El campo ':field' debe ser una cadena Base64 válida",
     'unique' => "El valor de ':field' ya está registrado",
     'exists' => "El valor seleccionado en ':field' no es válido",
+    'in' => "El campo ':field' debe ser uno de: :values",
 ];

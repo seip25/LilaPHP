@@ -16,10 +16,10 @@ $user = \Core\Auth::user();
         <div class="ml-auto flex items-center gap-2">
             <button type="button" data-toggle="theme" class="rounded-md p-2 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-950 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-50 transition-colors cursor-pointer" aria-label="Cambiar tema">◐</button>
             <?php if ($user): ?>
-                <?= \Core\UI::button('Panel', ['href' => '/panel', 'size' => 'sm']) ?>
+                <x-button href="/panel" size="sm">Panel</x-button>
             <?php else: ?>
-                <?= \Core\UI::button('Ingresar', ['href' => '/login', 'variant' => 'ghost', 'size' => 'sm']) ?>
-                <?= \Core\UI::button('Crear cuenta', ['href' => '/register', 'size' => 'sm']) ?>
+                <x-button href="/login" variant="ghost" size="sm">Ingresar</x-button>
+                <x-button href="/register" size="sm">Crear cuenta</x-button>
             <?php endif; ?>
         </div>
     </nav>

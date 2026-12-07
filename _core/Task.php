@@ -23,6 +23,7 @@ class Task
 {
     private const REDIS_KEY = 'jobs';
     private const TABLE = 'lila_jobs';
+    private const FAILED_TABLE = 'lila_failed_jobs';
 
     /**
      * Queues a job. `$delay` postpones it (seconds).
@@ -81,18 +82,26 @@ class Task
             }
 
             $ok = false;
+            $lastError = '';
             try {
                 $ok = $handler !== null
                     ? $handler($job['job'], $job['payload']) !== false
                     : self::execute($job['job'], $job['payload']);
+                if (!$ok) {
+                    $lastError = 'Job returned false';
+                }
             } catch (\Throwable $e) {
-                Logger::error("Job `{$job['job']}` failed: " . $e->getMessage());
+                $lastError = $e->getMessage();
+                Logger::error("Job `{$job['job']}` failed: " . $lastError);
             }
 
             if (!$ok && $job['attempts'] + 1 < $maxAttempts) {
                 self::retry($job, $useRedis);
             } elseif (!$ok) {
                 Logger::error("Job `{$job['job']}` discarded after {$maxAttempts} attempts.", ['payload' => $job['payload']]);
+                if (!$useRedis) {
+                    self::recordFailure($job, $lastError);
+                }
             }
 
             $processed++;
@@ -126,6 +135,17 @@ class Task
     {
         self::ensureTable();
         return (int) Database::fetchColumn('SELECT COUNT(*) FROM ' . self::TABLE);
+    }
+
+    /**
+     * Returns failed jobs recorded after exhausting retries.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public static function failed(int $limit = 50): array
+    {
+        self::ensureFailedTable();
+        return Database::fetchAll('SELECT * FROM ' . self::FAILED_TABLE . ' ORDER BY id DESC LIMIT ' . max(1, $limit));
     }
 
     /**
@@ -207,6 +227,45 @@ class Task
             attempts INT NOT NULL DEFAULT 0,
             available_at INT NOT NULL,
             created_at INT NOT NULL
+        )");
+        $done = true;
+    }
+
+    /**
+     * @param array{job: string, payload: array<string, mixed>, attempts: int} $job
+     */
+    private static function recordFailure(array $job, string $error): void
+    {
+        try {
+            self::ensureFailedTable();
+            Database::insert(self::FAILED_TABLE, [
+                'job' => $job['job'],
+                'payload' => json_encode($job['payload'], JSON_UNESCAPED_UNICODE),
+                'error' => mb_substr($error, 0, 2000),
+                'failed_at' => time(),
+            ]);
+        } catch (\Throwable $e) {
+            Logger::error('Failed to record failed job: ' . $e->getMessage());
+        }
+    }
+
+    private static function ensureFailedTable(): void
+    {
+        static $done = false;
+        if ($done) {
+            return;
+        }
+        $pk = match (Config::$DB_TYPE) {
+            'sqlite' => 'INTEGER PRIMARY KEY AUTOINCREMENT',
+            'pgsql' => 'SERIAL PRIMARY KEY',
+            default => 'INT AUTO_INCREMENT PRIMARY KEY',
+        };
+        Database::query('CREATE TABLE IF NOT EXISTS ' . self::FAILED_TABLE . " (
+            id {$pk},
+            job VARCHAR(190) NOT NULL,
+            payload TEXT NOT NULL,
+            error TEXT NOT NULL,
+            failed_at INT NOT NULL
         )");
         $done = true;
     }

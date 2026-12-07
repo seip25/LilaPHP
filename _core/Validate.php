@@ -138,7 +138,7 @@ class Validate
             'length' => mb_strlen((string)$value) !== (int)$parameter ? self::formatMessage($messages['length'] ?? "Exact length :length required", $field, ['length' => $parameter]) : null,
             'min' => (is_numeric($value) ? (float)$value : mb_strlen((string)$value)) < (float)$parameter ? self::formatMessage($messages['min'] ?? "Minimum value :min", $field, ['min' => $parameter]) : null,
             'max' => (is_numeric($value) ? (float)$value : mb_strlen((string)$value)) > (float)$parameter ? self::formatMessage($messages['max'] ?? "Maximum value :max", $field, ['max' => $parameter]) : null,
-            'in' => !in_array((string)$value, explode(',', (string)$parameter), true) ? self::formatMessage("Field ':field' must be one of: {$parameter}", $field) : null,
+            'in' => !in_array((string)$value, explode(',', (string)$parameter), true) ? self::formatMessage($messages['in'] ?? "Field ':field' must be one of: :values", $field, ['values' => (string) $parameter]) : null,
             'regex' => preg_match((string)$parameter, (string)$value) !== 1 ? self::formatMessage($messages['regex'] ?? "Invalid format", $field) : null,
             'json' => !is_string($value) || (function_exists('json_validate') ? !json_validate($value) : (json_decode($value) === null && json_last_error() !== JSON_ERROR_NONE)) ? self::formatMessage($messages['json'] ?? "Invalid JSON", $field) : null,
             'date' => strtotime((string)$value) === false ? self::formatMessage($messages['date'] ?? "Invalid date", $field) : null,

@@ -1,7 +1,6 @@
 <?php
 
 use Core\Auth;
-use Core\UI;
 use Models\Note;
 
 /** @var string $id Route parameter from the file name [id].php (also param('id')). */
@@ -25,12 +24,12 @@ action('guardar', function () use ($note) {
 <h1 class="mt-2 mb-6 text-2xl font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">Editar nota #<?= e($note->id) ?></h1>
 
 <div class="max-w-2xl">
-    <?= UI::card('', function () use ($note) { ?>
-        <?= UI::form(['action' => 'guardar', 'loading' => 'Guardando...'], function () use ($note) { ?>
-            <?= UI::input('title', 'Título', ['value' => $note->title, 'required' => true]) ?>
-            <?= UI::textarea('body', 'Contenido', ['value' => $note->body]) ?>
-            <?= UI::checkbox('done', 'Completada', ['checked' => (bool) $note->done]) ?>
-            <?= UI::button('Guardar cambios', ['type' => 'submit']) ?>
-        <?php }) ?>
-    <?php }) ?>
+    <x-card>
+        <x-form action="guardar" loading="Guardando...">
+            <x-input name="title" label="Título" :value="$note->title" required />
+            <x-textarea name="body" label="Contenido" :value="$note->body" />
+            <x-checkbox name="done" label="Completada" :checked="(bool) $note->done" />
+            <x-button type="submit">Guardar cambios</x-button>
+        </x-form>
+    </x-card>
 </div>

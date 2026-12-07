@@ -132,11 +132,13 @@ abstract class Model implements JsonSerializable
     public static function find(int|string $id, bool $withTrashed = false): ?static
     {
         $instance = new static();
-        $whereClause = "`{$instance->primaryKey}` = ?";
+        $qTable = Database::ident($instance->table);
+        $qPk = Database::ident($instance->primaryKey);
+        $whereClause = "{$qPk} = ?";
         if ($instance->softDelete && !$withTrashed) {
-            $whereClause .= ' AND `deleted_at` IS NULL';
+            $whereClause .= ' AND ' . Database::ident('deleted_at') . ' IS NULL';
         }
-        $sql = "SELECT * FROM `{$instance->table}` WHERE {$whereClause} LIMIT 1";
+        $sql = "SELECT * FROM {$qTable} WHERE {$whereClause} LIMIT 1";
         $row = Database::fetch($sql, [$id]);
 
         return $row !== null ? (new static($row)) : null;
@@ -151,13 +153,14 @@ abstract class Model implements JsonSerializable
     public static function all(string $where = '1=1', array $params = [], bool $withTrashed = false, ?int $limit = null): array
     {
         $instance = new static();
+        $qTable = Database::ident($instance->table);
         [$whereCore, $trailingClauses] = static::extractClauses($where);
 
         $whereClause = "({$whereCore})";
         if ($instance->softDelete && !$withTrashed) {
-            $whereClause .= ' AND `deleted_at` IS NULL';
+            $whereClause .= ' AND ' . Database::ident('deleted_at') . ' IS NULL';
         }
-        $sql = "SELECT * FROM `{$instance->table}` WHERE {$whereClause}{$trailingClauses}";
+        $sql = "SELECT * FROM {$qTable} WHERE {$whereClause}{$trailingClauses}";
         if ($limit !== null) {
             $sql .= ' LIMIT ' . max(0, $limit);
         }
@@ -186,10 +189,11 @@ abstract class Model implements JsonSerializable
     public static function onlyTrashed(string $where = '1=1', array $params = []): array
     {
         $instance = new static();
+        $qTable = Database::ident($instance->table);
         [$whereCore, $trailingClauses] = static::extractClauses($where);
 
-        $whereClause = "({$whereCore}) AND `deleted_at` IS NOT NULL";
-        $sql = "SELECT * FROM `{$instance->table}` WHERE {$whereClause}{$trailingClauses}";
+        $whereClause = "({$whereCore}) AND " . Database::ident('deleted_at') . ' IS NOT NULL';
+        $sql = "SELECT * FROM {$qTable} WHERE {$whereClause}{$trailingClauses}";
         $rows = Database::fetchAll($sql, $params);
 
         return array_map(static fn (array $row): static => new static($row), $rows);
@@ -224,7 +228,7 @@ abstract class Model implements JsonSerializable
             if (in_array('updated_at', $columns, true)) {
                 $data['updated_at'] = date('Y-m-d H:i:s');
             }
-            $updated = Database::update($this->table, $data, "`{$pk}` = ?", [$id]);
+            $updated = Database::update($this->table, $data, Database::ident($pk) . ' = ?', [$id]);
             return $updated >= 0;
         }
 
@@ -266,19 +270,19 @@ abstract class Model implements JsonSerializable
         $params = [];
 
         if ($instance->softDelete && !$withTrashed) {
-            $where[] = '`deleted_at` IS NULL';
+            $where[] = Database::ident('deleted_at') . ' IS NULL';
         }
 
         $startDate = Request::input('start_date', Request::input('created_at_from'));
         $endDate = Request::input('end_date', Request::input('created_at_to'));
 
         if (!empty($startDate)) {
-            $where[] = '`created_at` >= ?';
+            $where[] = Database::ident('created_at') . ' >= ?';
             $params[] = $startDate . (strlen((string) $startDate) === 10 ? ' 00:00:00' : '');
         }
 
         if (!empty($endDate)) {
-            $where[] = '`created_at` <= ?';
+            $where[] = Database::ident('created_at') . ' <= ?';
             $params[] = $endDate . (strlen((string) $endDate) === 10 ? ' 23:59:59' : '');
         }
 
@@ -286,13 +290,13 @@ abstract class Model implements JsonSerializable
             if (is_array($val) && !empty($val)) {
                 $cleanCol = preg_replace('/[^a-zA-Z0-9_]/', '', (string) $col);
                 $placeholders = implode(', ', array_fill(0, count($val), '?'));
-                $where[] = "`{$cleanCol}` IN ({$placeholders})";
+                $where[] = Database::ident($cleanCol) . " IN ({$placeholders})";
                 foreach ($val as $v) {
                     $params[] = $v;
                 }
             } elseif ($val !== null && $val !== '' && !is_array($val)) {
                 $cleanCol = preg_replace('/[^a-zA-Z0-9_]/', '', (string) $col);
-                $where[] = "`{$cleanCol}` = ?";
+                $where[] = Database::ident($cleanCol) . ' = ?';
                 $params[] = $val;
             }
         }
@@ -300,12 +304,14 @@ abstract class Model implements JsonSerializable
         $whereClause = implode(' AND ', $where);
         $cacheKey = "paginate:{$table}:" . md5($whereClause . json_encode($params) . "{$sort}:{$order}:{$page}:{$perPage}");
 
-        $executor = static function () use ($table, $whereClause, $params, $sort, $order, $perPage, $offset, $page): array {
-            $countSql = "SELECT COUNT(*) as total FROM `{$table}` WHERE {$whereClause}";
+        $qTable = Database::ident($table);
+        $qSort = Database::ident($sort);
+        $executor = static function () use ($qTable, $whereClause, $params, $qSort, $order, $perPage, $offset, $page): array {
+            $countSql = "SELECT COUNT(*) as total FROM {$qTable} WHERE {$whereClause}";
             $countRow = Database::fetch($countSql, $params);
             $total = (int) ($countRow['total'] ?? 0);
 
-            $dataSql = "SELECT * FROM `{$table}` WHERE {$whereClause} ORDER BY `{$sort}` {$order} LIMIT {$perPage} OFFSET {$offset}";
+            $dataSql = "SELECT * FROM {$qTable} WHERE {$whereClause} ORDER BY {$qSort} {$order} LIMIT {$perPage} OFFSET {$offset}";
             $rows = Database::fetchAll($dataSql, $params);
 
             return [
@@ -335,14 +341,15 @@ abstract class Model implements JsonSerializable
             return false;
         }
 
+        $qPk = Database::ident($pk);
         if ($this->softDelete && !$force) {
             $now = date('Y-m-d H:i:s');
             $this->deleted_at = $now;
             $this->attributes['deleted_at'] = $now;
-            return Database::update($this->table, ['deleted_at' => $now], "`{$pk}` = ?", [$id]) >= 0;
+            return Database::update($this->table, ['deleted_at' => $now], "{$qPk} = ?", [$id]) >= 0;
         }
 
-        return Database::delete($this->table, "`{$pk}` = ?", [$id]) > 0;
+        return Database::delete($this->table, "{$qPk} = ?", [$id]) > 0;
     }
 
     public function forceDelete(): bool
@@ -363,7 +370,7 @@ abstract class Model implements JsonSerializable
 
         $this->deleted_at = null;
         $this->attributes['deleted_at'] = null;
-        return Database::update($this->table, ['deleted_at' => null], "`{$pk}` = ?", [$id]) >= 0;
+        return Database::update($this->table, ['deleted_at' => null], Database::ident($pk) . ' = ?', [$id]) >= 0;
     }
 
     /**

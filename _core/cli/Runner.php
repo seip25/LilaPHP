@@ -56,6 +56,7 @@ class Runner
             'sitemap' => [Sitemap::class, 'Genera public/sitemap.xml desde app/pages', 'Generate public/sitemap.xml from app/pages'],
             'robots' => [Robots::class, 'Genera public/robots.txt', 'Generate public/robots.txt'],
             'doctor' => [Doctor::class, 'Diagnóstico del proyecto y del servidor', 'Project and server diagnostics'],
+            'test' => [Test::class, 'Ejecuta tests en tests/*Test.php [filtro]', 'Run tests in tests/*Test.php [filter]'],
             // Builds
             'build:binary' => [BuildBinary::class, 'Empaqueta la app en un binario (FrankenPHP embed)', 'Package the app as a single binary (FrankenPHP embed)'],
             'desktop:init' => [DesktopInit::class, 'Crea desktop/ [--mode=app|tauri] [--auto-login] [--start=/dashboard]', 'Scaffold desktop/ [--mode=app|tauri] [--auto-login] [--start=/dashboard]'],
