@@ -1,40 +1,47 @@
 <!doctype html>
 <html lang="es" data-theme="dark">
+
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>LilaPHP · Apps PHP que se sienten como una SPA</title>
-  <meta name="description" content="Framework PHP minimalista: páginas en un archivo con acciones de servidor, navegación SPA sin escribir JavaScript, SQLite, deploy en un comando y apps de escritorio.">
+  <meta name="description"
+    content="Framework PHP minimalista: páginas en un archivo con acciones de servidor, navegación SPA sin escribir JavaScript, SQLite, deploy en un comando y apps de escritorio.">
   <link rel="canonical" href="https://seip25.github.io/LilaPHP/">
   <meta property="og:title" content="LilaPHP · Apps PHP que se sienten como una SPA">
-  <meta property="og:description" content="Framework PHP minimalista: páginas en un archivo con acciones de servidor, navegación SPA sin escribir JavaScript, SQLite, deploy en un comando y apps de escritorio.">
+  <meta property="og:description"
+    content="Framework PHP minimalista: páginas en un archivo con acciones de servidor, navegación SPA sin escribir JavaScript, SQLite, deploy en un comando y apps de escritorio.">
   <meta property="og:image" content="https://seip25.github.io/LilaPHP/assets/lila.png">
   <link rel="icon" href="favicon.ico">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
+    rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
   <link rel="stylesheet" href="assets/docs.css">
-  <script>try{var t=localStorage.getItem('lila-docs-theme');if(t)document.documentElement.setAttribute('data-theme',t);else if(matchMedia('(prefers-color-scheme: light)').matches)document.documentElement.setAttribute('data-theme','light')}catch(e){}</script>
+  <script>try { var t = localStorage.getItem('lila-docs-theme'); if (t) document.documentElement.setAttribute('data-theme', t); else if (matchMedia('(prefers-color-scheme: light)').matches) document.documentElement.setAttribute('data-theme', 'light') } catch (e) { }</script>
 </head>
-<body>
-<header id="d-header"></header>
-<div class="d-layout">
-  <aside class="d-sidebar" id="d-sidebar"></aside>
-  <main class="d-main">
-    <article class="d-content">
-<section class="hero">
-  <span class="badge">v2.3 · PHP 8.3+ · sin build · sin Docker</span>
-  <h1>Apps web en PHP que se sienten <span class="grad">como una SPA</span></h1>
-  <p class="lead">LilaPHP es un framework chico y directo para paneles, landings, logins y formularios: escribís el 90% en PHP, y la navegación sin recarga, los formularios, toasts, tablas y modales salen solos.</p>
-  <div class="actions">
-    <a class="btn primary" href="tutorial.html">Tutorial en 10 minutos →</a>
-    <a class="btn" href="pages.html">Leer la guía</a>
-    <a class="btn" href="https://github.com/seip25/LilaPHP">GitHub</a>
-  </div>
-</section>
 
-<div class="code" data-lang="php" data-title="app/pages/clientes/index.php"><textarea>
+<body>
+  <header id="d-header"></header>
+  <div class="d-layout">
+    <aside class="d-sidebar" id="d-sidebar"></aside>
+    <main class="d-main">
+      <article class="d-content">
+        <section class="hero">
+          <span class="badge">v2.4 · PHP 8.3+ · sin build · sin Docker</span>
+          <h1>Apps web en PHP que se sienten <span class="grad">como una SPA</span></h1>
+          <p class="lead">LilaPHP es un framework chico y directo para paneles, landings, logins y formularios: escribís
+            el 90% en PHP, y la navegación sin recarga, los formularios, toasts, tablas y modales salen solos.</p>
+          <div class="actions">
+            <a class="btn primary" href="tutorial.html">Tutorial en 10 minutos →</a>
+            <a class="btn" href="pages.html">Leer la guía</a>
+            <a class="btn" href="https://github.com/seip25/LilaPHP">GitHub</a>
+          </div>
+        </section>
+
+        <div class="code" data-lang="php" data-title="app/pages/clientes/index.php"><textarea>
 <?php
 page(['title' => 'Clientes', 'layout' => 'admin', 'middleware' => [Middleware\Auth::class]]);
 
@@ -57,59 +64,106 @@ $clientes = DB::fetchAll('SELECT id, nombre, email FROM clientes ORDER BY id DES
 <x-datatable :rows="$clientes" :columns="['id' => '#', 'nombre' => 'Nombre', 'email' => 'Email']" />
 </textarea></div>
 
-<p>Eso es una página completa: ruta (<code>/clientes</code>), protección por login, acción de servidor con validación, formulario que se envía sin recargar (y también sin JavaScript), errores marcados por campo, toast y una tabla responsive con búsqueda y paginación.</p>
+        <p>Eso es una página completa: ruta (<code>/clientes</code>), protección por login, acción de servidor con
+          validación, formulario que se envía sin recargar (y también sin JavaScript), errores marcados por campo, toast
+          y una tabla responsive con búsqueda y paginación.</p>
 
-<h2>Por qué existe</h2>
-<p>Muchos proyectos reales son paneles administrativos y sitios para 10–50 usuarios por día. Hacerlos con Next.js significa ~200 MB de RAM y ~1 GB de disco por app, un build, cientos de dependencias y avisos de seguridad cada semana. LilaPHP apunta a lo contrario:</p>
+        <h2>Por qué existe</h2>
+        <p>Muchos proyectos reales son paneles administrativos y sitios para 10–50 usuarios por día. Hacerlos con
+          Next.js significa ~200 MB de RAM y ~1 GB de disco por app, un build, cientos de dependencias y avisos de
+          seguridad cada semana. LilaPHP apunta a lo contrario:</p>
 
-<div class="compare">
-  <div>
-    <h4>App típica en Next.js</h4>
-    RAM en reposo<div class="bar bad"><span style="width:100%"></span></div>
-    Disco (node_modules + build)<div class="bar bad"><span style="width:100%"></span></div>
-  </div>
-  <div>
-    <h4>La misma app en LilaPHP</h4>
-    RAM en reposo<div class="bar"><span style="width:14%"></span></div>
-    Disco<div class="bar"><span style="width:3%"></span></div>
-  </div>
-</div>
-<p style="font-size:13px;color:var(--text-faint)">Orden de magnitud orientativo: medí en tu VPS con <code>systemctl status &lt;app&gt;</code>.</p>
+        <div class="compare">
+          <div>
+            <h4>App típica en Next.js</h4>
+            RAM en reposo<div class="bar bad"><span style="width:100%"></span></div>
+            Disco (node_modules + build)<div class="bar bad"><span style="width:100%"></span></div>
+          </div>
+          <div>
+            <h4>La misma app en LilaPHP</h4>
+            RAM en reposo<div class="bar"><span style="width:14%"></span></div>
+            Disco<div class="bar"><span style="width:3%"></span></div>
+          </div>
+        </div>
+        <p style="font-size:13px;color:var(--text-faint)">Orden de magnitud orientativo: medí en tu VPS con
+          <code>systemctl status &lt;app&gt;</code>.</p>
 
-<div class="cards">
-  <a class="card" href="pages.html"><div class="ico">📄</div><h3>Una página, un archivo</h3><p>Ruta, lógica, acciones y HTML juntos en <code>app/pages</code>. Sin controladores ni tablas de rutas.</p></a>
-  <a class="card" href="frontend.html"><div class="ico">⚡</div><h3>SPA sin JS + React opcional</h3><p>Navegación parcial, prefetch y toasts con Bluebird; o islas <code>&lt;x-react&gt;</code> con Vite donde necesites React.</p></a>
-  <a class="card" href="components.html"><div class="ico">🧩</div><h3>Componentes &lt;x-*&gt;</h3><p><code>&lt;x-form&gt;</code>, <code>&lt;x-datatable&gt;</code>, <code>&lt;x-modal&gt;</code>, <code>&lt;x-card&gt;</code> cacheados (o <code>UI::*</code> en PHP plano).</p></a>
-  <a class="card" href="database.html"><div class="ico">🗄️</div><h3>SQLite + TableQuery + CSV</h3><p>WAL, <code>migrate --plan</code>, filtros/orden seguros y exportación CSV con protección de fórmulas.</p></a>
-  <a class="card" href="deploy.html"><div class="ico">🚀</div><h3>Deploy remoto a VPS</h3><p><code>deploy:init</code> y <code>deploy:push</code> por SSH con <strong>FrankenPHP</strong> o <strong>PHP-FPM ondemand</strong>, Nginx y Certbot.</p></a>
-  <a class="card" href="desktop.html"><div class="ico">🖥️</div><h3>Escritorio sin Rust/Go</h3><p>El mismo <code>app/</code> corre offline en ventana Edge/Chrome <code>--app</code> con datos en <code>%APPDATA%</code>.</p></a>
-</div>
+        <div class="cards">
+          <a class="card" href="pages.html">
+            <div class="ico">📄</div>
+            <h3>Una página, un archivo</h3>
+            <p>Ruta, lógica, acciones y HTML juntos en <code>app/pages</code>. Sin controladores ni tablas de rutas.</p>
+          </a>
+          <a class="card" href="frontend.html">
+            <div class="ico">⚡</div>
+            <h3>SPA sin JS + React opcional</h3>
+            <p>Navegación parcial, prefetch y toasts con Bluebird; o islas <code>&lt;x-react&gt;</code> con Vite donde
+              necesites React.</p>
+          </a>
+          <a class="card" href="components.html">
+            <div class="ico">🧩</div>
+            <h3>Componentes &lt;x-*&gt;</h3>
+            <p><code>&lt;x-form&gt;</code>, <code>&lt;x-datatable&gt;</code>, <code>&lt;x-modal&gt;</code>,
+              <code>&lt;x-card&gt;</code> cacheados (o <code>UI::*</code> en PHP plano).</p>
+          </a>
+          <a class="card" href="database.html">
+            <div class="ico">🗄️</div>
+            <h3>SQLite + TableQuery + CSV</h3>
+            <p>WAL, <code>migrate --plan</code>, filtros/orden seguros y exportación CSV con protección de fórmulas.</p>
+          </a>
+          <a class="card" href="deploy.html">
+            <div class="ico">🚀</div>
+            <h3>Deploy remoto a VPS</h3>
+            <p><code>deploy:init</code> y <code>deploy:push</code> por SSH con <strong>FrankenPHP</strong> o
+              <strong>PHP-FPM ondemand</strong>, Nginx y Certbot.</p>
+          </a>
+          <a class="card" href="desktop.html">
+            <div class="ico">🖥️</div>
+            <h3>Escritorio sin Rust/Go</h3>
+            <p>El mismo <code>app/</code> corre offline en ventana Edge/Chrome <code>--app</code> con datos en
+              <code>%APPDATA%</code>.</p>
+          </a>
+        </div>
 
-<h2 id="instalacion">Instalación</h2>
-<p>Requisitos: <strong>PHP 8.3 o superior, con el parche de PHP2Shell</strong> (8.3.36+, 8.4.27+, 8.5.12+ o el paquete actualizado de tu distro) con <code>pdo_sqlite</code>, <code>mbstring</code> y <code>openssl</code> (vienen en casi todas las instalaciones). No hace falta Node ni Docker.</p>
+        <h2 id="instalacion">Instalación</h2>
+        <p>Requisitos: <strong>PHP 8.3 o superior, con el parche de PHP2Shell</strong> (8.3.36+, 8.4.27+, 8.5.12+ o el
+          paquete actualizado de tu distro) con <code>pdo_sqlite</code>, <code>mbstring</code> y <code>openssl</code>
+          (vienen en casi todas las instalaciones). No hace falta Node ni Docker.</p>
 
-<div class="callout danger"><strong>Versiones de PHP seguras (PHP2Shell)</strong><p>Las versiones anteriores a <strong>8.3.36</strong>, <strong>8.4.27</strong> y <strong>8.5.12</strong> son vulnerables a PHP2Shell (CVE-2026-109618 y CVE-2026-109619), salvo que tu distribución haya aplicado el parche: Ubuntu y Debian lo hacen sin cambiar el número de versión (por ejemplo <code>8.5.4-0ubuntu1.5</code>). <code>php cli.php doctor</code> y <code>deploy:setup</code> lo verifican leyendo el changelog del paquete. Revisá también el PHP que trae FrankenPHP (<code>frankenphp version</code>) y el PHP portable del escritorio.</p></div>
+        <div class="callout danger"><strong>Versiones de PHP seguras (PHP2Shell)</strong>
+          <p>Las versiones anteriores a <strong>8.3.36</strong>, <strong>8.4.27</strong> y <strong>8.5.12</strong> son
+            vulnerables a PHP2Shell (CVE-2026-109618 y CVE-2026-109619), salvo que tu distribución haya aplicado el
+            parche: Ubuntu y Debian lo hacen sin cambiar el número de versión (por ejemplo
+            <code>8.5.4-0ubuntu1.5</code>). <code>php cli.php doctor</code> y <code>deploy:setup</code> lo verifican
+            leyendo el changelog del paquete. Revisá también el PHP que trae FrankenPHP
+            (<code>frankenphp version</code>) y el PHP portable del escritorio.</p>
+        </div>
 
-<p><strong>Con Composer (recomendado):</strong> mantiene el core en <code>vendor/</code> y te deja actualizar el framework con <code>composer update</code>:</p>
-<div class="code" data-lang="bash" data-title="Terminal"><textarea>
+        <p><strong>Con Composer (recomendado):</strong> mantiene el core en <code>vendor/</code> y te deja actualizar el
+          framework con <code>composer update</code>:</p>
+        <div class="code" data-lang="bash" data-title="Terminal"><textarea>
 mkdir mi-app && cd mi-app
 composer require seip25/lila-php
 vendor/bin/lila init   # elegí auth (none/login/full) y React opcional
 php cli.php dev
 </textarea></div>
 
-<p>O clonando el repositorio completo (la primera vez <code>dev</code> crea el <code>.env</code>, genera <code>APP_KEY</code> y migra SQLite). Abrí <a href="http://localhost:8000">http://localhost:8000</a>:</p>
+        <p>O clonando el repositorio completo (la primera vez <code>dev</code> crea el <code>.env</code>, genera
+          <code>APP_KEY</code> y migra SQLite). Abrí <a href="http://localhost:8000">http://localhost:8000</a>:</p>
 
-<div class="code" data-lang="bash" data-title="Terminal"><textarea>
+        <div class="code" data-lang="bash" data-title="Terminal"><textarea>
 git clone https://github.com/seip25/LilaPHP.git mi-app
 cd mi-app
 php cli.php dev
 </textarea></div>
 
-<div class="callout tip"><strong>Hot reload incluido</strong><p>Guardá cualquier archivo de <code>app/</code> y la página se vuelve a renderizar sola, sin perder el scroll. Si cambiás CSS o JS de <code>public/</code> recarga completa.</p></div>
+        <div class="callout tip"><strong>Hot reload incluido</strong>
+          <p>Guardá cualquier archivo de <code>app/</code> y la página se vuelve a renderizar sola, sin perder el
+            scroll. Si cambiás CSS o JS de <code>public/</code> recarga completa.</p>
+        </div>
 
-<h2 id="estructura">Estructura del proyecto</h2>
-<div class="code" data-lang="plaintext"><textarea>
+        <h2 id="estructura">Estructura del proyecto</h2>
+        <div class="code" data-lang="plaintext"><textarea>
 mi-app/
 ├── app/
 │   ├── pages/                 ← páginas HTML (una página = un archivo)
@@ -136,35 +190,67 @@ mi-app/
 ├── cli.php                    ← php cli.php help
 └── .env
 </textarea></div>
-<p style="font-size:13px;color:var(--text-faint)">Compatibilidad total: si ya tenés <code>app/layouts</code>, <code>app/components</code> o <code>app/assets</code>, LilaPHP sigue buscándolos como fallback automáticamente.</p>
+        <p style="font-size:13px;color:var(--text-faint)">Compatibilidad total: si ya tenés <code>app/layouts</code>,
+          <code>app/components</code> o <code>app/assets</code>, LilaPHP sigue buscándolos como fallback
+          automáticamente.</p>
 
-<h2>Cómo encaja todo</h2>
-<ol class="steps">
-  <li><strong>Request</strong> → <code>public/index.php</code> → <code>Core\App</code>. Funciona igual con <code>php -S</code>, php-fpm, FrankenPHP y FrankenPHP en worker mode.</li>
-  <li><strong>Router de archivos</strong>: primero busca en <code>app/pages</code>, después en <code>app/routes</code>. Coincidencias exactas ganan a <code>[param]</code>.</li>
-  <li><strong>La página</strong> declara metadatos con <code>page()</code>, acciones con <code>action()</code> e imprime HTML.</li>
-  <li><strong>El layout</strong> envuelve la página. Si el navegador ya tiene ese layout montado, el servidor responde solo el contenido nuevo.</li>
-  <li><strong>bluebird-client.js</strong> intercepta links y formularios, cambia el contenido, actualiza el <code>&lt;head&gt;</code> y muestra toasts.</li>
-</ol>
+        <h2>Cómo encaja todo</h2>
+        <ol class="steps">
+          <li><strong>Request</strong> → <code>public/index.php</code> → <code>Core\App</code>. Funciona igual con
+            <code>php -S</code>, php-fpm, FrankenPHP y FrankenPHP en worker mode.</li>
+          <li><strong>Router de archivos</strong>: primero busca en <code>app/pages</code>, después en
+            <code>app/routes</code>. Coincidencias exactas ganan a <code>[param]</code>.</li>
+          <li><strong>La página</strong> declara metadatos con <code>page()</code>, acciones con <code>action()</code> e
+            imprime HTML.</li>
+          <li><strong>El layout</strong> envuelve la página. Si el navegador ya tiene ese layout montado, el servidor
+            responde solo el contenido nuevo.</li>
+          <li><strong>bluebird-client.js</strong> intercepta links y formularios, cambia el contenido, actualiza el
+            <code>&lt;head&gt;</code> y muestra toasts.</li>
+        </ol>
 
-<h2>Comandos que vas a usar</h2>
-<table>
-  <tr><th>Comando</th><th>Para qué</th></tr>
-  <tr><td><code>vendor/bin/lila init</code></td><td>Crea una app minimalista (<code>--auth=none|login|full --react</code>)</td></tr>
-  <tr><td><code>php cli.php admin:init</code> · <code>admin:create</code></td><td>Instala el panel <code>/admin</code> con métricas y crea un admin con 2FA en consola</td></tr>
-  <tr><td><code>php cli.php dev</code></td><td>Servidor de desarrollo con hot reload</td></tr>
-  <tr><td><code>php cli.php make:crud Producto --fields=nombre:string,precio:decimal</code></td><td>Modelo + listado + alta + edición + baja</td></tr>
-  <tr><td><code>php cli.php migrate --plan</code></td><td>Previsualiza cambios de tablas sin tocar la base</td></tr>
-  <tr><td><code>php cli.php deploy:init</code> · <code>deploy:push</code></td><td>Deploy remoto por SSH (FrankenPHP o PHP-FPM)</td></tr>
-  <tr><td><code>php cli.php desktop:init</code> · <code>desktop:dev</code></td><td>App de escritorio liviana sin Rust/Go</td></tr>
-</table>
-<p>Lista completa en <a href="cli.html">CLI</a>.</p>
-    </article>
-  </main>
-  <aside class="d-toc" id="d-toc"></aside>
-</div>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/nginx.min.js"></script>
-<script src="assets/docs.js"></script>
+        <h2>Comandos que vas a usar</h2>
+        <table>
+          <tr>
+            <th>Comando</th>
+            <th>Para qué</th>
+          </tr>
+          <tr>
+            <td><code>vendor/bin/lila init</code></td>
+            <td>Crea una app minimalista (<code>--auth=none|login|full --react</code>)</td>
+          </tr>
+          <tr>
+            <td><code>php cli.php admin:init</code> · <code>admin:create</code></td>
+            <td>Instala el panel <code>/admin</code> con métricas y crea un admin con 2FA en consola</td>
+          </tr>
+          <tr>
+            <td><code>php cli.php dev</code></td>
+            <td>Servidor de desarrollo con hot reload</td>
+          </tr>
+          <tr>
+            <td><code>php cli.php make:crud Producto --fields=nombre:string,precio:decimal</code></td>
+            <td>Modelo + listado + alta + edición + baja</td>
+          </tr>
+          <tr>
+            <td><code>php cli.php migrate --plan</code></td>
+            <td>Previsualiza cambios de tablas sin tocar la base</td>
+          </tr>
+          <tr>
+            <td><code>php cli.php deploy:init</code> · <code>deploy:push</code></td>
+            <td>Deploy remoto por SSH (FrankenPHP o PHP-FPM)</td>
+          </tr>
+          <tr>
+            <td><code>php cli.php desktop:init</code> · <code>desktop:dev</code></td>
+            <td>App de escritorio liviana sin Rust/Go</td>
+          </tr>
+        </table>
+        <p>Lista completa en <a href="cli.html">CLI</a>.</p>
+      </article>
+    </main>
+    <aside class="d-toc" id="d-toc"></aside>
+  </div>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/nginx.min.js"></script>
+  <script src="assets/docs.js"></script>
 </body>
+
 </html>

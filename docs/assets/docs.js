@@ -44,7 +44,7 @@
   const root = document.documentElement;
   const setTheme = (t) => {
     root.setAttribute("data-theme", t);
-    try { localStorage.setItem("lila-docs-theme", t); } catch (e) {}
+    try { localStorage.setItem("lila-docs-theme", t); } catch (e) { }
   };
 
   // ---------- Header ----------
@@ -60,7 +60,7 @@
     header.className = "d-header";
     header.innerHTML = `
       <button class="d-icon-btn d-menu-btn" id="d-menu" aria-label="Menú">${icons.menu}</button>
-      <a class="d-brand" href="index.html"><img src="assets/lila.png" alt=""> LilaPHP <small>v2.3</small></a>
+      <a class="d-brand" href="index.html"><img src="assets/lila.png" alt=""> LilaPHP <small>v2.4</small></a>
       <nav>
         <a href="pages.html">Guía</a>
         <a href="components.html">Componentes</a>
@@ -152,7 +152,7 @@
         btn.textContent = "¡Copiado!";
         btn.classList.add("done");
         setTimeout(() => { btn.textContent = "Copiar"; btn.classList.remove("done"); }, 1600);
-      } catch (e) {}
+      } catch (e) { }
     });
     box.appendChild(btn);
   });
