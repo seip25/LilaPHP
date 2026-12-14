@@ -14,8 +14,19 @@ class Routes extends Command
     public function run(array $args): int
     {
         $this->banner($this->t('Mapa de URLs', 'URL map'));
-        foreach (['pages' => "\033[35mPAGE \033[0m", 'routes' => "\033[36mROUTE\033[0m"] as $tree => $label) {
-            $base = Config::$DIR_APP . '/' . $tree;
+        $trees = [
+            ['base' => Config::$DIR_APP . '/pages', 'prefix' => 'app/pages', 'kind' => 'pages', 'label' => "\033[35mPAGE \033[0m"],
+            ['base' => Config::$DIR_APP . '/routes', 'prefix' => 'app/routes', 'kind' => 'routes', 'label' => "\033[36mROUTE\033[0m"],
+        ];
+        if (is_dir(Config::$DIR_PROJECT . '/desktop')) {
+            $trees[] = ['base' => Config::$DIR_PROJECT . '/desktop/pages', 'prefix' => 'desktop/pages', 'kind' => 'pages', 'label' => "\033[33mDSK-P\033[0m"];
+            $trees[] = ['base' => Config::$DIR_PROJECT . '/desktop/routes', 'prefix' => 'desktop/routes', 'kind' => 'routes', 'label' => "\033[33mDSK-R\033[0m"];
+        }
+
+        $seen = [];
+        $collisions = [];
+        foreach ($trees as $tree) {
+            $base = $tree['base'];
             if (!is_dir($base)) {
                 continue;
             }
@@ -30,14 +41,33 @@ class Routes extends Command
                     continue;
                 }
                 $url = '/' . preg_replace(['#(^|/)index\.php$#', '#\.php$#'], ['', ''], $rel);
-                $url = preg_replace('#\[\.\.\.(\w+)\]#', '{$1*}', $url);
+                $url = preg_replace('#\[\.\.\.(\w+)\]#', '{$1*}', (string) $url);
                 $url = preg_replace('#\[(\w+)\]#', '{$1}', (string) $url);
-                $methods = $tree === 'pages' ? 'GET POST' : $this->methods((string) file_get_contents($file->getPathname()));
-                $rows[] = [rtrim((string) $url, '/') ?: '/', $methods, "app/{$tree}/{$rel}"];
+                $url = rtrim((string) $url, '/') ?: '/';
+                $methods = $tree['kind'] === 'pages' ? 'GET POST' : $this->methods((string) file_get_contents($file->getPathname()));
+                $src = "{$tree['prefix']}/{$rel}";
+                $rows[] = [$url, $methods, $src];
+                if (str_starts_with($tree['prefix'], 'app/')) {
+                    $key = $tree['kind'] . ':' . $url;
+                    if (isset($seen[$key])) {
+                        $collisions[] = [$url, $seen[$key], $src];
+                    } else {
+                        $seen[$key] = $src;
+                    }
+                }
             }
             usort($rows, static fn ($a, $b) => strcmp($a[0], $b[0]));
             foreach ($rows as [$url, $methods, $file]) {
-                printf("  %s  %-34s \033[2m%-16s %s\033[0m\n", $label, $url, $methods, $file);
+                printf("  %s  %-34s \033[2m%-16s %s\033[0m\n", $tree['label'], $url, $methods, $file);
+            }
+        }
+        if ($collisions !== []) {
+            echo PHP_EOL;
+            foreach ($collisions as [$url, $first, $second]) {
+                $this->warning($this->t(
+                    "Colisión de ruta {$url}: {$first} y {$second} (el archivo plano tiene prioridad).",
+                    "Route collision on {$url}: {$first} and {$second} (flat file wins)."
+                ));
             }
         }
         echo PHP_EOL;

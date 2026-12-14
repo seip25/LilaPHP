@@ -103,7 +103,7 @@ class Deploy extends Command
         $service = $this->slug($this->ask($this->t('Nombre del servicio systemd', 'systemd service name'), $defaultService));
         $env['SERVICE_NAME'] = $service;
 
-        $franken = $this->which('frankenphp') ?? (is_file('/usr/local/bin/frankenphp') ? '/usr/local/bin/frankenphp' : null);
+        $franken = Doctor::findFrankenPhp($this->which('frankenphp'));
         $runtime = $this->choice($this->t('Servidor PHP', 'PHP server'), [
             'frankenphp' => 'FrankenPHP' . ($franken ? " ({$franken})" : $this->t(' — se instala ahora', ' — will be installed now')) . $this->t(' [recomendado]', ' [recommended]'),
             'php' => $this->t('PHP built-in server (php -S, tráfico bajo, sin dependencias)', 'PHP built-in server (php -S, low traffic, no dependencies)'),
@@ -112,7 +112,11 @@ class Deploy extends Command
         // PHP2Shell (CVE-2026-109618 / CVE-2026-109619): never deploy a vulnerable PHP.
         $runtimePhp = $runtime === 'frankenphp' && $franken !== null ? Doctor::frankenphpPhpVersion($franken) : ($runtime === 'php' ? PHP_VERSION : null);
         $min = $runtime === 'php' ? Doctor::systemPhpVulnerable() : ($runtimePhp !== null ? Doctor::securePhpMinimum($runtimePhp) : null);
-        if ($runtime === 'frankenphp' && $franken !== null && ($missingExt = Doctor::frankenphpMissingExtensions($franken)) !== []) {
+        $missingExt = $runtime === 'frankenphp' && $franken !== null ? Doctor::frankenphpMissingExtensions($franken) : [];
+        if ($missingExt === ['__php_cli_unsupported__']) {
+            $missingExt = [];
+        }
+        if ($runtime === 'frankenphp' && $franken !== null && $missingExt !== []) {
             $this->error($this->t('Al PHP de FrankenPHP le faltan extensiones: ', 'FrankenPHP\'s PHP is missing extensions: ') . implode(', ', $missingExt));
             $this->line('  ' . $this->t('Debian/Ubuntu (paquete de FrankenPHP): ', 'Debian/Ubuntu (FrankenPHP package): ') . 'sudo apt install ' . implode(' ', array_map(static fn ($e) => 'php-zts-' . str_replace('_', '-', $e), $missingExt)));
             $this->line('  ' . $this->t('O usá el binario estático: ', 'Or use the static binary: ') . 'curl https://frankenphp.dev/install.sh | sh');
@@ -205,7 +209,7 @@ class Deploy extends Command
         $files["{$domain}.nginx.conf"] = $this->nginxConf($domain, $withWww, $project, $port);
 
         foreach ($files as $name => $content) {
-            file_put_contents("{$deployDir}/{$name}", $content);
+            file_put_contents("{$deployDir}/{$name}", str_replace("\r\n", "\n", $content));
         }
         $this->success($this->t('Archivos generados en deploy/: ', 'Files generated in deploy/: ') . implode(', ', array_keys($files)));
 

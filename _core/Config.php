@@ -86,7 +86,7 @@ class Config
 
         self::initPaths();
 
-        $envFile = self::envFile();
+        $envFile = self::activeConfigFile();
         $cacheFile = self::$DIR_STORAGE . '/cache/env.php';
         $vars = null;
 
@@ -173,6 +173,54 @@ class Config
             self::initPaths();
         }
         return self::$DIR_PROJECT . '/.env';
+    }
+
+    /**
+     * Path to the desktop-only `.secrets` file (never `.env`).
+     */
+    public static function desktopSecretsFile(): string
+    {
+        if (self::$DIR_PROJECT === '') {
+            self::initPaths();
+        }
+        $explicit = getenv('LILA_DESKTOP_SECRETS');
+        if (is_string($explicit) && $explicit !== '') {
+            return self::absolute($explicit);
+        }
+        $runtimeSecrets = self::$DIR_STORAGE . '/.secrets';
+        $projectSecrets = self::$DIR_PROJECT . '/desktop/.secrets';
+        if (is_file($runtimeSecrets)) {
+            return $runtimeSecrets;
+        }
+        if (is_file($projectSecrets)) {
+            if (!is_dir(self::$DIR_STORAGE)) {
+                @mkdir(self::$DIR_STORAGE, 0775, true);
+            }
+            if (@copy($projectSecrets, $runtimeSecrets)) {
+                @chmod($runtimeSecrets, 0600);
+                return $runtimeSecrets;
+            }
+            return $projectSecrets;
+        }
+        return $runtimeSecrets;
+    }
+
+    /**
+     * Active configuration source: `desktop/.secrets` (or `DATA_DIR/.secrets`) in desktop mode, `.env` otherwise.
+     */
+    public static function activeConfigFile(): string
+    {
+        $envMode = strtolower((string) (getenv('APP_MODE') ?: ''));
+        if ($envMode === 'desktop' || (is_string(getenv('LILA_DESKTOP_SECRETS')) && getenv('LILA_DESKTOP_SECRETS') !== '')) {
+            $file = self::desktopSecretsFile();
+            if (!is_file($file)) {
+                @mkdir(dirname($file), 0775, true);
+                @file_put_contents($file, Desktop::buildSafeSecrets(self::envFile()), LOCK_EX);
+                @chmod($file, 0600);
+            }
+            return $file;
+        }
+        return self::envFile();
     }
 
     private static function initPaths(): void
@@ -354,7 +402,7 @@ class Config
      */
     public static function cache(?string $envFile = null): bool
     {
-        $envFile ??= self::envFile();
+        $envFile ??= self::activeConfigFile();
         if (!is_file($envFile)) {
             return false;
         }

@@ -408,3 +408,29 @@ if (!function_exists('ai')) {
         return \Core\AI::text($prompt, $options, $apiKey);
     }
 }
+
+if (!function_exists('desktop_include')) {
+    /**
+     * Includes a file from `app/` inside `desktop/pages` or `desktop/routes` without duplication.
+     *
+     * @param array<string, mixed> $vars
+     */
+    function desktop_include(string $appRelativePath, array $vars = []): mixed
+    {
+        $clean = ltrim(str_replace('\\', '/', $appRelativePath), '/');
+        if (str_starts_with($clean, 'app/')) {
+            $clean = substr($clean, 4);
+        }
+        if ($clean === '' || str_contains($clean, '..') || str_contains($clean, "\0")) {
+            throw new \InvalidArgumentException("Invalid desktop include path `{$appRelativePath}`.");
+        }
+        $file = Config::$DIR_APP . '/' . $clean;
+        if (!is_file($file)) {
+            throw new \RuntimeException("Desktop include target not found: app/{$clean}");
+        }
+        return (static function (string $__file, array $__vars): mixed {
+            extract($__vars, EXTR_SKIP);
+            return require $__file;
+        })($file, $vars);
+    }
+}

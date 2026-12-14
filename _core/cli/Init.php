@@ -65,16 +65,21 @@ class Init extends Command
             'public/index.php' => $this->frontController(),
             'cli.php' => $this->cliWrapper(),
             '.env_example' => $this->envTemplate($pkg, $appName, $slug),
-            'app/assets/app.css' => $this->appCssTemplate($root),
-            'app/layouts/app.php' => $this->layoutTemplate($appName, $auth),
+            'app/ui/assets/app.css' => $this->appCssTemplate($root),
+            'app/ui/components/.gitkeep' => '',
+            'app/ui/layouts/app.php' => $this->layoutTemplate($appName, $auth),
+            'app/ui/layouts/admin.php' => self::adminLayoutStub($appName),
             'app/pages/index.php' => $this->indexPage($appName, $auth, $withReact),
+            'app/routes/api/health.php' => $this->healthRoute(),
         ];
 
         if ($auth !== 'none') {
             $files['app/models/User.php'] = $this->userModel();
             $files['app/middleware/Auth.php'] = $this->authMiddleware();
             $files['app/pages/login.php'] = $this->loginPage($auth === 'full');
-            $files['app/pages/dashboard.php'] = $this->dashboardPage($withReact);
+            $files['app/pages/dashboard/index.php'] = $this->dashboardPage($withReact);
+            $files['app/pages/profile.php'] = $this->profilePage();
+            $files['app/routes/logout.php'] = $this->logoutRoute();
         }
 
         if ($auth === 'full') {
@@ -114,6 +119,9 @@ class Init extends Command
         if ($auth !== 'none') {
             $this->info($this->t('Sincronizando tabla users en SQLite...', 'Syncing users table in SQLite...'));
             (new Migrate())->run(['--quiet', '--yes']);
+            if (!$this->assumeYes && $this->interactive() && $this->confirm($this->t('¿Agregar también el panel /admin con 2FA y métricas?', 'Also scaffold the /admin panel with 2FA and metrics?'), false)) {
+                (new AdminInit())->run($force ? ['--force', '--yes'] : ['--yes']);
+            }
         }
 
         $this->line();
@@ -256,15 +264,15 @@ GIT . "\n";
     private function appCssTemplate(string $root): string
     {
         $coreSource = is_dir($root . '/vendor/seip25/lila-php/_core')
-            ? '@source "../../vendor/seip25/lila-php/_core";'
-            : '@source "../../_core";';
+            ? '@source "../../../vendor/seip25/lila-php/_core";'
+            : '@source "../../../_core";';
 
         return <<<CSS
 @import "tailwindcss";
 
-@source "../../app";
+@source "../../../app";
 {$coreSource}
-@source "../../public/js/bluebird-client.js";
+@source "../../../public/js/bluebird-client.js";
 
 @custom-variant dark (&:where(.dark, .dark *));
 
@@ -277,6 +285,67 @@ GIT . "\n";
     .dark { color-scheme: dark; }
 }
 CSS . "\n";
+    }
+
+    public static function adminLayoutStub(string $appName): string
+    {
+        return <<<PHP
+<?php
+/**
+ * Admin layout: sidebar + topbar. Responsive drawer handled automatically by bluebird-client.js.
+ */
+\$user = \\Core\\Auth::user();
+\$isDesktop = \\Core\\Config::isDesktop();
+\$links = [
+    '/dashboard' => 'Dashboard',
+    '/profile' => 'Perfil & 2FA',
+];
+if (is_file(\\Core\\Config::\$DIR_APP . '/pages/admin/index.php')) {
+    \$links['/admin'] = 'Admin Sistema';
+}
+?>
+<!DOCTYPE html>
+<html lang="<?= e(config('APP_LANG', 'es')) ?>" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <?= \$head ?>
+    <?= \\Core\\View::tailwind() ?>
+</head>
+<body <?= \$bodyAttrs ?> class="min-h-screen bg-zinc-50/50 text-zinc-950 antialiased dark:bg-zinc-950 dark:text-zinc-50">
+    <header class="sticky top-0 z-30 border-b border-zinc-200 bg-white/80 backdrop-blur dark:border-zinc-800 dark:bg-zinc-950/80">
+        <nav class="flex h-14 items-center gap-3 px-4">
+            <a href="/dashboard" data-no-active class="flex items-center gap-2 font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">
+                <span><?= e(config('APP_NAME', '{$appName}')) ?></span>
+            </a>
+            <div class="ml-auto flex items-center gap-2 text-sm">
+                <button type="button" data-toggle="theme" class="cursor-pointer rounded-md p-2 text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-950 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-50" aria-label="Tema">◐</button>
+                <span class="hidden text-zinc-500 sm:inline dark:text-zinc-400"><?= e(\$user['name'] ?? '') ?></span>
+                <?php if (!\$isDesktop): ?>
+                    <a href="/logout" data-no-prefetch data-no-router data-no-active class="rounded-md px-2.5 py-1.5 text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-950 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-50">Salir</a>
+                <?php endif; ?>
+            </div>
+        </nav>
+    </header>
+
+    <main class="flex">
+        <aside data-auto-drawer class="sticky top-14 hidden h-[calc(100vh-3.5rem)] w-60 shrink-0 flex-col gap-1 border-r border-zinc-200 bg-white p-3 md:flex dark:border-zinc-800 dark:bg-zinc-950">
+            <?php foreach (\$links as \$href => \$label): ?>
+                <a href="<?= e(\$href) ?>" data-exact="<?= \$href === '/dashboard' || \$href === '/admin' ? 'true' : 'false' ?>"
+                   class="rounded-md px-3 py-2 text-sm transition-colors <?= is_active(\$href, \$href === '/dashboard' || \$href === '/admin') ? 'bg-zinc-100 font-medium text-zinc-950 dark:bg-zinc-800/80 dark:text-zinc-50' : 'text-zinc-500 dark:text-zinc-400' ?> hover:bg-zinc-100 hover:text-zinc-950 dark:hover:bg-zinc-800/60 dark:hover:text-zinc-50"
+                   <?= is_active(\$href, \$href === '/dashboard' || \$href === '/admin') ? 'aria-current="page"' : '' ?>><?= e(\$label) ?></a>
+            <?php endforeach; ?>
+        </aside>
+
+        <section class="min-w-0 flex-1 p-4 sm:p-8">
+            <?= \$outlet ?>
+        </section>
+    </main>
+
+    <script src="<?= asset('/js/bluebird-client.js') ?>" data-persist="true"></script>
+</body>
+</html>
+PHP . "\n";
     }
 
     private function layoutTemplate(string $appName, string $auth): string
@@ -386,6 +455,9 @@ class User extends Model
     public string $email = '';
     public string $password = '';
     public string $role = 'user';
+    public ?string $totp_secret = null;
+    public int $totp_enabled = 0;
+    public ?string $recovery_codes = null;
     public ?string $created_at = null;
     public ?string $updated_at = null;
     public ?string $deleted_at = null;
@@ -393,7 +465,7 @@ class User extends Model
     public function jsonSerialize(): array
     {
         $data = parent::jsonSerialize();
-        unset($data['password']);
+        unset($data['password'], $data['totp_secret'], $data['recovery_codes']);
         return $data;
     }
 
@@ -405,6 +477,9 @@ class User extends Model
             'email' => ['type' => 'string', 'length' => 150, 'nullable' => false, 'unique' => true],
             'password' => ['type' => 'string', 'length' => 255, 'nullable' => false],
             'role' => ['type' => 'string', 'length' => 20, 'nullable' => false, 'default' => 'user'],
+            'totp_secret' => ['type' => 'string', 'length' => 64, 'nullable' => true],
+            'totp_enabled' => ['type' => 'int', 'nullable' => false, 'default' => 0],
+            'recovery_codes' => ['type' => 'text', 'nullable' => true],
         ];
     }
 }
@@ -441,6 +516,8 @@ PHP . "\n";
 <?php
 
 use Core\Auth;
+use Core\Otp;
+use Core\Session;
 
 page(['title' => 'Ingresar', 'robots' => 'noindex']);
 
@@ -455,17 +532,69 @@ action('login', function () {
         fail('Email o contraseña incorrectos.', ['password' => ['Email o contraseña incorrectos.']]);
     }
 
+    \$user = Auth::user() ?? [];
+    if (!empty(\$user['totp_enabled']) && !empty(\$user['totp_secret'])) {
+        \$uid = \$user['id'];
+        Auth::logout();
+        Session::set('_pending_2fa', ['uid' => \$uid, 'exp' => time() + 300]);
+        redirect('/login?step=2fa', 'Ingresá tu código 2FA para continuar.', 'info');
+    }
+
     redirect(Auth::intended('/dashboard'), '¡Bienvenido!');
 });
+
+action('verify2fa', function () {
+    \$pending = Session::get('_pending_2fa');
+    if (!is_array(\$pending) || empty(\$pending['uid']) || (int) (\$pending['exp'] ?? 0) < time()) {
+        Session::forget('_pending_2fa');
+        fail('La verificación 2FA expiró. Iniciá sesión de nuevo.');
+    }
+
+    \$data = validate(['code' => 'required']);
+    \$code = trim((string) \$data['code']);
+    \$user = DB::fetch('SELECT * FROM users WHERE id = ? LIMIT 1', [\$pending['uid']]);
+    if (!\$user || empty(\$user['totp_secret'])) {
+        fail('Usuario inválido.');
+    }
+
+    \$ok = Otp::verify((string) \$user['totp_secret'], \$code);
+    if (!\$ok && !empty(\$user['recovery_codes'])) {
+        \$hashes = json_decode((string) \$user['recovery_codes'], true) ?: [];
+        if (is_array(\$hashes) && Otp::consumeRecoveryCode(\$code, \$hashes)) {
+            DB::update('users', ['recovery_codes' => json_encode(\$hashes)], 'id = ?', [\$user['id']]);
+            \$ok = true;
+        }
+    }
+
+    if (!\$ok) {
+        fail('Código 2FA inválido.', ['code' => ['Código TOTP o de recuperación incorrecto.']]);
+    }
+
+    Session::forget('_pending_2fa');
+    Auth::login(\$user);
+    redirect(Auth::intended('/dashboard'), '¡Bienvenido!');
+});
+
+\$pending = Session::get('_pending_2fa');
+\$step2fa = input('step') === '2fa' && is_array(\$pending) && (int) (\$pending['exp'] ?? 0) >= time();
 ?>
 <div class="mx-auto max-w-sm">
-    <h1 class="mb-6 text-center text-2xl font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">Ingresar</h1>
+    <h1 class="mb-6 text-center text-2xl font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">
+        <?= \$step2fa ? 'Verificación 2FA' : 'Ingresar' ?>
+    </h1>
     <x-card>
-        <x-form action="login" loading="Ingresando..." :toast="false">
-            <x-input name="email" label="Email" type="email" autocomplete="email" required />
-            <x-input name="password" label="Contraseña" type="password" autocomplete="current-password" required />
-            <x-button type="submit" class="w-full">Ingresar</x-button>
-        </x-form>
+        <?php if (\$step2fa): ?>
+            <x-form action="verify2fa" loading="Verificando..." :toast="false">
+                <x-input name="code" label="Código 2FA o código de recuperación" placeholder="123456" autocomplete="one-time-code" required />
+                <x-button type="submit" class="w-full">Verificar</x-button>
+            </x-form>
+        <?php else: ?>
+            <x-form action="login" loading="Ingresando..." :toast="false">
+                <x-input name="email" label="Email" type="email" autocomplete="email" required />
+                <x-input name="password" label="Contraseña" type="password" autocomplete="current-password" required />
+                <x-button type="submit" class="w-full">Ingresar</x-button>
+            </x-form>
+        <?php endif; ?>
     </x-card>{$links}
 </div>
 PHP . "\n";
@@ -626,15 +755,24 @@ PHP . "\n";
         $body = $withReact
             ? '<x-react name="App" :props="[\'title\' => \'Dashboard\', \'user\' => $user]" />'
             : <<<'HTML'
+<?php if (empty($user['totp_enabled']) && !\Core\Config::isDesktop()): ?>
+    <div class="mb-6">
+        <x-alert type="warning" title="2FA no activado" message="Protegé tu cuenta activando la autenticación en dos pasos desde tu perfil." />
+        <div class="mt-2">
+            <x-button href="/profile?setup_2fa=1" size="sm" variant="secondary">Activar 2FA ahora</x-button>
+        </div>
+    </div>
+<?php endif; ?>
+
 <div class="grid gap-4 sm:grid-cols-3">
     <x-stat label="Usuario" :value="$user['name'] ?? 'Admin'" />
     <x-stat label="Rol" :value="$user['role'] ?? 'user'" />
-    <x-stat label="Entorno" :value="\Core\Config::$APP_ENV" />
+    <x-stat label="2FA" :value="!empty($user['totp_enabled']) ? 'Activo' : 'Inactivo'" />
 </div>
 
 <div class="mt-6">
     <x-card title="Bienvenido al dashboard">
-        <p>Ya podés empezar a crear tus páginas en <code>app/pages/</code> y tus modelos en <code>app/models/</code>.</p>
+        <p>Ya podés empezar a crear tus páginas en <code>app/pages/</code>, tus vistas en <code>app/ui/</code> y tus modelos en <code>app/models/</code>.</p>
     </x-card>
 </div>
 HTML;
@@ -646,6 +784,7 @@ use Core\Auth;
 
 page([
     'title' => 'Dashboard',
+    'layout' => 'admin',
     'robots' => 'noindex',
     'middleware' => [Middleware\Auth::class],
 ]);
@@ -662,10 +801,176 @@ action('logout', function () {
         <h1 class="text-2xl font-bold tracking-tight text-zinc-950 dark:text-zinc-50">Dashboard</h1>
         <p class="text-sm text-zinc-500 dark:text-zinc-400">Sesión iniciada como <?= e(\$user['email'] ?? '') ?></p>
     </div>
-    <x-button action="logout" variant="secondary" size="sm">Cerrar sesión</x-button>
+    <div class="flex gap-2">
+        <x-button href="/profile" variant="outline" size="sm">Perfil &amp; 2FA</x-button>
+        <?php if (!\Core\Config::isDesktop()): ?>
+            <x-button action="logout" variant="secondary" size="sm">Cerrar sesión</x-button>
+        <?php endif; ?>
+    </div>
 </div>
 
 {$body}
+PHP . "\n";
+    }
+
+    private function profilePage(): string
+    {
+        return <<<'PHP'
+<?php
+
+use Core\Auth;
+use Core\Otp;
+use Core\Security;
+use Core\Session;
+
+page([
+    'title' => 'Mi Perfil & 2FA',
+    'layout' => 'admin',
+    'robots' => 'noindex',
+    'middleware' => [Middleware\Auth::class],
+]);
+
+$sessionUser = Auth::user() ?? [];
+$dbUser = DB::fetch('SELECT * FROM users WHERE id = ? LIMIT 1', [$sessionUser['id'] ?? 0]) ?? $sessionUser;
+
+action('updateProfile', function () use ($dbUser) {
+    $data = validate([
+        'name' => 'required|min_length:2|max_length:100',
+        'password' => 'min_length:8',
+    ]);
+    $update = ['name' => trim((string) $data['name'])];
+    if (!empty($data['password'])) {
+        $update['password'] = Security::hashPassword((string) $data['password']);
+    }
+    DB::update('users', $update, 'id = ?', [$dbUser['id']]);
+    Auth::refresh(['name' => $update['name']]);
+    return ['message' => 'Perfil actualizado.'];
+});
+
+action('enable2fa', function () use ($dbUser) {
+    $data = validate(['code' => 'required']);
+    $secret = (string) Session::get('_setup_totp_secret', '');
+    if ($secret === '') {
+        fail('Generá un secreto nuevo antes de activar 2FA.');
+    }
+    if (!Otp::verify($secret, (string) $data['code'])) {
+        fail('Código TOTP incorrecto.', ['code' => ['El código de 6 dígitos no coincide.']]);
+    }
+    $recovery = Otp::generateRecoveryCodes(6);
+    $hashed = Otp::hashRecoveryCodes($recovery);
+    DB::update('users', [
+        'totp_secret' => $secret,
+        'totp_enabled' => 1,
+        'recovery_codes' => json_encode($hashed),
+    ], 'id = ?', [$dbUser['id']]);
+    Auth::refresh(['totp_enabled' => 1, 'totp_secret' => $secret]);
+    Session::forget('_setup_totp_secret');
+    Session::set('_last_recovery_codes', $recovery);
+    redirect('/profile', '2FA activado correctamente.');
+});
+
+action('disable2fa', function () use ($dbUser) {
+    DB::update('users', ['totp_secret' => null, 'totp_enabled' => 0, 'recovery_codes' => null], 'id = ?', [$dbUser['id']]);
+    Auth::refresh(['totp_enabled' => 0, 'totp_secret' => null]);
+    redirect('/profile', '2FA desactivado.');
+});
+
+$enabled = !empty($dbUser['totp_enabled']);
+$setupSecret = (string) Session::get('_setup_totp_secret', '');
+if (!$enabled && $setupSecret === '') {
+    $setupSecret = Otp::generateSecret();
+    Session::set('_setup_totp_secret', $setupSecret);
+}
+$uri = !$enabled ? Otp::provisioningUri($setupSecret, (string) ($dbUser['email'] ?? '')) : '';
+$recoveryShown = Session::pull('_last_recovery_codes', []);
+?>
+
+<h1 class="mb-6 text-2xl font-bold tracking-tight text-zinc-950 dark:text-zinc-50">Mi Perfil y Seguridad</h1>
+
+<?php if (!empty($recoveryShown) && is_array($recoveryShown)): ?>
+    <div class="mb-6">
+        <x-alert type="success" title="Guardá tus códigos de recuperación (uso único)" :message="implode(' · ', $recoveryShown)" />
+    </div>
+<?php endif; ?>
+
+<div class="grid gap-6 lg:grid-cols-2">
+    <x-card title="Datos de la cuenta">
+        <x-form action="updateProfile">
+            <x-input name="name" label="Nombre" :value="(string) ($dbUser['name'] ?? '')" required />
+            <x-input name="password" label="Nueva contraseña (opcional)" type="password" autocomplete="new-password" hint="Dejá vacío para mantener la actual" />
+            <x-button type="submit">Guardar cambios</x-button>
+        </x-form>
+    </x-card>
+
+    <x-card title="Autenticación en dos pasos (2FA)">
+        <?php if ($enabled): ?>
+            <div class="mb-4"><x-badge type="success" text="2FA Activo" /></div>
+            <p class="mb-4 text-sm text-zinc-500 dark:text-zinc-400">Tu cuenta solicita código TOTP al iniciar sesión.</p>
+            <x-button action="disable2fa" variant="soft-danger" confirm="¿Desactivar 2FA en tu cuenta?">Desactivar 2FA</x-button>
+        <?php else: ?>
+            <div class="mb-4"><x-badge type="warning" text="2FA Inactivo" /></div>
+            <p class="mb-2 text-sm text-zinc-600 dark:text-zinc-400">Escaneá o copiá esta clave en tu app autenticadora (Google Authenticator / Authy):</p>
+            <div class="mb-4 space-y-2 rounded-lg border border-zinc-200 bg-zinc-50 p-3 text-xs dark:border-zinc-800 dark:bg-zinc-900">
+                <p><strong>Secreto:</strong> <code class="break-all font-mono"><?= e($setupSecret) ?></code></p>
+                <p><strong>URI:</strong> <code class="break-all font-mono"><?= e($uri) ?></code></p>
+            </div>
+            <x-form action="enable2fa" loading="Verificando...">
+                <x-input name="code" label="Código de verificación (6 dígitos)" placeholder="123456" autocomplete="one-time-code" required />
+                <x-button type="submit">Activar 2FA</x-button>
+            </x-form>
+        <?php endif; ?>
+    </x-card>
+</div>
+PHP . "\n";
+    }
+
+    private function logoutRoute(): string
+    {
+        return <<<'PHP'
+<?php
+
+declare(strict_types=1);
+
+use Core\Auth;
+use Core\Request;
+
+Request::GET(function () {
+    Auth::logout();
+    redirect('/', 'Sesión cerrada.', 'info');
+});
+PHP . "\n";
+    }
+
+    private function healthRoute(): string
+    {
+        return <<<'PHP'
+<?php
+
+declare(strict_types=1);
+
+use Core\Cache;
+use Core\Config;
+use Core\Database;
+use Core\Request;
+use Core\Response;
+
+Request::GET(function () {
+    $db = ['driver' => Config::$DB_TYPE, 'connected' => false];
+    try {
+        Database::fetchColumn('SELECT 1');
+        $db['connected'] = true;
+    } catch (\Throwable $e) {
+        $db['error'] = Config::$DEBUG ? $e->getMessage() : 'unavailable';
+    }
+    $healthy = $db['connected'];
+    Response::json([
+        'status' => $healthy ? 'healthy' : 'degraded',
+        'time' => date('c'),
+        'php' => ['version' => PHP_VERSION, 'sapi' => PHP_SAPI],
+        'cache' => Cache::resolve(),
+        'database' => $db,
+    ], $healthy ? 200 : 503, ['Cache-Control' => 'no-store']);
+});
 PHP . "\n";
     }
 

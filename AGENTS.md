@@ -1,6 +1,6 @@
 # LilaPHP — Guide for AI agents and developers
 
-LilaPHP is a minimal PHP framework (PHP 8.3+. Releases before 8.3.36 / 8.4.27 / 8.5.12 are vulnerable to PHP2Shell, CVE-2026-109618/109619, unless the distro backported the fix; `Cli\Doctor` checks both. `composer.json` only requires `>=8.3` because Composer cannot see distro backports). Most of an app is **pages** (`app/pages`), each one a single PHP file with route + logic + server actions + HTML. `public/js/bluebird-client.js` turns them into a SPA (partial navigation, declarative forms/buttons, toasts) without writing JavaScript.
+LilaPHP is a minimal PHP framework (PHP 8.3+. Releases before 8.3.36 / 8.4.27 / 8.5.12 are vulnerable to PHP2Shell, CVE-2026-109618/109619, unless the distro backported the fix; `Cli\Doctor` checks both. `composer.json` only requires `>=8.3` because Composer cannot see distro backports). Most of an app is **pages** (`app/pages`), each one a single PHP file with route + logic + server actions + HTML, plus UI files under `app/ui/{layouts,components,assets}` (falling back to legacy `app/{layouts,components,assets}`). `public/js/bluebird-client.js` turns them into a SPA (partial navigation, declarative forms/buttons, toasts) without writing JavaScript.
 
 LilaPHP can run standalone (cloning the repo) or as a Composer library (`seip25/lila-php`, `"type": "library"`, `"bin": ["bin/lila"]`). `Config::$DIR_PACKAGE` points to the framework package and `Config::$DIR_PROJECT` (resolved via `LILA_ROOT` or `vendor/seip25/lila-php` parent) points to the app.
 
@@ -18,7 +18,7 @@ public/index.php ──► Core\App::handle() ──► Core\Dispatcher
   `App::handle()` catches it. This keeps the core compatible with FrankenPHP worker mode (`worker.php`).
   Never add `exit`/`die` to request code. If you wrap response code in `catch (\Exception)`, rethrow `HaltResponse`.
 - **Per-request state is reset** in `App::handle()` (`Request::reset()`, `Response::reset()`, `Page::reset()`,
-  `Template::reset()`, `Vite::reset()`, `Desktop::reset()`, `Session::reset()`, `Auth::reset()`). New static state that depends on the request must get a reset too.
+  `Template::reset()`, `Vite::reset()`, `Desktop::reset()`, `Session::reset()`, `Auth::reset()`, `Admin::reset()`). New static state that depends on the request must get a reset too.
 - **Config** values live in `Core\Config` statics (not `$_ENV`), loaded once per process. Use `config()`/`env()`.
 - **Storage**: everything writable goes to `Config::storage()` (`storage/` or `DATA_DIR`): SQLite, cache,
   sessions, logs, uploads, backups. Never write inside `app/` or `_core/` at runtime.
@@ -83,7 +83,7 @@ CSRF applies to unsafe verbs when the request carries the session cookie and no 
 
 ## CLI (`php cli.php help` or `vendor/bin/lila help`)
 
-init · react:init · dev · serve · routes · make:{page,route,api,model,crud,component,middleware,job} · migrate [--plan] · seed · db:switch ·
+init · admin:init · admin:create · react:init · dev · serve · routes · make:{page,route,api,model,crud,component,middleware,job} · migrate [--plan] · seed · db:switch ·
 db:backup · deploy:init · deploy:push · deploy:rollback · deploy:setup · deploy:update · deploy:{status,restart,stop,start,logs,remove} · optimize · cache:clear · key:generate · css:build · sitemap · robots ·
 doctor · build:binary · desktop:init · desktop:dev · desktop:build · task:work · task:run · ws:serve · benchmark.
 
@@ -99,7 +99,7 @@ No Docker. Two workflows:
 
 ## Desktop mode
 
-`APP_MODE=desktop` + `DESKTOP_TOKEN` + `DATA_DIR`: `Security::guardDesktop()` requires the token cookie and a loopback Host; `Core\Desktop::boot()` handles loopback `autoAuth()`, `backupBeforeMigration()`, `checkUpdate()`, `verifyFileHash()`, `preferences()`, and native `pickFolder()`/`pickFile()`.
+`APP_MODE=desktop` + `DESKTOP_TOKEN` + `DATA_DIR`: uses isolated `desktop/.secrets` (never `.env`), `desktop/routes.php` (`include`/`exclude` with `*`), `desktop/pages/` & `desktop/routes/` (overrides), `desktop/database/` in dev, `desktop/manual.md` & `about.md`, and `desktop_include()` helper. `Security::guardDesktop()` requires the token cookie and a loopback Host; `Core\Desktop::boot()` handles loopback `autoAuth()`, `backupBeforeMigration()`, `checkUpdate()`, `verifyFileHash()`, `preferences()`, and native `pickFolder()`/`pickFile()`.
 - **Lightweight default (`desktop:init --mode=app`, `desktop:dev`, `desktop:build`):** keeps `desktop/` separate from `app/`, launches `php -S` on a free loopback port + Edge/Chrome `--app` with persistent AppData (`%APPDATA%\<slug>`), and generates `start.vbs` + Inno Setup `installer.iss` (no Rust/Go needed).
 - **Tauri (`desktop:init --mode=tauri`):** optional Tauri v2 + PHP sidecar bundle.
 

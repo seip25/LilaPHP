@@ -23,10 +23,11 @@ class CssBuild extends Command
             return 1;
         }
 
-        $input = Config::$DIR_APP . '/assets/app.css';
+        $uiCss = Config::$DIR_APP . '/ui/assets/app.css';
+        $input = is_file($uiCss) ? $uiCss : (Config::$DIR_APP . '/assets/app.css');
         $output = Config::$DIR_PUBLIC . '/css/app.css';
         if (!is_file($input)) {
-            $this->error('Falta app/assets/app.css');
+            $this->error($this->t('Falta app/ui/assets/app.css o app/assets/app.css', 'Missing app/ui/assets/app.css or app/assets/app.css'));
             return 1;
         }
         @mkdir(dirname($output), 0775, true);

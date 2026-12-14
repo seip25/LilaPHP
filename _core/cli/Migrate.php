@@ -98,6 +98,9 @@ class Migrate extends Command
             foreach ($migrator->discoverModels(true) as $item) {
                 $db->createTable($item['table'], $item['schema']);
             }
+            if (Config::isDesktop()) {
+                \Core\Desktop::autoSeedOnce();
+            }
         } catch (\Throwable $e) {
             Logger::error('LILA_AUTO_MIGRATE failed: ' . $e->getMessage());
         }

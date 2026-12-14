@@ -2,8 +2,10 @@
 
 declare(strict_types=1);
 
+use Core\Admin;
 use Core\Config;
 use Core\Database;
+use Core\Desktop;
 use Core\Dispatcher;
 use Core\Export;
 use Core\Otp;
@@ -12,6 +14,7 @@ use Core\TableQuery;
 use Core\Template;
 use Core\UI;
 use Core\Validate;
+use Core\View;
 
 return [
     'Template compiles <x-*> tags and preserves php/code blocks' => function (): void {
@@ -151,5 +154,91 @@ return [
 
         $health = Dispatcher::resolve(['api', 'health']);
         assert_eq('routes', $health[0] ?? null);
+    },
+
+    'UI secondary button and pagination active link keep dark-mode contrast' => function (): void {
+        $sec = UI::buttonClasses('secondary');
+        assert_contains('dark:bg-zinc-800', $sec);
+        assert_true(!str_contains($sec, 'dark:bg-zinc-950'));
+
+        $pager = UI::pagination(['page' => 2, 'last_page' => 3], '/eventos');
+        assert_contains('dark:bg-zinc-100', $pager);
+        assert_contains('dark:text-zinc-950', $pager);
+    },
+
+    'Option C app/ui layout and component resolution falls back to app/layouts' => function (): void {
+        $prevApp = Config::$DIR_APP;
+        $tmp = sys_get_temp_dir() . '/lila-optc-' . bin2hex(random_bytes(4));
+        @mkdir($tmp . '/layouts', 0775, true);
+        @mkdir($tmp . '/ui/layouts', 0775, true);
+        @mkdir($tmp . '/ui/components', 0775, true);
+        file_put_contents($tmp . '/layouts/legacy.php', 'legacy');
+        file_put_contents($tmp . '/layouts/app.php', 'old-app');
+        file_put_contents($tmp . '/ui/layouts/app.php', 'ui-app');
+        file_put_contents($tmp . '/ui/components/pill.php', '<span><?= e($text ?? "") ?></span>');
+
+        try {
+            Config::$DIR_APP = $tmp;
+            assert_eq($tmp . '/ui/layouts/app.php', View::layoutFile('app'));
+            assert_eq($tmp . '/layouts/legacy.php', View::layoutFile('legacy'));
+            assert_contains('<span>Ok</span>', Template::render('pill', ['text' => 'Ok']));
+        } finally {
+            Config::$DIR_APP = $prevApp;
+            @unlink($tmp . '/layouts/legacy.php');
+            @unlink($tmp . '/layouts/app.php');
+            @unlink($tmp . '/ui/layouts/app.php');
+            @unlink($tmp . '/ui/components/pill.php');
+            @rmdir($tmp . '/ui/components');
+            @rmdir($tmp . '/ui/layouts');
+            @rmdir($tmp . '/ui');
+            @rmdir($tmp . '/layouts');
+            @rmdir($tmp);
+        }
+    },
+
+    'Doctor::isDirWritable succeeds on writable temp directory' => function (): void {
+        $dir = sys_get_temp_dir() . '/lila-doc-' . bin2hex(random_bytes(4));
+        @mkdir($dir, 0775, true);
+        try {
+            assert_true(\Cli\Doctor::isDirWritable($dir));
+        } finally {
+            @rmdir($dir);
+        }
+    },
+
+    'Admin registers models/links/actions and collects metrics' => function (): void {
+        Admin::reset();
+        Admin::register([
+            'models' => [Models\User::class => ['label' => 'Users']],
+            'links' => [['label' => 'Docs', 'url' => '/about']],
+        ]);
+        assert_eq('Users', Admin::registeredModels()[Models\User::class]['label'] ?? null);
+        assert_eq('/about', Admin::registeredLinks()[0]['url'] ?? null);
+
+        $metrics = Admin::metrics();
+        assert_true(isset($metrics['cpu'], $metrics['ram_php_mb'], $metrics['disk'], $metrics['php_version']));
+        Admin::reset();
+    },
+
+    'Desktop buildSafeSecrets strips server secrets, allowsRoute globs, and renderMarkdown escapes HTML' => function (): void {
+        $tmpEnv = sys_get_temp_dir() . '/lila-env-' . bin2hex(random_bytes(4));
+        file_put_contents($tmpEnv, "APP_NAME=Contabilidad\nAPP_KEY=old-dev-key\nDB_TYPE=mysql\nDB_PASSWORD=supersecret\nOPENAI_API_KEY=sk-12345\nAPP_LANG=es\n");
+        try {
+            $secrets = Desktop::buildSafeSecrets($tmpEnv);
+            assert_contains('APP_MODE=desktop', $secrets);
+            assert_contains('DB_TYPE=sqlite', $secrets);
+            assert_contains('DB_FILE=storage/database/app.sqlite', $secrets);
+            assert_true(!str_contains($secrets, 'supersecret'));
+            assert_true(!str_contains($secrets, 'sk-12345'));
+            assert_true(!str_contains($secrets, 'old-dev-key'));
+        } finally {
+            @unlink($tmpEnv);
+        }
+
+        $html = Desktop::renderMarkdown("# Título\n\nTexto **negrita** con <script>xss</script> y `codigo`");
+        assert_contains('<h1', $html);
+        assert_contains('<strong>negrita</strong>', $html);
+        assert_contains('&lt;script&gt;xss&lt;/script&gt;', $html);
+        assert_true(!str_contains($html, '<script>xss</script>'));
     },
 ];

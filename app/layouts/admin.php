@@ -45,7 +45,7 @@ $links = [
     </header>
 
     <main class="flex">
-        <aside class="sticky top-14 hidden h-[calc(100vh-3.5rem)] w-60 shrink-0 flex-col gap-1 border-r border-zinc-200 bg-white p-3 md:flex dark:border-zinc-800 dark:bg-zinc-950">
+        <aside data-auto-drawer class="sticky top-14 hidden h-[calc(100vh-3.5rem)] w-60 shrink-0 flex-col gap-1 border-r border-zinc-200 bg-white p-3 md:flex dark:border-zinc-800 dark:bg-zinc-950">
             <?php foreach ($links as $href => $label): ?>
                 <a href="<?= e($href) ?>" data-exact="<?= $href === '/panel' ? 'true' : 'false' ?>"
                    class="rounded-md px-3 py-2 text-sm transition-colors <?= is_active($href, $href === '/panel') ? 'bg-zinc-100 text-zinc-950 font-medium dark:bg-zinc-800/80 dark:text-zinc-50' : 'text-zinc-500 dark:text-zinc-400' ?> hover:bg-zinc-100 hover:text-zinc-950 dark:hover:bg-zinc-800/60 dark:hover:text-zinc-50"

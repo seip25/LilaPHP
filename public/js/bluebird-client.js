@@ -232,6 +232,7 @@
      */
     init(container = document) {
       drainMountQueue();
+      if (typeof initMobileDrawer === "function") initMobileDrawer();
       if (typeof Bluebird.initAllFetch === "function") Bluebird.initAllFetch(container);
       initViewportPrefetch(container);
       showFlash(container);
@@ -397,7 +398,7 @@
         typeof actionName === "string"
           ? actionName
           : actionName?.__actionName || actionName?.name || "";
-      if (!resolvedName || !/^[A-Za-z_$][\w$]*$/.test(resolvedName)) {
+      if (!resolvedName || !/^[A-Za-z0-9_:\-\.$]+$/.test(resolvedName)) {
         throw createActionError(
           { message: "Bluebird.action(): a valid Server Action name (or action reference) is required." },
           0
@@ -591,6 +592,7 @@
       for (const link of navLinks) {
         if (
           link.hasAttribute("data-no-active") ||
+          link.closest('[aria-label="Paginación"], .pagination') ||
           link.querySelector("img") ||
           (link.classList.contains("inline-flex") && link.classList.contains("justify-center"))
         ) {
@@ -2379,16 +2381,16 @@ function bluebird(component, options) {
   }
 
   if (component === "toast") {
-    const position = (options && options.position) || "bottom-right";
+    const position = (options && options.position) || "top-right";
     const posMap = {
-      "bottom-right": "fixed bottom-4 right-4 z-[100] flex flex-col gap-2 w-full max-w-sm pointer-events-none",
-      "bottom-left": "fixed bottom-4 left-4 z-[100] flex flex-col gap-2 w-full max-w-sm pointer-events-none",
-      "top-right": "fixed top-4 right-4 z-[100] flex flex-col gap-2 w-full max-w-sm pointer-events-none",
-      "top-left": "fixed top-4 left-4 z-[100] flex flex-col gap-2 w-full max-w-sm pointer-events-none",
-      "top-center": "fixed top-4 left-1/2 -translate-x-1/2 z-[100] flex flex-col gap-2 w-full max-w-sm pointer-events-none",
-      "bottom-center": "fixed bottom-4 left-1/2 -translate-x-1/2 z-[100] flex flex-col gap-2 w-full max-w-sm pointer-events-none",
+      "bottom-right": "fixed bottom-4 right-4 top-auto left-auto m-0 p-0 border-0 bg-transparent overflow-visible z-[100] flex flex-col gap-2 w-full max-w-sm pointer-events-none",
+      "bottom-left": "fixed bottom-4 left-4 top-auto right-auto m-0 p-0 border-0 bg-transparent overflow-visible z-[100] flex flex-col gap-2 w-full max-w-sm pointer-events-none",
+      "top-right": "fixed top-4 right-4 bottom-auto left-auto m-0 p-0 border-0 bg-transparent overflow-visible z-[100] flex flex-col gap-2 w-full max-w-sm pointer-events-none",
+      "top-left": "fixed top-4 left-4 bottom-auto right-auto m-0 p-0 border-0 bg-transparent overflow-visible z-[100] flex flex-col gap-2 w-full max-w-sm pointer-events-none",
+      "top-center": "fixed top-4 left-1/2 -translate-x-1/2 bottom-auto m-0 p-0 border-0 bg-transparent overflow-visible z-[100] flex flex-col gap-2 w-full max-w-sm pointer-events-none",
+      "bottom-center": "fixed bottom-4 left-1/2 -translate-x-1/2 top-auto m-0 p-0 border-0 bg-transparent overflow-visible z-[100] flex flex-col gap-2 w-full max-w-sm pointer-events-none",
     };
-    const containerClass = posMap[position] || posMap["bottom-right"];
+    const containerClass = posMap[position] || posMap["top-right"];
     let container = document.querySelector(`.toast-container[data-position="${position}"]`);
     if (!container) {
       container = document.createElement("div");
@@ -2396,7 +2398,17 @@ function bluebird(component, options) {
       container.setAttribute("data-position", position);
       container.setAttribute("role", "region");
       container.setAttribute("aria-live", "polite");
+      if ("popover" in HTMLElement.prototype) {
+        container.setAttribute("popover", "manual");
+      }
       document.body.appendChild(container);
+    }
+    if (typeof container.showPopover === "function") {
+      try {
+        if (!container.matches(":popover-open")) {
+          container.showPopover();
+        }
+      } catch {}
     }
 
     const toastEl = document.createElement("div");
@@ -2884,27 +2896,26 @@ function initMobileDrawer() {
   }
   drawer.innerHTML = aside.innerHTML;
 
-  if (!toggle) {
-    toggle = document.createElement("button");
-    toggle.type = "button";
-    toggle.className =
-      "bluebird-drawer-toggle md:hidden inline-flex items-center justify-center p-2 rounded-md text-zinc-600 hover:text-zinc-950 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:text-zinc-50 dark:hover:bg-zinc-800 transition-colors mr-2 cursor-pointer";
-    toggle.innerHTML = '<span class="text-lg leading-none" aria-hidden="true">☰</span>';
-    toggle.setAttribute("aria-label", "Toggle navigation menu");
-    const header = document.querySelector("header");
-    if (header) {
-      const nav = header.querySelector("nav");
-      if (nav) {
-        nav.insertBefore(toggle, nav.firstChild);
-      } else {
-        header.prepend(toggle);
-      }
+  const header = document.querySelector("header");
+  const nav = header ? header.querySelector("nav") : null;
+  if (!toggle || (header && !header.contains(toggle))) {
+    if (!toggle) {
+      toggle = document.createElement("button");
+      toggle.type = "button";
+      toggle.className =
+        "bluebird-drawer-toggle md:hidden inline-flex items-center justify-center p-2 rounded-md text-zinc-600 hover:text-zinc-950 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:text-zinc-50 dark:hover:bg-zinc-800 transition-colors mr-2 cursor-pointer";
+      toggle.innerHTML = '<span class="text-lg leading-none" aria-hidden="true">☰</span>';
+      toggle.setAttribute("aria-label", "Toggle navigation menu");
+    }
+    if (nav) {
+      nav.insertBefore(toggle, nav.firstChild);
+    } else if (header) {
+      header.prepend(toggle);
     } else {
       document.body.prepend(toggle);
     }
-  } else {
-    toggle.classList.remove("hidden");
   }
+  toggle.classList.remove("hidden");
 }
 
 /**
@@ -2927,6 +2938,7 @@ function initSingleCarousel(carousel, opts = {}) {
   const nextBtn = carousel.querySelector(".carousel-next");
   let indicatorsContainer = carousel.querySelector(".carousel-indicators");
   let currentSlideIndex = 0;
+  let programmaticScrollUntil = 0;
 
   if (indicatorsContainer && indicatorsContainer.children.length === 0) {
     items.forEach((_, idx) => {
@@ -2949,8 +2961,12 @@ function initSingleCarousel(carousel, opts = {}) {
     currentSlideIndex = index;
     const targetItem = items[index];
     if (targetItem) {
+      programmaticScrollUntil = Date.now() + 500;
+      const trackRect = track.getBoundingClientRect();
+      const itemRect = targetItem.getBoundingClientRect();
+      const targetLeft = track.scrollLeft + (itemRect.left - trackRect.left);
       track.scrollTo({
-        left: targetItem.offsetLeft - track.offsetLeft,
+        left: Math.max(0, targetLeft),
         behavior: "smooth",
       });
       updateIndicators(index);
@@ -2973,11 +2989,12 @@ function initSingleCarousel(carousel, opts = {}) {
   track.addEventListener("scroll", () => {
     clearTimeout(scrollTimeout);
     scrollTimeout = setTimeout(() => {
-      const trackLeft = track.scrollLeft;
+      if (Date.now() < programmaticScrollUntil) return;
+      const trackRect = track.getBoundingClientRect();
       let closestIndex = 0;
       let minDistance = Infinity;
       items.forEach((item, idx) => {
-        const distance = Math.abs(item.offsetLeft - track.offsetLeft - trackLeft);
+        const distance = Math.abs(item.getBoundingClientRect().left - trackRect.left);
         if (distance < minDistance) {
           minDistance = distance;
           closestIndex = idx;
@@ -2985,7 +3002,7 @@ function initSingleCarousel(carousel, opts = {}) {
       });
       currentSlideIndex = closestIndex;
       updateIndicators(closestIndex);
-    }, 40);
+    }, 60);
   });
 
   if (prevBtn) {

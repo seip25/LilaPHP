@@ -9,8 +9,8 @@ namespace Core;
  *
  * Directory conventions:
  *   app/pages/       routable pages (see Core\Page)
- *   app/layouts/     layouts (`app.php` is the default)
- *   app/components/  reusable components rendered with `component('name', [...])`
+ *   app/ui/layouts/  layouts (`app.php` is the default; falls back to app/layouts/)
+ *   app/ui/components/ reusable components (falls back to app/components/)
  *
  * Rendering modes (driven by bluebird-client.js headers):
  *   - full document  → normal browser request
@@ -72,6 +72,8 @@ class View
     {
         $name = self::safeName($name);
         $candidates = [
+            Config::$DIR_APP . "/ui/components/{$name}.php",
+            Config::$DIR_APP . "/ui/components/{$name}/index.php",
             Config::$DIR_APP . "/components/{$name}.php",
             Config::$DIR_APP . "/components/{$name}/index.php",
             Config::$DIR_APP . "/views/partials/{$name}.php",
@@ -304,7 +306,8 @@ class View
 
         static $inline = null;
         if ($inline === null || Config::isDev()) {
-            $source = Config::$DIR_APP . '/assets/app.css';
+            $uiCss = Config::$DIR_APP . '/ui/assets/app.css';
+            $source = is_file($uiCss) ? $uiCss : (Config::$DIR_APP . '/assets/app.css');
             $css = is_file($source) ? (string) file_get_contents($source) : '';
             // The browser build already includes Tailwind and scans the DOM: drop build-only directives.
             $css = (string) preg_replace(['#/\*.*?\*/#s', '/^\s*@(import\s+["\']tailwindcss["\']|source\s).*$/m'], '', $css);
@@ -408,6 +411,7 @@ class View
         $candidates = [
             Config::$DIR_APP . "/pages/{$name}.php",
             Config::$DIR_APP . "/pages/{$name}/index.php",
+            Config::$DIR_APP . "/ui/components/{$name}.php",
             Config::$DIR_APP . "/components/{$name}.php",
             Config::$DIR_APP . "/views/{$name}.php",
             Config::$DIR_APP . "/views/{$name}/index.php",
@@ -435,6 +439,10 @@ class View
 
     public static function layoutFile(string $layout): string
     {
+        $uiFile = Config::$DIR_APP . '/ui/layouts/' . $layout . '.php';
+        if (is_file($uiFile)) {
+            return $uiFile;
+        }
         return Config::$DIR_APP . '/layouts/' . $layout . '.php';
     }
 

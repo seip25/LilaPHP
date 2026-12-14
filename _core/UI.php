@@ -97,7 +97,7 @@ class UI
         $sizes = ['sm' => 'px-3 py-1.5 text-xs', 'md' => 'px-4 py-2 text-sm', 'lg' => 'px-5 py-2.5 text-sm'];
         $variants = [
             'primary' => 'bg-zinc-900 text-zinc-50 hover:bg-zinc-900/90 shadow-xs dark:bg-zinc-50 dark:text-zinc-900 dark:hover:bg-zinc-50/90',
-            'secondary' => 'bg-zinc-100 text-zinc-900 hover:bg-zinc-300 shadow-xs dark:bg-zinc-950 dark:text-zinc-50 dark:hover:bg-zinc-800/80',
+            'secondary' => 'border border-zinc-200 bg-zinc-100 text-zinc-900 hover:bg-zinc-200 shadow-xs dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-50 dark:hover:bg-zinc-700',
             'danger' => 'bg-rose-600 text-white hover:bg-rose-600/90 shadow-xs dark:bg-rose-900/90 dark:text-rose-50 dark:hover:bg-rose-900',
             'soft-danger' => 'border border-rose-200 bg-rose-50 text-rose-600 hover:border-rose-300 hover:bg-rose-100 dark:border-rose-900/60 dark:bg-rose-950/50 dark:text-rose-400 dark:hover:border-rose-800 dark:hover:bg-rose-950/80',
             'subtle-danger' => 'border border-rose-200 bg-rose-50 text-rose-600 hover:border-rose-300 hover:bg-rose-100 dark:border-rose-900/60 dark:bg-rose-950/50 dark:text-rose-400 dark:hover:border-rose-800 dark:hover:bg-rose-950/80',
@@ -227,10 +227,13 @@ class UI
             'id' => $id,
             'name' => $name,
             'required' => !empty($o['required']) ? true : null,
-            'class' => trim(self::inputClasses() . ' ' . ($o['class'] ?? '')),
+            'class' => trim(str_replace('block ', '', self::inputClasses()) . ' w-full appearance-none pr-9 h-9 leading-normal ' . ($o['class'] ?? '')),
+            'style' => 'appearance:none;-webkit-appearance:none;-moz-appearance:none',
         ] + (array) ($o['attrs'] ?? []);
 
-        return self::field($name, $label, $id, '<select' . self::attrs($attrs) . '>' . $html . '</select>', $o);
+        $chevron = '<svg class="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clip-rule="evenodd"/></svg>';
+
+        return self::field($name, $label, $id, '<div class="relative"><select' . self::attrs($attrs) . '>' . $html . '</select>' . $chevron . '</div>', $o);
     }
 
     /**
@@ -375,17 +378,17 @@ class UI
             $slides .= '<div class="' . e($itemClass) . '">' . $inner . '</div>';
         }
 
-        $nav = 'carousel-%s absolute top-1/2 -translate-y-1/2 %s z-10 grid h-8 w-8 place-items-center rounded-full border border-zinc-200 bg-white/90 text-zinc-700 shadow-xs hover:bg-zinc-100 hover:text-zinc-950 dark:border-zinc-800 dark:bg-zinc-950/90 dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-zinc-50 cursor-pointer transition-colors';
+        $nav = 'carousel-%s absolute top-1/2 -translate-y-1/2 %s z-10 grid h-8 w-8 place-items-center rounded-full border border-zinc-200 bg-white/95 text-zinc-700 shadow-xs hover:bg-zinc-100 hover:text-zinc-950 dark:border-zinc-700 dark:bg-zinc-900/95 dark:text-zinc-200 dark:hover:bg-zinc-800 dark:hover:text-zinc-50 cursor-pointer transition-colors';
         $attrs = [
-            'class' => 'carousel relative ' . ($o['class'] ?? ''),
+            'class' => 'carousel relative px-11 ' . ($o['class'] ?? ''),
             'data-autoplay' => !empty($o['autoplay']) ? 'true' : null,
             'data-interval' => isset($o['interval']) ? (string) $o['interval'] : null,
         ];
 
         return '<div' . self::attrs($attrs) . '>'
-            . '<div class="carousel-track flex overflow-x-auto snap-x snap-mandatory scroll-smooth gap-4 [scrollbar-width:none]">' . $slides . '</div>'
-            . '<button type="button" class="' . sprintf($nav, 'prev', 'left-2') . '" aria-label="Anterior">‹</button>'
-            . '<button type="button" class="' . sprintf($nav, 'next', 'right-2') . '" aria-label="Siguiente">›</button>'
+            . '<div class="carousel-track relative flex overflow-x-auto snap-x snap-mandatory scroll-smooth gap-4 [scrollbar-width:none]">' . $slides . '</div>'
+            . '<button type="button" class="' . sprintf($nav, 'prev', 'left-0') . '" aria-label="Anterior">‹</button>'
+            . '<button type="button" class="' . sprintf($nav, 'next', 'right-0') . '" aria-label="Siguiente">›</button>'
             . '<div class="carousel-indicators mt-3 flex justify-center gap-2"></div></div>';
     }
 
@@ -519,12 +522,12 @@ class UI
         $link = static function (int $p, string $label, bool $active = false, bool $disabled = false) use ($baseUrl, $query): string {
             $query['page'] = $p;
             $cls = 'rounded-md border px-3 py-1.5 text-xs font-medium transition-colors ' . ($active
-                ? 'border-zinc-900 bg-zinc-900 text-zinc-50 dark:border-zinc-50 dark:bg-zinc-50 dark:text-zinc-900'
-                : 'border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-300 dark:hover:bg-zinc-800');
+                ? 'border-zinc-900 bg-zinc-900 text-white dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-950'
+                : 'border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800');
             if ($disabled) {
                 return '<span class="' . $cls . ' opacity-40">' . e($label) . '</span>';
             }
-            return '<a data-scroll="false" class="' . $cls . '" href="' . e($baseUrl . '?' . http_build_query($query)) . '">' . e($label) . '</a>';
+            return '<a data-no-active data-scroll="false" class="' . $cls . '" href="' . e($baseUrl . '?' . http_build_query($query)) . '">' . e($label) . '</a>';
         };
 
         $html = $link(max(1, $page - 1), '«', false, $page === 1);

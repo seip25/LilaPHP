@@ -63,6 +63,28 @@ class Dispatcher
      */
     public static function resolve(array $segments): ?array
     {
+        if (Config::isDesktop()) {
+            $deskPages = Config::$DIR_PROJECT . '/desktop/pages';
+            $deskRoutes = Config::$DIR_PROJECT . '/desktop/routes';
+            $dPage = is_dir($deskPages) ? self::match($deskPages, $segments) : null;
+            if ($dPage !== null && $dPage[1] === []) {
+                return ['pages', $dPage[0], []];
+            }
+            $dRoute = is_dir($deskRoutes) ? self::match($deskRoutes, $segments) : null;
+            if ($dRoute !== null && $dRoute[1] === []) {
+                return ['routes', $dRoute[0], []];
+            }
+            if ($dPage !== null) {
+                return ['pages', $dPage[0], $dPage[1]];
+            }
+            if ($dRoute !== null) {
+                return ['routes', $dRoute[0], $dRoute[1]];
+            }
+            if (!Desktop::allowsRoute('/' . implode('/', $segments))) {
+                return null;
+            }
+        }
+
         $pagesDir = Config::$DIR_APP . '/pages';
         $routesDir = Config::$DIR_APP . '/routes';
 
@@ -236,8 +258,29 @@ class Dispatcher
                     'updateUrl' => $cfg['updateUrl'] ?? '',
                 ], 200, ['Cache-Control' => 'no-store']);
             }
-            if ($path === '/_lila/desktop/check-update') {
+            if ($path === '/_lila/desktop/check-update' || $path === '/_lila/desktop/update') {
                 Response::json(Desktop::checkUpdate(), 200, ['Cache-Control' => 'no-store']);
+            }
+            if ($path === '/_lila/desktop/manual') {
+                $md = Desktop::manualMarkdown();
+                $html = Desktop::renderMarkdown($md);
+                if (Request::input('format') === 'html') {
+                    Response::html($html, 200, ['Cache-Control' => 'no-store']);
+                }
+                Response::json(['markdown' => $md, 'html' => $html], 200, ['Cache-Control' => 'no-store']);
+            }
+            if ($path === '/_lila/desktop/about') {
+                $cfg = Desktop::config();
+                $md = Desktop::aboutMarkdown();
+                $html = Desktop::renderMarkdown($md);
+                Response::json([
+                    'name' => $cfg['name'] ?? Config::$APP_NAME,
+                    'version' => $cfg['version'] ?? '0.1.0',
+                    'php' => PHP_VERSION,
+                    'dataDir' => Config::storage(),
+                    'markdown' => $md,
+                    'html' => $html,
+                ], 200, ['Cache-Control' => 'no-store']);
             }
             if ($path === '/_lila/desktop/backup') {
                 if (Request::getMethod() !== 'POST') {
@@ -281,8 +324,13 @@ class Dispatcher
         };
 
         $app = Config::$DIR_APP;
+        $project = Config::$DIR_PROJECT;
         return [
-            'views' => $scan(["{$app}/pages", "{$app}/layouts", "{$app}/components", "{$app}/routes", "{$app}/models", "{$app}/services"]),
+            'views' => $scan([
+                "{$app}/pages", "{$app}/ui", "{$app}/layouts", "{$app}/components",
+                "{$app}/routes", "{$app}/models", "{$app}/services",
+                "{$project}/desktop/pages", "{$project}/desktop/routes",
+            ]),
             'assets' => $scan([Config::$DIR_PUBLIC . '/css', Config::$DIR_PUBLIC . '/js']),
         ];
     }

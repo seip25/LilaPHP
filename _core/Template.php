@@ -318,7 +318,9 @@ class Template
         if ($safe === '' || str_contains($safe, '..') || str_contains($safe, "\0")) {
             return false;
         }
-        return is_file(Config::$DIR_APP . "/components/{$safe}.php")
+        return is_file(Config::$DIR_APP . "/ui/components/{$safe}.php")
+            || is_file(Config::$DIR_APP . "/ui/components/{$safe}/index.php")
+            || is_file(Config::$DIR_APP . "/components/{$safe}.php")
             || is_file(Config::$DIR_APP . "/components/{$safe}/index.php")
             || is_file(Config::$DIR_APP . "/views/partials/{$safe}.php");
     }

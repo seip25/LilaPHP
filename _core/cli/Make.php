@@ -37,7 +37,10 @@ class Make extends Command
             'api' => $this->api($name),
             'model' => $this->model($name, $rest),
             'crud' => $this->crud($name, $rest),
-            'component' => $this->write("app/components/{$name}.php", $this->componentStub($name)),
+            'component' => $this->write(
+                (is_dir(Config::$DIR_APP . '/ui') ? 'app/ui/components/' : 'app/components/') . "{$name}.php",
+                $this->componentStub($name)
+            ),
             'middleware' => $this->write('app/middleware/' . $this->studly($name) . '.php', $this->middlewareStub($this->studly($name))),
             'job' => $this->write("app/jobs/{$name}.php", $this->jobStub($name)),
             default => $this->usage(),
@@ -221,7 +224,8 @@ PHP;
             };
             $nullable = in_array($type, ['text', 'json', 'date'], true) ? 'true' : 'false';
             $schema .= "            '{$field}' => ['type' => '{$type}', 'nullable' => {$nullable}{$extra}],\n";
-            $rules .= "        '{$field}' => '" . $this->ruleFor($type, $nullable === 'false') . "',\n";
+            $isRequired = $nullable === 'false' && !in_array($type, ['bool', 'boolean'], true);
+            $rules .= "        '{$field}' => '" . $this->ruleFor($type, $isRequired) . "',\n";
         }
 
         $stub = <<<PHP
@@ -270,14 +274,29 @@ PHP;
             $rules[] = "'{$field}' => '" . $this->ruleFor($type, !in_array($type, ['text', 'json', 'date', 'bool', 'boolean'], true)) . "'";
             $columns .= "        '{$field}' => '{$label}',\n";
             [$create, $edit] = match ($type) {
-                'text' => ["UI::textarea('{$field}', '{$label}')", "UI::textarea('{$field}', '{$label}', ['value' => \$item->{$field}])"],
-                'bool', 'boolean' => ["UI::checkbox('{$field}', '{$label}')", "UI::checkbox('{$field}', '{$label}', ['checked' => (bool) \$item->{$field}])"],
-                'int', 'integer', 'bigint', 'decimal', 'money', 'float' => ["UI::input('{$field}', '{$label}', ['type' => 'number', 'attrs' => ['step' => 'any']])", "UI::input('{$field}', '{$label}', ['type' => 'number', 'value' => \$item->{$field}, 'attrs' => ['step' => 'any']])"],
-                'date' => ["UI::input('{$field}', '{$label}', ['type' => 'date'])", "UI::input('{$field}', '{$label}', ['type' => 'date', 'value' => \$item->{$field}])"],
-                default => ["UI::input('{$field}', '{$label}', ['required' => true])", "UI::input('{$field}', '{$label}', ['value' => \$item->{$field}, 'required' => true])"],
+                'text' => [
+                    "<x-textarea name=\"{$field}\" label=\"{$label}\" />",
+                    "<x-textarea name=\"{$field}\" label=\"{$label}\" :value=\"\$item->{$field}\" />",
+                ],
+                'bool', 'boolean' => [
+                    "<x-checkbox name=\"{$field}\" label=\"{$label}\" />",
+                    "<x-checkbox name=\"{$field}\" label=\"{$label}\" :checked=\"(bool) \$item->{$field}\" />",
+                ],
+                'int', 'integer', 'bigint', 'decimal', 'money', 'float' => [
+                    "<x-input name=\"{$field}\" label=\"{$label}\" type=\"number\" :attrs=\"['step' => 'any']\" />",
+                    "<x-input name=\"{$field}\" label=\"{$label}\" type=\"number\" :value=\"\$item->{$field}\" :attrs=\"['step' => 'any']\" />",
+                ],
+                'date' => [
+                    "<x-input name=\"{$field}\" label=\"{$label}\" type=\"date\" />",
+                    "<x-input name=\"{$field}\" label=\"{$label}\" type=\"date\" :value=\"\$item->{$field}\" />",
+                ],
+                default => [
+                    "<x-input name=\"{$field}\" label=\"{$label}\" required />",
+                    "<x-input name=\"{$field}\" label=\"{$label}\" :value=\"\$item->{$field}\" required />",
+                ],
             };
-            $inputs .= "    <?= {$create} ?>\n";
-            $editInputs .= "            <?= {$edit} ?>\n";
+            $inputs .= "        {$create}\n";
+            $editInputs .= "            {$edit}\n";
         }
         $rulesStr = implode(', ', $rules);
         $boolFields = array_keys(array_filter($fields, static fn ($t) => in_array($t, ['bool', 'boolean'], true)));
@@ -290,7 +309,6 @@ PHP;
         $index = <<<PHP
 <?php
 
-use Core\\UI;
 use Models\\{$class};
 
 page([
@@ -308,7 +326,11 @@ action('crear', function () use (\$rules) {
 });
 
 action('eliminar', function (array \$input) {
-    {$class}::find((int) (\$input['id'] ?? 0))?->delete() ?? fail('No existe', [], 404);
+    \$item = {$class}::find((int) (\$input['id'] ?? 0));
+    if (\$item === null) {
+        fail('No existe', [], 404);
+    }
+    \$item->delete();
     return ['message' => 'Registro eliminado'];
 });
 
@@ -316,25 +338,27 @@ action('eliminar', function (array \$input) {
 ?>
 <div class="mb-6 flex items-center justify-between gap-3">
     <h1 class="text-2xl font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">{$title}</h1>
-    <?= UI::button('Nuevo', ['modal' => 'nuevo-{$plural}']) ?>
+    <x-button modal="nuevo-{$plural}">+ Nuevo</x-button>
 </div>
 
-<?= UI::datatable(\$items, [
-{$columns}], [
-    'edit' => ['href' => '/panel/{$plural}/{id}'],
-    'delete' => ['action' => 'eliminar', 'confirm' => '¿Eliminar #{id}?'],
-]) ?>
+<x-datatable
+    :rows="\$items"
+    :columns="[
+{$columns}    ]"
+    :edit="['href' => '/panel/{$plural}/{id}']"
+    :delete="['action' => 'eliminar', 'confirm' => '¿Eliminar #{id}?']" />
 
-<?= UI::modal('nuevo-{$plural}', 'Nuevo', UI::form(['action' => 'crear'], function () { ?>
-{$inputs}    <?= UI::button('Guardar', ['type' => 'submit']) ?>
-<?php })) ?>
+<x-modal id="nuevo-{$plural}" title="Nuevo">
+    <x-form action="crear">
+{$inputs}        <x-button type="submit">Guardar</x-button>
+    </x-form>
+</x-modal>
 
 PHP;
 
         $edit = <<<PHP
 <?php
 
-use Core\\UI;
 use Models\\{$class};
 
 /** @var string \$id */
@@ -354,16 +378,19 @@ action('guardar', function () use (\$item, \$rules) {
 <h1 class="mt-2 mb-6 text-2xl font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">Editar #<?= e(\$item->id) ?></h1>
 
 <div class="max-w-2xl">
-    <?= UI::card('', UI::form(['action' => 'guardar'], function () use (\$item) { ?>
-{$editInputs}            <?= UI::button('Guardar', ['type' => 'submit']) ?>
-    <?php })) ?>
+    <x-card>
+        <x-form action="guardar">
+{$editInputs}            <x-button type="submit">Guardar</x-button>
+        </x-form>
+    </x-card>
 </div>
 
 PHP;
 
         $this->write("app/pages/panel/{$plural}/index.php", $index);
         $this->write("app/pages/panel/{$plural}/[id].php", $edit);
-        $this->info($this->t("Siguiente: php cli.php migrate y agregá /panel/{$plural} al menú en app/layouts/admin.php", "Next: php cli.php migrate and add /panel/{$plural} to the menu in app/layouts/admin.php"));
+        $layoutHint = is_dir(Config::$DIR_APP . '/ui/layouts') ? 'app/ui/layouts/admin.php' : 'app/layouts/admin.php';
+        $this->info($this->t("Siguiente: php cli.php migrate y agregá /panel/{$plural} al menú en {$layoutHint}", "Next: php cli.php migrate and add /panel/{$plural} to the menu in {$layoutHint}"));
         return 0;
     }
 

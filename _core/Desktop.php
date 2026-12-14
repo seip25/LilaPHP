@@ -207,7 +207,7 @@ class Desktop
         $safeLabel = $label !== null && $label !== ''
             ? preg_replace('/[^a-zA-Z0-9._-]/', '-', $label) . '-'
             : 'backup-';
-        $dest = $backupDir . DIRECTORY_SEPARATOR . $safeLabel . date('Ymd-His') . '.sqlite';
+        $dest = str_replace(['/', '\\'], DIRECTORY_SEPARATOR, $backupDir) . DIRECTORY_SEPARATOR . $safeLabel . date('Ymd-His') . '.sqlite';
 
         try {
             $db = new Database();
@@ -383,5 +383,239 @@ class Desktop
         $out = @shell_exec('zenity --file-selection --title=' . escapeshellarg($title) . ' 2>/dev/null');
         $path = trim((string) $out);
         return $path !== '' ? $path : null;
+    }
+
+    /**
+     * Builds a sanitized `.secrets` config for desktop apps from `.env` (strips server/DB/API secrets).
+     *
+     * @param array<string, string> $overrides
+     */
+    public static function buildSafeSecrets(string $sourceEnvFile, array $overrides = []): string
+    {
+        $parsed = is_file($sourceEnvFile) ? Config::parseEnvFile($sourceEnvFile) : [];
+        $strip = [
+            'APP_KEY', 'API_KEY', 'DESKTOP_TOKEN',
+            'DB_HOST', 'DB_PORT', 'DB_NAME', 'DB_USER', 'DB_PASSWORD',
+            'REDIS_HOST', 'REDIS_PORT', 'REDIS_PASSWORD',
+            'AI_KEY', 'API_IA_KEY', 'OPENAI_API_KEY', 'GEMINI_API_KEY', 'DEEPSEEK_API_KEY', 'ANTHROPIC_API_KEY',
+            'MAIL_HOST', 'MAIL_PORT', 'MAIL_USER', 'MAIL_PASSWORD',
+            'CORS_ALLOWED_ORIGINS', 'TRUSTED_PROXIES', 'PHP_SECURITY_PATCHED',
+        ];
+        foreach ($strip as $key) {
+            unset($parsed[$key]);
+        }
+
+        $parsed['APP_NAME'] = (string) ($parsed['APP_NAME'] ?? (Config::$APP_NAME ?: 'LilaApp'));
+        $parsed['APP_ENV'] = 'production';
+        $parsed['APP_DEBUG'] = false;
+        $parsed['APP_MODE'] = 'desktop';
+        $parsed['APP_URL'] = 'http://127.0.0.1';
+        $parsed['HOST'] = '127.0.0.1';
+        $parsed['DB_TYPE'] = 'sqlite';
+        $parsed['DB_FILE'] = 'storage/database/app.sqlite';
+        $parsed['CACHE_DRIVER'] = 'file';
+        $parsed['QUEUE_DRIVER'] = 'sync';
+        $parsed['APP_KEY'] = 'base64:' . base64_encode(random_bytes(32));
+
+        foreach ($overrides as $k => $v) {
+            $parsed[$k] = $v;
+        }
+
+        $lines = ['# LilaPHP Desktop .secrets (isolated from web .env)'];
+        foreach ($parsed as $k => $v) {
+            if (is_bool($v)) {
+                $val = $v ? 'true' : 'false';
+            } else {
+                $s = (string) $v;
+                $val = preg_match('/[\s#"\']/', $s) ? '"' . str_replace('"', '\"', $s) . '"' : $s;
+            }
+            $lines[] = "{$k}={$val}";
+        }
+        return implode("\n", $lines) . "\n";
+    }
+
+    /**
+     * Reads desktop route include/exclude policy (`desktop/routes.php` or `desktop.json`).
+     *
+     * @return array{include: array<int, string>, exclude: array<int, string>}
+     */
+    public static function routePolicy(): array
+    {
+        $routesFile = Config::$DIR_PROJECT . '/desktop/routes.php';
+        if (is_file($routesFile)) {
+            $policy = require $routesFile;
+            if (is_array($policy)) {
+                return [
+                    'include' => array_values(array_map('strval', (array) ($policy['include'] ?? ['*']))),
+                    'exclude' => array_values(array_map('strval', (array) ($policy['exclude'] ?? []))),
+                ];
+            }
+        }
+        $cfg = self::config();
+        return [
+            'include' => array_values(array_map('strval', (array) ($cfg['include'] ?? ['*']))),
+            'exclude' => array_values(array_map('strval', (array) ($cfg['exclude'] ?? []))),
+        ];
+    }
+
+    /**
+     * Checks whether a web `app/` URL path is allowed in Desktop mode.
+     */
+    public static function allowsRoute(string $path): bool
+    {
+        $norm = trim($path, '/');
+        $policy = self::routePolicy();
+
+        foreach ($policy['exclude'] as $pattern) {
+            if (self::matchGlob($norm, trim($pattern, '/'))) {
+                return false;
+            }
+        }
+        foreach ($policy['include'] as $pattern) {
+            if (self::matchGlob($norm, trim($pattern, '/'))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static function matchGlob(string $value, string $pattern): bool
+    {
+        if ($pattern === '*') {
+            return true;
+        }
+        if ($pattern === '' && $value === '') {
+            return true;
+        }
+        $quoted = preg_quote($pattern, '#');
+        $regex = '#^' . str_replace(['\*', '\?'], ['.*', '.'], $quoted) . '$#i';
+        return preg_match($regex, $value) === 1;
+    }
+
+    /**
+     * Runs `desktop/seed.php` once per DATA_DIR after migrations.
+     */
+    public static function autoSeedOnce(): bool
+    {
+        if (!Config::isDesktop()) {
+            return false;
+        }
+        $seedFile = Config::$DIR_PROJECT . '/desktop/seed.php';
+        if (!is_file($seedFile)) {
+            return false;
+        }
+        $marker = Config::storage('.desktop_seeded');
+        if (is_file($marker)) {
+            return false;
+        }
+        try {
+            (static function (string $__file): void {
+                require $__file;
+            })($seedFile);
+            @mkdir(dirname($marker), 0775, true);
+            @file_put_contents($marker, date('c'));
+            return true;
+        } catch (\Throwable $e) {
+            Logger::error('Desktop seed failed: ' . $e->getMessage());
+            return false;
+        }
+    }
+
+    public static function manualMarkdown(): string
+    {
+        $file = Config::$DIR_PROJECT . '/desktop/manual.md';
+        if (is_file($file)) {
+            return (string) file_get_contents($file);
+        }
+        $name = (string) (self::config()['name'] ?? Config::$APP_NAME);
+        return "# Manual de {$name}\n\nAgregá el contenido del manual en `desktop/manual.md`.";
+    }
+
+    public static function aboutMarkdown(): string
+    {
+        $file = Config::$DIR_PROJECT . '/desktop/about.md';
+        if (is_file($file)) {
+            return (string) file_get_contents($file);
+        }
+        $cfg = self::config();
+        $name = (string) ($cfg['name'] ?? Config::$APP_NAME);
+        $ver = (string) ($cfg['version'] ?? '0.1.0');
+        return "# {$name}\n\n- Versión: `{$ver}`\n- PHP: `" . PHP_VERSION . "`\n- Datos: `" . Config::storage() . "`";
+    }
+
+    /**
+     * Minimal safe Markdown-to-HTML converter (escapes raw HTML first).
+     */
+    public static function renderMarkdown(string $markdown): string
+    {
+        $lines = preg_split('/\R/', str_replace("\r\n", "\n", $markdown)) ?: [];
+        $html = '';
+        $inList = false;
+        $inCode = false;
+
+        $inline = static function (string $text): string {
+            $esc = htmlspecialchars($text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+            $esc = (string) preg_replace('/`([^`]+)`/', '<code class="rounded bg-zinc-100 px-1 py-0.5 font-mono text-xs dark:bg-zinc-800">$1</code>', $esc);
+            $esc = (string) preg_replace('/\*\*([^*]+)\*\*/', '<strong>$1</strong>', $esc);
+            return $esc;
+        };
+
+        foreach ($lines as $line) {
+            $trim = trim($line);
+            if (str_starts_with($trim, '```')) {
+                if ($inList) {
+                    $html .= '</ul>';
+                    $inList = false;
+                }
+                $html .= $inCode ? '</code></pre>' : '<pre class="my-3 overflow-x-auto rounded-lg bg-zinc-900 p-3 text-xs text-zinc-100"><code>';
+                $inCode = !$inCode;
+                continue;
+            }
+            if ($inCode) {
+                $html .= htmlspecialchars($line, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "\n";
+                continue;
+            }
+            if ($trim === '') {
+                if ($inList) {
+                    $html .= '</ul>';
+                    $inList = false;
+                }
+                continue;
+            }
+            if (preg_match('/^(#{1,3})\s+(.+)$/', $trim, $m)) {
+                if ($inList) {
+                    $html .= '</ul>';
+                    $inList = false;
+                }
+                $lvl = strlen($m[1]);
+                $cls = match ($lvl) {
+                    1 => 'mt-2 mb-3 text-xl font-bold',
+                    2 => 'mt-4 mb-2 text-base font-semibold',
+                    default => 'mt-3 mb-1 text-sm font-semibold',
+                };
+                $html .= "<h{$lvl} class=\"{$cls}\">" . $inline($m[2]) . "</h{$lvl}>";
+                continue;
+            }
+            if (str_starts_with($trim, '- ') || str_starts_with($trim, '* ')) {
+                if (!$inList) {
+                    $html .= '<ul class="my-2 list-disc space-y-1 pl-5 text-sm">';
+                    $inList = true;
+                }
+                $html .= '<li>' . $inline(substr($trim, 2)) . '</li>';
+                continue;
+            }
+            if ($inList) {
+                $html .= '</ul>';
+                $inList = false;
+            }
+            $html .= '<p class="my-2 text-sm leading-relaxed">' . $inline($trim) . '</p>';
+        }
+        if ($inList) {
+            $html .= '</ul>';
+        }
+        if ($inCode) {
+            $html .= '</code></pre>';
+        }
+        return $html;
     }
 }

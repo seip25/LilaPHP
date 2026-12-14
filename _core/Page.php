@@ -101,6 +101,13 @@ class Page
      */
     public static function meta(array $meta): void
     {
+        if (array_key_exists('desktop', $meta)) {
+            $rule = $meta['desktop'];
+            if (($rule === false && Config::isDesktop()) || ($rule === 'only' && !Config::isDesktop())) {
+                View::error(404, 'Not Found');
+            }
+        }
+
         if (isset($meta['middleware'])) {
             foreach ((array) $meta['middleware'] as $mw) {
                 if (Request::executeMiddleware($mw) === false) {

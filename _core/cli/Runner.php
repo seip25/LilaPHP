@@ -26,6 +26,8 @@ class Runner
         $commands = [
             // Project setup
             'init' => [Init::class, 'Inicializa un proyecto minimalista [--auth=none|login|full] [--react] [--yes]', 'Scaffold a minimal project [--auth=none|login|full] [--react] [--yes]'],
+            'admin:init' => [AdminInit::class, 'Genera el panel /admin con métricas, caché y 2FA [--force] [--yes]', 'Scaffold the /admin panel with metrics, cache purge and 2FA [--force] [--yes]'],
+            'admin:create' => [AdminCreate::class, 'Crea un usuario administrador con 2FA TOTP en CLI', 'Create an admin user with TOTP 2FA in CLI'],
             'react:init' => [ReactInit::class, 'Agrega soporte opcional de React + Vite (islas o /dashboard)', 'Add optional React + Vite support (islands or /dashboard)'],
             // Development
             'dev' => [Dev::class, 'Servidor de desarrollo con hot reload (php -S)', 'Development server with hot reload (php -S)'],

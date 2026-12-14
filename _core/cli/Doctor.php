@@ -38,11 +38,14 @@ class Doctor extends Command
             $this->line('   zgrep -E "CVE-2026-10961[89]" /usr/share/doc/php' . PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION . '-common/changelog.Debian.gz');
             $this->line('   ' . $this->t('y si aparece, agregá PHP_SECURITY_PATCHED=true al .env', 'and if it shows up, add PHP_SECURITY_PATCHED=true to .env'));
         }
-        foreach (['pdo', 'mbstring', 'openssl', 'json', 'fileinfo', 'session'] as $ext) {
+        foreach (['pdo', 'mbstring', 'openssl', 'json', 'fileinfo', 'session', 'xml', 'zip'] as $ext) {
             $this->check(extension_loaded($ext), "ext-{$ext}", "ext-{$ext} " . $this->t('falta', 'missing'));
         }
         $driverExt = ['sqlite' => 'pdo_sqlite', 'mysql' => 'pdo_mysql', 'pgsql' => 'pdo_pgsql'][Config::$DB_TYPE] ?? 'pdo_sqlite';
         $this->check(extension_loaded($driverExt), "ext-{$driverExt}", "ext-{$driverExt} " . $this->t('falta (DB_TYPE=', 'missing (DB_TYPE=') . Config::$DB_TYPE . ')');
+        if (Config::$DB_TYPE === 'sqlite') {
+            $this->soft(extension_loaded('sqlite3'), 'ext-sqlite3', 'ext-sqlite3 ' . $this->t('falta (opcional para utilidades SQLite)', 'missing (optional for SQLite utilities)'));
+        }
         $this->soft(extension_loaded('curl'), 'ext-curl', $this->t('ext-curl falta (Http/AI)', 'ext-curl missing (Http/AI)'));
         $this->soft(function_exists('opcache_get_status') || ini_get('opcache.enable'), 'OPcache', $this->t('OPcache no disponible: activalo en producción', 'OPcache unavailable: enable it in production'));
         $this->soft(Cache::apcuEnabled(), 'APCu', $this->t('APCu no activo (opcional, CACHE_DRIVER=file funciona bien)', 'APCu inactive (optional, CACHE_DRIVER=file works fine)'));
@@ -60,7 +63,7 @@ class Doctor extends Command
         foreach (['', 'cache', 'logs', 'sessions', 'database'] as $dir) {
             $path = Config::storage($dir);
             @mkdir($path, 0775, true);
-            $this->check(is_writable($path), 'storage/' . $dir . ' ' . $this->t('escribible', 'writable'), "storage/{$dir} " . $this->t('no es escribible', 'is not writable'));
+            $this->check(self::isDirWritable($path), 'storage/' . $dir . ' ' . $this->t('escribible', 'writable'), "storage/{$dir} " . $this->t('no es escribible', 'is not writable'));
         }
 
         $this->line();
@@ -85,14 +88,18 @@ class Doctor extends Command
             $this->soft(false, '', $this->t('Producción sin CSS compilado: php cli.php css:build', 'Production without compiled CSS: php cli.php css:build'));
         }
 
-        $franken = $this->which('frankenphp');
+        $franken = self::findFrankenPhp($this->which('frankenphp'));
         $this->soft($franken !== null, 'FrankenPHP ' . ($franken ?? ''), $this->t('FrankenPHP no instalado (opcional): curl https://frankenphp.dev/install.sh | sh', 'FrankenPHP not installed (optional): curl https://frankenphp.dev/install.sh | sh'));
         if ($franken !== null) {
             $missing = self::frankenphpMissingExtensions($franken);
-            $this->check($missing === [], 'FrankenPHP ' . $this->t('extensiones', 'extensions') . ' (pdo, ' . self::driverExtension() . ', mbstring...)', $this->t(
-                'Al PHP de FrankenPHP le faltan extensiones: ' . implode(', ', $missing) . '. Ver https://seip25.github.io/LilaPHP/deploy.html#frankenphp-extensiones',
-                'FrankenPHP\'s PHP is missing extensions: ' . implode(', ', $missing) . '. See https://seip25.github.io/LilaPHP/deploy.html#frankenphp-extensiones'
-            ));
+            if ($missing === ['__php_cli_unsupported__']) {
+                $this->soft(true, 'FrankenPHP php-cli ' . $this->t('no soportado en esta compilación (< PHP 8.6); usará php del sistema', 'not supported in this build (< PHP 8.6); system php will be used'), '');
+            } else {
+                $this->check($missing === [], 'FrankenPHP ' . $this->t('extensiones', 'extensions') . ' (pdo, ' . self::driverExtension() . ', mbstring...)', $this->t(
+                    'Al PHP de FrankenPHP le faltan extensiones: ' . implode(', ', $missing) . '. Ver https://seip25.github.io/LilaPHP/deploy.html#frankenphp-extensiones',
+                    'FrankenPHP\'s PHP is missing extensions: ' . implode(', ', $missing) . '. See https://seip25.github.io/LilaPHP/deploy.html#frankenphp-extensiones'
+                ));
+            }
         }
         if ($franken !== null && ($embedded = self::frankenphpPhpVersion($franken)) !== null) {
             $fMin = self::securePhpMinimum($embedded);
@@ -193,6 +200,38 @@ class Doctor extends Command
     }
 
     /**
+     * Checks directory writability reliably on both POSIX and Windows.
+     */
+    public static function isDirWritable(string $path): bool
+    {
+        if (!is_dir($path)) {
+            return false;
+        }
+        if (PHP_OS_FAMILY !== 'Windows' && is_writable($path)) {
+            return true;
+        }
+        $probe = rtrim($path, '\\/') . DIRECTORY_SEPARATOR . '.lila_w_' . bin2hex(random_bytes(4));
+        $ok = @file_put_contents($probe, '1') !== false;
+        if ($ok) {
+            @unlink($probe);
+        }
+        return $ok;
+    }
+
+    public static function findFrankenPhp(?string $fromWhich = null): ?string
+    {
+        if ($fromWhich !== null && $fromWhich !== '') {
+            return $fromWhich;
+        }
+        foreach (['/usr/local/bin/frankenphp', '/usr/bin/frankenphp'] as $candidate) {
+            if (is_file($candidate) && is_executable($candidate)) {
+                return $candidate;
+            }
+        }
+        return null;
+    }
+
+    /**
      * Extensions LilaPHP needs that FrankenPHP's own PHP does not have.
      *
      * @return array<int, string>
@@ -200,6 +239,9 @@ class Doctor extends Command
     public static function frankenphpMissingExtensions(string $binary): array
     {
         $out = strtolower((string) @shell_exec(escapeshellarg($binary) . ' php-cli -m 2>&1'));
+        if (str_contains($out, 'not available in frankenphp php-cli')) {
+            return ['__php_cli_unsupported__'];
+        }
         if (!str_contains($out, 'core')) {
             return []; // could not list modules: do not report false positives
         }

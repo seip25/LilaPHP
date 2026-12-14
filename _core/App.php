@@ -36,6 +36,7 @@ class App
         Desktop::reset();
         Session::reset();
         Auth::reset();
+        Admin::reset();
         Security::reset();
         Upload::reset();
         Dispatcher::$context = null;

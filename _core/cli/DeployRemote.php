@@ -77,37 +77,60 @@ class DeployRemote extends Command
         $sshDefault = (string) ($this->option($args, 'ssh') ?: 'root@your-vps-ip');
         $ssh = trim($this->ask($this->t('Destino SSH (usuario@host)', 'SSH target (user@host)'), $sshDefault));
         $sshPort = max(1, (int) $this->ask($this->t('Puerto SSH', 'SSH port'), (string) ($this->option($args, 'ssh-port') ?: '22')));
+        $sshKey = trim((string) ($this->option($args, 'ssh-key') ?: $this->ask(
+            $this->t('Llave privada SSH (opcional, Enter = default ~/.ssh)', 'SSH private key path (optional, Enter = default ~/.ssh)'),
+            ''
+        )));
+
+        $probe = ['frankenphp' => null, 'fpm_versions' => [], 'port80' => ''];
+        if (!$this->assumeYes && $this->interactive() && $this->confirm(
+            $this->t('¿Probar conexión SSH y detectar runtime en el VPS ahora?', 'Test SSH connection and detect runtime on VPS now?'),
+            true
+        )) {
+            $probe = $this->probeRemote($ssh, $sshPort, $sshKey);
+        }
 
         $remoteDir = rtrim($this->ask($this->t('Carpeta en el VPS', 'Remote directory on VPS'), (string) ($this->option($args, 'path') ?: "/opt/{$slug}")), '/');
         $linuxUser = $this->ask($this->t('Usuario Linux de la app', 'Linux user for the app'), (string) ($this->option($args, 'user') ?: 'www-data'));
         $service = $this->slug($this->ask($this->t('Nombre del servicio', 'Service name'), $slug));
 
         $runtimeOpt = $this->option($args, 'runtime');
+        $defaultRuntime = (!empty($probe['fpm_versions']) && empty($probe['frankenphp'])) ? 'php-fpm' : 'frankenphp';
         $runtime = is_string($runtimeOpt) && in_array($runtimeOpt, ['frankenphp', 'php-fpm'], true)
             ? $runtimeOpt
             : $this->choice($this->t('Runtime PHP en el VPS', 'PHP runtime on the VPS'), [
-                'frankenphp' => $this->t('FrankenPHP (servicio systemd dedicado en 127.0.0.1:puerto)', 'FrankenPHP (dedicated systemd service on 127.0.0.1:port)'),
-                'php-fpm' => $this->t('PHP-FPM (pool pm=ondemand, ~0 MB en reposo)', 'PHP-FPM (pm=ondemand pool, ~0 MB idle RAM)'),
-            ], 'frankenphp');
+                'frankenphp' => $this->t('FrankenPHP (servicio systemd dedicado en 127.0.0.1:puerto)', 'FrankenPHP (dedicated systemd service on 127.0.0.1:port)')
+                    . (!empty($probe['frankenphp']) ? " [{$probe['frankenphp']}]" : ''),
+                'php-fpm' => $this->t('PHP-FPM (pool pm=ondemand, ~0 MB en reposo)', 'PHP-FPM (pm=ondemand pool, ~0 MB idle RAM)')
+                    . (!empty($probe['fpm_versions']) ? ' [' . implode(', ', $probe['fpm_versions']) . ']' : ''),
+            ], $defaultRuntime);
 
         $port = 8000;
         $threads = 2;
         $workerMode = false;
-        $phpVersion = '8.4';
+        $detectedFpm = $probe['fpm_versions'][0] ?? '8.4';
+        $phpVersion = $detectedFpm;
 
         if ($runtime === 'frankenphp') {
             $port = max(1024, (int) $this->ask($this->t('Puerto interno (127.0.0.1)', 'Internal port (127.0.0.1)'), (string) ($this->option($args, 'port') ?: (Config::$PORT ?: 8000))));
             $threads = max(1, (int) $this->ask($this->t('Hilos FrankenPHP', 'FrankenPHP threads'), '2'));
             $workerMode = $this->confirm($this->t('¿Activar worker mode de FrankenPHP?', 'Enable FrankenPHP worker mode?'), false);
         } else {
-            $phpVersion = trim($this->ask($this->t('Versión de PHP-FPM en el VPS', 'PHP-FPM version on VPS'), (string) ($this->option($args, 'php-version') ?: '8.4')));
+            $phpVersion = trim($this->ask($this->t('Versión de PHP-FPM en el VPS', 'PHP-FPM version on VPS'), (string) ($this->option($args, 'php-version') ?: $detectedFpm)));
         }
 
-        $nginx = $this->confirm($this->t('¿Configurar sitio Nginx?', 'Configure Nginx site?'), true);
-        $certbot = $nginx && $this->confirm($this->t('¿Pedir/verificar HTTPS con Certbot?', 'Request/check HTTPS with Certbot?'), true);
+        $nginx = $this->hasFlag($args, 'no-nginx')
+            ? false
+            : $this->confirm($this->t('¿Configurar sitio Nginx?', 'Configure Nginx site?'), true);
+        $isLocalDomain = (bool) preg_match('/\.(test|local|localhost|internal)$/i', $domain);
+        $certbot = $nginx && !$this->hasFlag($args, 'no-certbot') && $this->confirm(
+            $this->t('¿Pedir/verificar HTTPS con Certbot?', 'Request/check HTTPS with Certbot?'),
+            !$isLocalDomain
+        );
         $email = $certbot
             ? $this->ask($this->t('Email para Let\'s Encrypt', 'Email for Let\'s Encrypt'), (string) ($this->option($args, 'email') ?: "admin@{$domain}"))
             : '';
+        $buildCss = $this->confirm($this->t('¿Compilar CSS Tailwind antes de subir (`css:build`)?', 'Build Tailwind CSS before pushing (`css:build`)?'), false);
         $keepReleases = max(2, (int) $this->ask($this->t('Releases a conservar en el VPS', 'Releases to keep on VPS'), '5'));
 
         $config = [
@@ -117,9 +140,11 @@ class DeployRemote extends Command
             'with_www' => $withWww,
             'ssh' => $ssh,
             'ssh_port' => $sshPort,
+            'ssh_key' => $sshKey,
             'remote_dir' => $remoteDir,
             'user' => $linuxUser,
             'runtime' => $runtime,
+            'frankenphp_bin' => $probe['frankenphp'] ?: '/usr/local/bin/frankenphp',
             'port' => $port,
             'threads' => $threads,
             'worker_mode' => $workerMode,
@@ -127,35 +152,36 @@ class DeployRemote extends Command
             'nginx' => $nginx,
             'certbot' => $certbot,
             'email' => $email,
+            'build_css' => $buildCss,
             'keep_releases' => $keepReleases,
         ];
 
         @mkdir($deployDir, 0775, true);
 
-        file_put_contents($deployDir . '/config.json', json_encode($config, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n");
+        $this->writeLf($deployDir . '/config.json', json_encode($config, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n");
         $this->success('deploy/config.json');
 
         if (!is_file($deployDir . '/.env.production') || $force) {
-            file_put_contents($deployDir . '/.env.production', $this->envProduction($config));
+            $this->writeLf($deployDir . '/.env.production', $this->envProduction($config));
             $this->success('deploy/.env.production');
         } else {
             $this->warning('deploy/.env.production ' . $this->t('ya existe (se mantiene).', 'already exists (kept).'));
         }
 
-        file_put_contents($deployDir . '/nginx.conf', $this->nginxConf($config));
+        $this->writeLf($deployDir . '/nginx.conf', $this->nginxConf($config));
         $this->success('deploy/nginx.conf');
 
         if ($runtime === 'frankenphp') {
-            file_put_contents($deployDir . '/Caddyfile', $this->caddyfile($config));
+            $this->writeLf($deployDir . '/Caddyfile', $this->caddyfile($config));
             $this->success('deploy/Caddyfile');
-            file_put_contents($deployDir . "/{$service}.service", $this->serviceUnit($config));
+            $this->writeLf($deployDir . "/{$service}.service", $this->serviceUnit($config));
             $this->success("deploy/{$service}.service");
         } else {
-            file_put_contents($deployDir . "/{$service}-fpm.conf", $this->fpmPool($config));
+            $this->writeLf($deployDir . "/{$service}-fpm.conf", $this->fpmPool($config));
             $this->success("deploy/{$service}-fpm.conf");
         }
 
-        file_put_contents($deployDir . '/setup.sh', $this->setupScript($config));
+        $this->writeLf($deployDir . '/setup.sh', $this->setupScript($config));
         @chmod($deployDir . '/setup.sh', 0755);
         $this->success('deploy/setup.sh');
 
@@ -174,6 +200,7 @@ class DeployRemote extends Command
 
     private function push(array $args): int
     {
+        $this->assumeYes = $this->hasFlag($args, 'yes', 'y');
         $dryRun = $this->hasFlag($args, 'dry-run');
         $withSetup = $this->hasFlag($args, 'setup');
         $noBuild = $this->hasFlag($args, 'no-build');
@@ -185,6 +212,15 @@ class DeployRemote extends Command
         }
 
         $this->banner($this->t('Deploy remoto → ', 'Remote deploy → ') . $config['domain']);
+
+        if (!$noBuild && !empty($config['build_css'])) {
+            $binWin = $project . '/bin/tailwindcss.exe';
+            $binUnix = $project . '/bin/tailwindcss';
+            if (is_file($binWin) || is_file($binUnix) || $this->which('tailwindcss') !== null) {
+                $this->info($this->t('Compilando CSS Tailwind...', 'Building Tailwind CSS...'));
+                (new CssBuild())->run(['--yes']);
+            }
+        }
 
         if (!$noBuild && is_file($project . '/package.json')) {
             if ($dryRun) {
@@ -212,6 +248,17 @@ class DeployRemote extends Command
         $remoteDir = $config['remote_dir'];
         $ssh = $config['ssh'];
         $sshPort = (int) $config['ssh_port'];
+        $sshKey = (string) ($config['ssh_key'] ?? '');
+
+        if (!$dryRun && !$this->assumeYes && $this->interactive()) {
+            $this->line("  • VPS      {$ssh}:{$sshPort} ({$remoteDir})");
+            $this->line("  • Runtime  {$config['runtime']}" . ($withSetup ? ' + --setup' : ''));
+            if (!$this->confirm($this->t('¿Continuar con la subida y activación?', 'Proceed with upload and activation?'), true)) {
+                @unlink($tarPath);
+                $this->info($this->t('Deploy cancelado.', 'Deploy cancelled.'));
+                return 0;
+            }
+        }
 
         if ($dryRun) {
             $this->line();
@@ -228,7 +275,7 @@ class DeployRemote extends Command
             if ($withSetup) {
                 $staging = "{$remoteDir}/shared/deploy-staging";
                 $this->info($this->t('Preparando VPS (--setup)...', 'Provisioning VPS (--setup)...'));
-                if ($this->runSshScript($ssh, $sshPort, "mkdir -p " . escapeshellarg($staging)) !== 0) {
+                if ($this->runSshScript($ssh, $sshPort, "mkdir -p " . escapeshellarg($staging), $sshKey) !== 0) {
                     $this->error($this->t('Falló la conexión SSH al VPS.', 'SSH connection to VPS failed.'));
                     return 1;
                 }
@@ -245,13 +292,13 @@ class DeployRemote extends Command
                 }
 
                 foreach ($uploadFiles as $f) {
-                    if ($this->scpUpload($project . '/deploy/' . $f, "{$staging}/{$f}", $ssh, $sshPort) !== 0) {
+                    if ($this->scpUpload($project . '/deploy/' . $f, "{$staging}/{$f}", $ssh, $sshPort, $sshKey) !== 0) {
                         $this->error("scp {$f} falló.");
                         return 1;
                     }
                 }
 
-                if ($this->runSshScript($ssh, $sshPort, "bash " . escapeshellarg("{$staging}/setup.sh")) !== 0) {
+                if ($this->runSshScript($ssh, $sshPort, "bash " . escapeshellarg("{$staging}/setup.sh"), $sshKey) !== 0) {
                     $this->error($this->t('setup.sh falló en el VPS.', 'setup.sh failed on VPS.'));
                     return 1;
                 }
@@ -259,18 +306,18 @@ class DeployRemote extends Command
 
             $this->info($this->t('Subiendo release por SCP...', 'Uploading release via SCP...'));
             $remoteTar = "{$remoteDir}/releases/{$ts}.tar.gz";
-            if ($this->runSshScript($ssh, $sshPort, 'mkdir -p ' . escapeshellarg("{$remoteDir}/releases")) !== 0) {
+            if ($this->runSshScript($ssh, $sshPort, 'mkdir -p ' . escapeshellarg("{$remoteDir}/releases"), $sshKey) !== 0) {
                 $this->error($this->t('No se pudo crear releases/ en el VPS.', 'Could not create releases/ on VPS.'));
                 return 1;
             }
-            if ($this->scpUpload($tarPath, $remoteTar, $ssh, $sshPort) !== 0) {
+            if ($this->scpUpload($tarPath, $remoteTar, $ssh, $sshPort, $sshKey) !== 0) {
                 $this->error($this->t('Falló la subida SCP.', 'SCP upload failed.'));
                 return 1;
             }
 
             $this->info($this->t('Activando release en el VPS...', 'Activating release on VPS...'));
             $activateScript = $this->activationScript($config, $ts);
-            if ($this->runSshScript($ssh, $sshPort, $activateScript) !== 0) {
+            if ($this->runSshScript($ssh, $sshPort, $activateScript, $sshKey) !== 0) {
                 $this->error($this->t('Falló la activación en el VPS.', 'Remote activation failed.'));
                 return 1;
             }
@@ -303,7 +350,7 @@ class DeployRemote extends Command
             return 0;
         }
 
-        if ($this->runSshScript($config['ssh'], (int) $config['ssh_port'], $script) !== 0) {
+        if ($this->runSshScript($config['ssh'], (int) $config['ssh_port'], $script, (string) ($config['ssh_key'] ?? '')) !== 0) {
             $this->error($this->t('Rollback falló en el VPS.', 'Rollback failed on VPS.'));
             return 1;
         }
@@ -494,6 +541,7 @@ CADDY;
      */
     private function serviceUnit(array $c): string
     {
+        $frankenBin = (string) ($c['frankenphp_bin'] ?? '/usr/local/bin/frankenphp');
         return <<<UNIT
 [Unit]
 Description={$c['service']} (LilaPHP)
@@ -507,7 +555,7 @@ WorkingDirectory={$c['remote_dir']}/current
 Environment=DATA_DIR={$c['remote_dir']}/shared/storage
 Environment=XDG_DATA_HOME={$c['remote_dir']}/shared/storage/caddy
 Environment=XDG_CONFIG_HOME={$c['remote_dir']}/shared/storage/caddy
-ExecStart=/usr/local/bin/frankenphp run --config {$c['remote_dir']}/shared/Caddyfile --adapter caddyfile
+ExecStart={$frankenBin} run --config {$c['remote_dir']}/shared/Caddyfile --adapter caddyfile
 Restart=always
 RestartSec=3
 NoNewPrivileges=true
@@ -566,24 +614,65 @@ INI;
 
         $runtimeSetup = $runtime === 'frankenphp'
             ? <<<BASH
-if ! command -v frankenphp >/dev/null 2>&1 && [ ! -x /usr/local/bin/frankenphp ]; then
+FRANKEN_BIN=\$(command -v frankenphp 2>/dev/null || true)
+if [ -z "\$FRANKEN_BIN" ]; then
+  for cand in /usr/local/bin/frankenphp /usr/bin/frankenphp; do
+    if [ -x "\$cand" ]; then
+      FRANKEN_BIN="\$cand"
+      break
+    fi
+  done
+fi
+if [ -z "\$FRANKEN_BIN" ]; then
   echo "› Instalando FrankenPHP..."
   curl -fsSL https://frankenphp.dev/install.sh | sh
   \$SUDO install -m 0755 ./frankenphp /usr/local/bin/frankenphp || true
+  FRANKEN_BIN="/usr/local/bin/frankenphp"
+fi
+echo "✔ FrankenPHP detectado en \$FRANKEN_BIN"
+if ! "\$FRANKEN_BIN" php-cli -r "echo 1;" >/dev/null 2>&1; then
+  echo "› FrankenPHP php-cli no disponible en esta versión; verificando PHP CLI del sistema..."
+  if ! command -v php >/dev/null 2>&1; then
+    \$SUDO apt-get update -qq
+    \$SUDO DEBIAN_FRONTEND=noninteractive apt-get install -y -qq php-cli php-sqlite3 php-mbstring php-xml php-curl php-zip
+  fi
 fi
 if ss -tlnp 2>/dev/null | grep -q ":{$port} "; then
   echo "⚠  El puerto {$port} ya está en uso en el servidor (verificá que corresponda a {$service})."
 fi
 \$SUDO cp "{$staging}/Caddyfile" "{$remoteDir}/shared/Caddyfile"
-\$SUDO install -m 0644 "{$staging}/{$service}.service" "/etc/systemd/system/{$service}.service"
+\$SUDO sed "s|^ExecStart=.*|ExecStart=\${FRANKEN_BIN} run --config {$remoteDir}/shared/Caddyfile --adapter caddyfile|" "{$staging}/{$service}.service" > "/tmp/{$service}.service"
+\$SUDO install -m 0644 "/tmp/{$service}.service" "/etc/systemd/system/{$service}.service"
+rm -f "/tmp/{$service}.service"
 \$SUDO systemctl daemon-reload
 \$SUDO systemctl enable "{$service}.service"
 BASH
             : <<<BASH
+if [ ! -e "{$remoteDir}/current" ]; then
+  \$SUDO mkdir -p "{$remoteDir}/releases/_init"
+  \$SUDO ln -sfn "{$remoteDir}/releases/_init" "{$remoteDir}/current"
+fi
 if ! command -v "php-fpm{$phpVer}" >/dev/null 2>&1; then
   echo "› Instalando PHP {$phpVer}-FPM y extensiones..."
   \$SUDO apt-get update -qq
   \$SUDO DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "php{$phpVer}-fpm" "php{$phpVer}-cli" "php{$phpVer}-sqlite3" "php{$phpVer}-mbstring" "php{$phpVer}-xml" "php{$phpVer}-curl" "php{$phpVer}-zip"
+fi
+MISSING_PKGS=""
+PHP_MODS=\$({$this->phpModuleCheckCmd($phpVer)} || true)
+for mod_pkg in "pdo_sqlite:php{$phpVer}-sqlite3" "sqlite3:php{$phpVer}-sqlite3" "mbstring:php{$phpVer}-mbstring" "xml:php{$phpVer}-xml" "curl:php{$phpVer}-curl" "zip:php{$phpVer}-zip"; do
+  mod="\${mod_pkg%%:*}"
+  pkg="\${mod_pkg#*:}"
+  if ! echo "\$PHP_MODS" | grep -qi "^\${mod}\$"; then
+    MISSING_PKGS="\$MISSING_PKGS \$pkg"
+  fi
+done
+if [ -n "\$MISSING_PKGS" ]; then
+  echo "› Instalando extensiones PHP faltantes:\$MISSING_PKGS"
+  \$SUDO apt-get update -qq
+  \$SUDO DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \$MISSING_PKGS
+fi
+if ! echo "\$PHP_MODS" | grep -qi "^apcu\$"; then
+  \$SUDO DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "php{$phpVer}-apcu" >/dev/null 2>&1 || true
 fi
 \$SUDO install -m 0644 "{$staging}/{$service}-fpm.conf" "/etc/php/{$phpVer}/fpm/pool.d/{$service}.conf"
 \$SUDO "php-fpm{$phpVer}" -t
@@ -653,7 +742,15 @@ if [ "{$installNginx}" = "1" ]; then
     fi
     exit 1
   fi
-  \$SUDO systemctl reload nginx
+  if ss -tlnp 2>/dev/null | grep -q ":80 " && ! pgrep -x nginx >/dev/null 2>&1; then
+    echo "⚠  El puerto 80 está ocupado por otro proceso (ej. Apache2). Deteniendo apache2 si existe..."
+    \$SUDO systemctl stop apache2 2>/dev/null || true
+  fi
+  if \$SUDO systemctl is-active --quiet nginx; then
+    \$SUDO systemctl reload nginx
+  else
+    \$SUDO systemctl enable --now nginx
+  fi
   echo "✔ Nginx configurado para {$domain}"
 fi
 
@@ -687,9 +784,29 @@ BASH . "\n";
         $keepPlusOne = $keep + 1;
         $phpVer = $c['php_version'];
 
-        $phpBin = $c['runtime'] === 'frankenphp'
-            ? '/usr/local/bin/frankenphp php-cli'
-            : "php{$phpVer}";
+        $phpResolve = $c['runtime'] === 'frankenphp'
+            ? <<<BASH
+PHP_BIN=""
+FRANKEN_BIN=\$(command -v frankenphp 2>/dev/null || true)
+if [ -z "\$FRANKEN_BIN" ]; then
+  for cand in /usr/local/bin/frankenphp /usr/bin/frankenphp; do
+    if [ -x "\$cand" ]; then
+      FRANKEN_BIN="\$cand"
+      break
+    fi
+  done
+fi
+if [ -n "\$FRANKEN_BIN" ] && "\$FRANKEN_BIN" php-cli -r "echo 1;" >/dev/null 2>&1; then
+  PHP_BIN="\$FRANKEN_BIN php-cli"
+else
+  PHP_BIN=\$(command -v php || true)
+fi
+if [ -z "\$PHP_BIN" ]; then
+  echo "✖ No se encontró PHP CLI ni FrankenPHP php-cli en el VPS."
+  exit 1
+fi
+BASH
+            : "PHP_BIN=\"php{$phpVer}\"";
 
         $restartCmd = $c['runtime'] === 'frankenphp'
             ? "\$SUDO systemctl restart " . escapeshellarg("{$service}.service")
@@ -714,15 +831,16 @@ ln -sfn "{$remoteDir}/shared/.env" "{$releaseDir}/.env"
 rm -rf "{$releaseDir}/storage"
 ln -sfn "{$remoteDir}/shared/storage" "{$releaseDir}/storage"
 
+{$phpResolve}
 cd "{$releaseDir}"
 CLI_ENTRY="cli.php"
 if [ ! -f "\$CLI_ENTRY" ] && [ -f "vendor/bin/lila" ]; then
   CLI_ENTRY="vendor/bin/lila"
 fi
-DATA_DIR="{$remoteDir}/shared/storage" {$phpBin} "\$CLI_ENTRY" migrate --yes --quiet
-DATA_DIR="{$remoteDir}/shared/storage" {$phpBin} "\$CLI_ENTRY" optimize
+DATA_DIR="{$remoteDir}/shared/storage" \$PHP_BIN "\$CLI_ENTRY" migrate --yes --quiet
+DATA_DIR="{$remoteDir}/shared/storage" \$PHP_BIN "\$CLI_ENTRY" optimize
 
-\$SUDO chown -R "{$user}:{$user}" "{$releaseDir}"
+\$SUDO chown -R "{$user}:{$user}" "{$releaseDir}" "{$remoteDir}/shared/storage"
 ln -sfn "{$releaseDir}" "{$remoteDir}/current"
 
 {$restartCmd}
@@ -781,7 +899,18 @@ fi
 
 ln -sfn "\$PREV" "{$remoteDir}/current"
 {$restartCmd}
-{$pingCmd} | grep -q '"ok"'
+ok=0
+for i in 1 2 3 4 5 6 7 8; do
+  if {$pingCmd} | grep -q '"ok"'; then
+    ok=1
+    break
+  fi
+  sleep 0.5
+done
+if [ "\$ok" -ne 1 ]; then
+  echo "✖ Health check failed on /_lila/ping after rollback."
+  exit 1
+fi
 echo "✔ Rollback a \$(basename "\$PREV") completado."
 BASH . "\n";
     }
@@ -796,7 +925,7 @@ BASH . "\n";
     private function pingCommand(array $c): string
     {
         if ($c['runtime'] === 'frankenphp') {
-            return "curl -fsS http://127.0.0.1:{$c['port']}/_lila/ping";
+            return "curl -fsS http://127.0.0.1:{$c['port']}/_lila/ping 2>/dev/null";
         }
         return '(curl -fsSk --resolve ' . escapeshellarg("{$c['domain']}:443:127.0.0.1")
             . ' ' . escapeshellarg("https://{$c['domain']}/_lila/ping")
@@ -867,15 +996,17 @@ BASH . "\n";
         }
     }
 
-    private function scpUpload(string $local, string $remote, string $ssh, int $port): int
+    private function scpUpload(string $local, string $remote, string $ssh, int $port, string $sshKey = ''): int
     {
-        $cmd = 'scp -P ' . $port . ' ' . escapeshellarg($local) . ' ' . escapeshellarg("{$ssh}:{$remote}");
+        $keyArg = $sshKey !== '' ? '-i ' . escapeshellarg($sshKey) . ' ' : '';
+        $cmd = 'scp -o StrictHostKeyChecking=accept-new -P ' . $port . ' ' . $keyArg . escapeshellarg($local) . ' ' . escapeshellarg("{$ssh}:{$remote}");
         return $this->execShell($cmd);
     }
 
-    private function runSshScript(string $ssh, int $port, string $script): int
+    private function runSshScript(string $ssh, int $port, string $script, string $sshKey = ''): int
     {
-        $cmd = 'ssh -p ' . $port . ' ' . escapeshellarg($ssh) . ' "bash -s"';
+        $keyArg = $sshKey !== '' ? '-i ' . escapeshellarg($sshKey) . ' ' : '';
+        $cmd = 'ssh -o StrictHostKeyChecking=accept-new -p ' . $port . ' ' . $keyArg . escapeshellarg($ssh) . ' "bash -s"';
         $spec = [
             0 => ['pipe', 'r'],
             1 => STDOUT,
@@ -888,6 +1019,56 @@ BASH . "\n";
         fwrite($pipes[0], str_replace("\r\n", "\n", $script));
         fclose($pipes[0]);
         return proc_close($proc);
+    }
+
+    /**
+     * Probes the remote VPS over SSH to detect installed FrankenPHP, PHP-FPM versions and port 80 usage.
+     *
+     * @return array{frankenphp: ?string, fpm_versions: array<int, string>, port80: string}
+     */
+    private function probeRemote(string $ssh, int $port, string $sshKey = ''): array
+    {
+        $res = ['frankenphp' => null, 'fpm_versions' => [], 'port80' => ''];
+        $keyArg = $sshKey !== '' ? '-i ' . escapeshellarg($sshKey) . ' ' : '';
+        $probeScript = <<<'BASH'
+echo "FRANKEN=$(command -v frankenphp || true)"
+echo "FPM=$(ls -1d /etc/php/*/fpm 2>/dev/null | awk -F/ '{print $4}' | sort -rV | tr '\n' ',')"
+echo "P80=$(ss -tlnp 2>/dev/null | grep ':80 ' | head -n 1 || true)"
+BASH;
+        $cmd = 'ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=5 -p ' . $port . ' ' . $keyArg . escapeshellarg($ssh) . ' ' . escapeshellarg($probeScript) . ' 2>/dev/null';
+        $out = (string) @shell_exec($cmd);
+        if ($out === '') {
+            $this->warning($this->t('No se pudo conectar por SSH para autodetectar el VPS (se usarán valores manuales).', 'Could not connect via SSH to auto-detect VPS (using manual defaults).'));
+            return $res;
+        }
+        foreach (explode("\n", trim($out)) as $line) {
+            if (str_starts_with($line, 'FRANKEN=')) {
+                $val = trim(substr($line, 8));
+                $res['frankenphp'] = $val !== '' ? $val : null;
+            } elseif (str_starts_with($line, 'FPM=')) {
+                $vals = array_values(array_filter(explode(',', trim(substr($line, 4)))));
+                $res['fpm_versions'] = $vals;
+            } elseif (str_starts_with($line, 'P80=')) {
+                $res['port80'] = trim(substr($line, 4));
+            }
+        }
+        $this->success($this->t('VPS detectado: ', 'VPS detected: ')
+            . 'FrankenPHP=' . ($res['frankenphp'] ?? 'no')
+            . ' · PHP-FPM=' . ($res['fpm_versions'] !== [] ? implode(',', $res['fpm_versions']) : 'no'));
+        if ($res['port80'] !== '' && str_contains($res['port80'], 'apache2')) {
+            $this->warning($this->t('Puerto 80 ocupado actualmente por apache2 en el VPS.', 'Port 80 is currently held by apache2 on the VPS.'));
+        }
+        return $res;
+    }
+
+    private function phpModuleCheckCmd(string $phpVer): string
+    {
+        return "php{$phpVer} -m 2>/dev/null || php -m 2>/dev/null";
+    }
+
+    private function writeLf(string $path, string $content): void
+    {
+        file_put_contents($path, str_replace("\r\n", "\n", $content));
     }
 
     /**

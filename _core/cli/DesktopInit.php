@@ -85,9 +85,17 @@ class DesktopInit extends Command
 
         $files = [
             'desktop.json' => json_encode($desktopJson, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n",
+            '.secrets' => Desktop::buildSafeSecrets(Config::envFile()),
+            'routes.php' => $this->routesPolicyStub($autoLogin),
+            'seed.php' => $this->seedStub(),
+            'manual.md' => $this->manualStub($name),
+            'about.md' => $this->aboutStub($name, '0.1.0'),
             'bootstrap.php' => $this->bootstrapHook(),
             'launcher.php' => $this->launcherScript(),
             'installer.iss' => $this->innoSetupScript($name, $slug, '0.1.0'),
+            'pages/.gitkeep' => '',
+            'routes/.gitkeep' => '',
+            'database/.gitkeep' => '',
             'php/.gitkeep' => '',
             'README.md' => $this->appReadme($name, $slug),
         ];
@@ -95,7 +103,10 @@ class DesktopInit extends Command
         foreach ($files as $rel => $content) {
             $file = "{$root}/{$rel}";
             @mkdir(dirname($file), 0775, true);
-            file_put_contents($file, $content);
+            $normalized = str_ends_with($rel, '.vbs') || str_ends_with($rel, '.bat')
+                ? $content
+                : str_replace("\r\n", "\n", $content);
+            file_put_contents($file, $normalized);
             $this->success("desktop/{$rel}");
         }
 
@@ -136,6 +147,7 @@ class DesktopInit extends Command
 
     private function build(array $args): int
     {
+        $this->assumeYes = $this->hasFlag($args, 'yes', 'y');
         $project = Config::$DIR_PROJECT;
         if (is_dir($project . '/desktop/src-tauri') && (!is_file($project . '/desktop/desktop.json') || $this->hasFlag($args, 'tauri'))) {
             return $this->buildTauri($args);
@@ -153,6 +165,23 @@ class DesktopInit extends Command
         $slug = (string) ($cfg['slug'] ?? 'lilaapp');
         $version = (string) ($cfg['version'] ?? '0.1.0');
 
+        if (!$this->assumeYes && $this->interactive()) {
+            $newVersion = trim($this->ask($this->t('Versión del build desktop', 'Desktop build version'), $version));
+            if ($newVersion !== '' && $newVersion !== $version) {
+                $version = $newVersion;
+                $cfg['version'] = $version;
+                file_put_contents($jsonFile, json_encode($cfg, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n");
+                $this->success("desktop/desktop.json (v{$version})");
+            }
+            $binWin = $project . '/bin/tailwindcss.exe';
+            $binUnix = $project . '/bin/tailwindcss';
+            if ((is_file($binWin) || is_file($binUnix) || $this->which('tailwindcss') !== null)
+                && $this->confirm($this->t('¿Compilar CSS Tailwind (`css:build`) antes de empaquetar?', 'Build Tailwind CSS (`css:build`) before packaging?'), true)
+            ) {
+                (new CssBuild())->run(['--yes']);
+            }
+        }
+
         $distRoot = $project . '/dist/desktop';
         $appOut = $distRoot . '/app';
         BuildBinary::removeTree($distRoot);
@@ -165,20 +194,13 @@ class DesktopInit extends Command
             file_put_contents("{$keepDir}/.gitkeep", '');
         }
 
-        // Write clean production .env inside dist/desktop/app/.env
-        $envSource = is_file($project . '/.env')
-            ? (string) file_get_contents($project . '/.env')
-            : (is_file($project . '/.env_example') ? (string) file_get_contents($project . '/.env_example') : '');
-        $envSource = (string) preg_replace(
-            ['/^APP_ENV=.*$/m', '/^APP_DEBUG=.*$/m', '/^APP_MODE=.*$/m'],
-            ['APP_ENV=production', 'APP_DEBUG=false', 'APP_MODE=desktop'],
-            $envSource
-        );
-        if (!str_contains($envSource, 'APP_MODE=')) {
-            $envSource = rtrim($envSource) . "\nAPP_MODE=desktop\n";
-        }
-        file_put_contents("{$appOut}/.env", $envSource);
-        $this->success('dist/desktop/app/');
+        // Write sanitized desktop/.secrets (NEVER copy web .env or server credentials)
+        $secretsSource = is_file($project . '/desktop/.secrets') ? $project . '/desktop/.secrets' : Config::envFile();
+        $secrets = Desktop::buildSafeSecrets($secretsSource, ['APP_MODE' => 'desktop', 'APP_ENV' => 'production', 'APP_DEBUG' => 'false']);
+        @mkdir($appOut . '/desktop', 0775, true);
+        file_put_contents($appOut . '/desktop/.secrets', str_replace("\r\n", "\n", $secrets));
+        @unlink($appOut . '/.env');
+        $this->success('dist/desktop/app/ (con desktop/.secrets sanitizado, sin .env)');
 
         // Bundle portable PHP if present in desktop/php/
         $phpSrc = $project . '/desktop/php';
@@ -200,14 +222,35 @@ class DesktopInit extends Command
         // Launchers & Windows installer script
         file_put_contents($distRoot . '/start.vbs', $this->startVbs());
         file_put_contents($distRoot . '/start.bat', $this->startBat());
-        file_put_contents($distRoot . '/start.sh', $this->startSh());
+        file_put_contents($distRoot . '/start.sh', str_replace("\r\n", "\n", $this->startSh()));
         @chmod($distRoot . '/start.sh', 0755);
 
         $issSrc = $project . '/desktop/installer.iss';
         $issContent = is_file($issSrc) ? (string) file_get_contents($issSrc) : $this->innoSetupScript($name, $slug, $version);
+        $issContent = (string) preg_replace('/^AppVersion=.*$/m', "AppVersion={$version}", $issContent);
+        $issContent = (string) preg_replace('/^OutputBaseFilename=.*$/m', "OutputBaseFilename={$slug}-setup-{$version}", $issContent);
         file_put_contents($distRoot . '/installer.iss', $issContent);
 
         $this->success('dist/desktop/start.vbs · start.bat · start.sh · installer.iss');
+
+        $iscc = $this->findInnoSetup();
+        if ($iscc !== null && $this->confirm($this->t('Inno Setup detectado. ¿Compilar el instalador .exe ahora?', 'Inno Setup detected. Compile .exe installer now?'), false)) {
+            $code = $this->execShell(escapeshellarg($iscc) . ' ' . escapeshellarg($distRoot . '/installer.iss'));
+            $exePath = "{$distRoot}/{$slug}-setup-{$version}.exe";
+            if ($code === 0 && is_file($exePath)) {
+                $sha = (string) hash_file('sha256', $exePath);
+                $manifest = [
+                    'version' => $version,
+                    'url' => (string) ($cfg['updateUrl'] ?? ''),
+                    'file' => basename($exePath),
+                    'sha256' => $sha,
+                    'notes' => "Release v{$version}",
+                ];
+                file_put_contents($distRoot . '/latest.json', json_encode($manifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
+                $this->success("dist/desktop/{$slug}-setup-{$version}.exe (SHA-256 + latest.json)");
+            }
+        }
+
         $this->line();
         $this->info($this->t(
             'Para generar el instalador .exe en Windows (Inno Setup): abrí dist/desktop/installer.iss y compilalo. Los datos del usuario quedan seguros en %APPDATA%\\' . $slug,
@@ -268,8 +311,10 @@ $width = max(640, (int) ($cfg['width'] ?? 1280));
 $height = max(480, (int) ($cfg['height'] ?? 820));
 $preferredBrowser = strtolower((string) ($cfg['browser'] ?? 'auto'));
 
-// Persistent OS user data directory (never inside the install folder)
-if (!empty($cfg['dataDir'])) {
+// Persistent OS user data directory in packaged mode; isolated `desktop/.data` + `desktop/database/` in dev
+if ($isDev) {
+    $dataDir = __DIR__ . DIRECTORY_SEPARATOR . '.data';
+} elseif (!empty($cfg['dataDir'])) {
     $dataDir = (string) $cfg['dataDir'];
 } elseif (PHP_OS_FAMILY === 'Windows') {
     $base = getenv('APPDATA') ?: ((getenv('USERPROFILE') ?: sys_get_temp_dir()) . DIRECTORY_SEPARATOR . 'AppData' . DIRECTORY_SEPARATOR . 'Roaming');
@@ -290,6 +335,24 @@ foreach (['database', 'backups', 'logs', 'sessions', 'cache', 'uploads', 'browse
     }
 }
 
+$ctx = stream_context_create(['http' => ['timeout' => 1, 'ignore_errors' => true]]);
+
+// Single-instance reuse: if a running server responds on desktop.lock, focus/open it instead of spawning another
+$lockFile = $dataDir . DIRECTORY_SEPARATOR . 'desktop.lock';
+if (is_file($lockFile)) {
+    $lock = json_decode((string) @file_get_contents($lockFile), true);
+    if (is_array($lock) && !empty($lock['port']) && !empty($lock['token'])) {
+        $existingPong = @file_get_contents('http://127.0.0.1:' . (int) $lock['port'] . '/_lila/ping', false, $ctx);
+        if (is_string($existingPong) && str_contains($existingPong, '"ok"')) {
+            $sep = str_contains($startUrl, '?') ? '&' : '?';
+            $reuseUrl = 'http://127.0.0.1:' . (int) $lock['port'] . "{$startUrl}{$sep}_desktop_token=" . $lock['token'];
+            fwrite(STDOUT, "Existing desktop instance active: {$reuseUrl}\n");
+            exit(0);
+        }
+    }
+    @unlink($lockFile);
+}
+
 // Pick an available loopback port
 $sock = @stream_socket_server('tcp://127.0.0.1:0', $errno, $errstr);
 if ($sock === false) {
@@ -305,15 +368,22 @@ if ($port <= 0) {
 
 $token = bin2hex(random_bytes(32));
 $phpBin = PHP_BINARY;
-$portablePhp = dirname($appDir) . DIRECTORY_SEPARATOR . 'php' . DIRECTORY_SEPARATOR . (PHP_OS_FAMILY === 'Windows' ? 'php.exe' : 'php');
-if (is_file($portablePhp)) {
-    $phpBin = $portablePhp;
+$portableDir = dirname($appDir) . DIRECTORY_SEPARATOR . 'php';
+$portableWin = $portableDir . DIRECTORY_SEPARATOR . 'php.exe';
+$portableUnix = $portableDir . DIRECTORY_SEPARATOR . 'bin' . DIRECTORY_SEPARATOR . 'php';
+$portableDirect = $portableDir . DIRECTORY_SEPARATOR . 'php';
+if (is_file($portableWin)) {
+    $phpBin = $portableWin;
+} elseif (is_file($portableUnix)) {
+    $phpBin = $portableUnix;
+} elseif (is_file($portableDirect)) {
+    $phpBin = $portableDirect;
 }
 
 $phpArgs = [$phpBin];
-$portableIni = dirname($phpBin) . DIRECTORY_SEPARATOR . 'php.ini';
-$portableExt = dirname($phpBin) . DIRECTORY_SEPARATOR . 'ext';
-if (is_file($portableIni) && dirname($phpBin) === dirname($appDir) . DIRECTORY_SEPARATOR . 'php') {
+$portableIni = $portableDir . DIRECTORY_SEPARATOR . 'php.ini';
+$portableExt = $portableDir . DIRECTORY_SEPARATOR . 'ext';
+if (is_file($portableIni) && ($phpBin === $portableWin || $phpBin === $portableUnix || $phpBin === $portableDirect)) {
     $phpArgs[] = '-c';
     $phpArgs[] = $portableIni;
     if (is_dir($portableExt)) {
@@ -334,6 +404,13 @@ $env['DATA_DIR'] = $dataDir;
 $env['DESKTOP_TOKEN'] = $token;
 $env['LILA_AUTO_MIGRATE'] = 'true';
 $env['PORT'] = (string) $port;
+if ($isDev) {
+    $devDbDir = __DIR__ . DIRECTORY_SEPARATOR . 'database';
+    if (!is_dir($devDbDir)) {
+        @mkdir($devDbDir, 0775, true);
+    }
+    $env['DB_FILE'] = 'desktop/database/desktop.sqlite';
+}
 
 $logFile = $dataDir . DIRECTORY_SEPARATOR . 'logs' . DIRECTORY_SEPARATOR . 'desktop-server.log';
 $serverProc = proc_open(
@@ -353,7 +430,8 @@ if (!is_resource($serverProc)) {
     exit(1);
 }
 
-$shutdown = static function () use (&$serverProc): void {
+$shutdown = static function () use (&$serverProc, $lockFile): void {
+    @unlink($lockFile);
     if (!is_resource($serverProc)) {
         return;
     }
@@ -373,7 +451,6 @@ register_shutdown_function($shutdown);
 
 // Wait for server /_lila/ping
 $ready = false;
-$ctx = stream_context_create(['http' => ['timeout' => 1, 'ignore_errors' => true]]);
 for ($i = 0; $i < 80; $i++) {
     $pong = @file_get_contents("http://127.0.0.1:{$port}/_lila/ping", false, $ctx);
     if (is_string($pong) && str_contains($pong, '"ok"')) {
@@ -381,6 +458,10 @@ for ($i = 0; $i < 80; $i++) {
         break;
     }
     usleep(125000);
+}
+
+if ($ready) {
+    @file_put_contents($lockFile, json_encode(['port' => $port, 'token' => $token, 'pid' => getmypid()]));
 }
 
 if (!$ready) {
@@ -518,13 +599,96 @@ Set fso = CreateObject("Scripting.FileSystemObject")
 Set shell = CreateObject("WScript.Shell")
 baseDir = fso.GetParentFolderName(WScript.ScriptFullName)
 phpExe = baseDir & "\php\php.exe"
-If Not fso.FileExists(phpExe) Then
-  phpExe = "php"
-End If
+phpIni = baseDir & "\php\php.ini"
+phpExt = baseDir & "\php\ext"
 launcher = baseDir & "\app\desktop\launcher.php"
 shell.CurrentDirectory = baseDir & "\app"
-shell.Run """" & phpExe & """ """ & launcher & """", 0, False
+If fso.FileExists(phpExe) Then
+  cmd = """" & phpExe & """"
+  If fso.FileExists(phpIni) Then
+    cmd = cmd & " -c """ & phpIni & """"
+  End If
+  If fso.FolderExists(phpExt) Then
+    cmd = cmd & " -d ""extension_dir=" & phpExt & """"
+  End If
+  cmd = cmd & " """ & launcher & """"
+Else
+  cmd = "php """ & launcher & """"
+End If
+shell.Run cmd, 0, False
 VBS . "\r\n";
+    }
+
+    private function routesPolicyStub(bool $autoLogin): string
+    {
+        $exclude = $autoLogin ? "['login', 'register', 'forgot']" : '[]';
+        return <<<PHP
+<?php
+
+/**
+ * Desktop route visibility policy (evaluated when APP_MODE=desktop).
+ * `desktop/pages/` and `desktop/routes/` always take precedence over `app/`.
+ */
+return [
+    'include' => ['*'],
+    'exclude' => {$exclude},
+];
+PHP . "\n";
+    }
+
+    private function seedStub(): string
+    {
+        return <<<'PHP'
+<?php
+
+/**
+ * Runs automatically once when the Desktop SQLite database is first initialized.
+ * Example: seed default chart of accounts, settings, or catalog items.
+ */
+PHP . "\n";
+    }
+
+    private function manualStub(string $name): string
+    {
+        return <<<MD
+# Manual de {$name}
+
+## Primeros pasos
+
+- Usá el menú lateral para navegar entre módulos.
+- Los datos se almacenan localmente en SQLite WAL con respaldos automáticos antes de cada actualización.
+
+## Respaldos y actualizaciones
+
+- Podés generar un respaldo manual en cualquier momento desde **Ajustes**.
+MD . "\n";
+    }
+
+    private function aboutStub(string $name, string $version): string
+    {
+        return <<<MD
+# {$name}
+
+- **Versión:** `{$version}`
+- **Motor:** LilaPHP Desktop (SQLite local + modo offline)
+MD . "\n";
+    }
+
+    private function findInnoSetup(): ?string
+    {
+        if (PHP_OS_FAMILY !== 'Windows') {
+            return null;
+        }
+        $candidates = [
+            (getenv('ProgramFiles(x86)') ?: 'C:\\Program Files (x86)') . '\\Inno Setup 6\\ISCC.exe',
+            (getenv('ProgramFiles') ?: 'C:\\Program Files') . '\\Inno Setup 6\\ISCC.exe',
+        ];
+        foreach ($candidates as $path) {
+            if (is_file($path)) {
+                return $path;
+            }
+        }
+        return $this->which('ISCC');
     }
 
     private function startBat(): string
@@ -597,10 +761,10 @@ MD . "\n";
                     if (in_array($top, $excludeTop, true)) {
                         return false;
                     }
-                    if (in_array($rel, ['.env', '.env.bak', 'desktop/php'], true)) {
+                    if (in_array($rel, ['.env', '.env.bak', 'desktop/php', 'desktop/.data'], true)) {
                         return false;
                     }
-                    if (str_starts_with($rel, 'desktop/src-tauri/') || str_starts_with($rel, 'desktop/php/')) {
+                    if (str_starts_with($rel, 'desktop/src-tauri/') || str_starts_with($rel, 'desktop/php/') || str_starts_with($rel, 'desktop/.data/')) {
                         return false;
                     }
                     if (str_starts_with($rel, 'storage/') && $f->isFile() && $f->getFilename() !== '.gitkeep') {
