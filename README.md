@@ -66,40 +66,43 @@ La primera vez `dev` crea `.env`, `APP_KEY`, la base SQLite y las tablas. Abrí 
 
 | | |
 |---|---|
-| **Páginas** | `app/pages/**.php` → URLs, `[id]` y `[...slug]`, `page()` para SEO/layout/caché, `action()` para formularios |
-| **Rutas y APIs** | `app/routes/**.php` mapeado 1:1 (`routes/v2/api/products.php` → `/v2/api/products`), 405 automático |
-| **SPA sin JS + React** | `bluebird-client.js` (prefetch, toasts, parciales) + soporte opcional **React + Vite** (`<x-react>`, `react:init`) |
-| **Componentes `<x-*>`** | `<x-form>`, `<x-input>`, `<x-button>`, `<x-card>`, `<x-modal>`, `<x-datatable>`... precompilados y cacheados |
+| **Páginas y UI** | `app/pages/**.php` (`[id]`, `[...slug]`), `page()`/`action()` + `app/ui/{layouts,components,assets}` (compatible con `app/{layouts,components,assets}`) |
+| **Rutas y APIs** | `app/routes/**.php` mapeado 1:1 (`routes/api/v1/products.php` → `/api/v1/products`, `routes/webhooks/`), 405 automático |
+| **SPA sin JS + React** | `bluebird-client.js` (prefetch, toasts Top Layer, drawer auto) + soporte opcional **React + Vite** (`<x-react>`, `react:init`) |
+| **Componentes `<x-*>`** | `<x-form>`, `<x-input>`, `<x-select>`, `<x-button>`, `<x-card>`, `<x-modal>`, `<x-datatable>`... precompilados y cacheados |
 | **Base de datos y CSV** | SQLite (WAL), MySQL/PgSQL, `migrate --plan`, `LILA_AUTO_MIGRATE`, `TableQuery` y `Export::csv` seguro |
-| **Seguridad y Correo** | CSRF, throttle, **Roles/Permisos (`Auth::can`)**, **2FA TOTP (`Core\Otp`)**, **SMTP (`Core\Mail`)**, AES-256-GCM, JWT |
-| **Deploy VPS** | `deploy:init` + `deploy:push` desde Windows/Mac/Linux (**FrankenPHP** o **PHP-FPM `ondemand`**), Nginx + Certbot + rollback |
-| **Escritorio** | `desktop:init` + `desktop:dev` + `desktop:build`: ventana Edge/Chrome `--app` sin Rust/Go (o `--mode=tauri`), `%APPDATA%` y backups |
+| **Seguridad, 2FA y Admin** | CSRF, throttle, **2FA TOTP en `/profile` y `/login`**, panel `/admin` (`admin:init`, `admin:create`, métricas y caché), **SMTP (`Core\Mail`)**, JWT |
+| **Deploy VPS** | `deploy:init` + `deploy:push` desde Windows/Mac/Linux (**FrankenPHP** o **PHP-FPM `ondemand`**), `--ssh-key`, `--no-certbot`, rollback |
+| **Escritorio v2** | `desktop:init` + `desktop:dev` + `desktop:build`: `desktop/.secrets` (nunca `.env`), `routes.php`, `desktop/pages/`, `desktop/database/`, `manual.md` y `about.md` |
 | **Binario** | `php cli.php build:binary`: FrankenPHP embed (runtime + app en un archivo) |
 
 ## Estructura (proyecto creado con `lila init`)
 
 ```
 app/
-  pages/        páginas (app/pages/index.php, login.php, dashboard.php...)
-  layouts/      app.php
-  models/       modelos con esquema (User.php...)
-  middleware/   Auth.php (cuando activás auth)
-public/         document root (index.php, js/)
-storage/        base SQLite, caché, sesiones, logs
-desktop/        (opcional) launcher y config de escritorio separados de app/
-cli.php         php cli.php help (o vendor/bin/lila)
+  pages/            páginas (index.php, login.php, profile.php, dashboard/, admin/...)
+  routes/           APIs y webhooks (api/v1/, webhooks/, logout.php...)
+  ui/               layouts/, components/ (<x-*> propios), assets/app.css (fallback a app/{layouts,components,assets})
+  models/           modelos con getSchema() (User.php...)
+  middleware/       Auth.php...
+public/             document root (index.php, js/, build/)
+storage/            base SQLite, caché, sesiones, logs
+desktop/            (opcional) .secrets, desktop.json, routes.php, pages/, database/, manual.md, about.md
+cli.php             php cli.php help (o vendor/bin/lila)
 ```
 
 ## Comandos
 
 ```bash
 vendor/bin/lila init                              # scaffold minimalista (--auth=none|login|full --react)
+php cli.php admin:init                            # agrega panel /admin (métricas, purge caché, modelos)
+php cli.php admin:create                          # crea usuario admin y verifica 2FA TOTP en consola
 php cli.php dev                                   # desarrollo con hot reload
 php cli.php react:init                            # agrega React + Vite opcional (<x-react>)
 php cli.php make:crud Producto --fields=nombre:string,precio:decimal,activo:bool
 php cli.php migrate --plan                        # previsualiza cambios sin tocar la BD
 php cli.php migrate                               # sincroniza tablas desde los modelos
-php cli.php deploy:init                           # configura deploy SSH (FrankenPHP o PHP-FPM ondemand)
+php cli.php deploy:init                           # configura deploy SSH (--ssh-key --no-certbot, FrankenPHP/PHP-FPM)
 php cli.php deploy:push --setup                   # provisiona VPS + sube release · deploy:rollback
 php cli.php desktop:init                          # configura desktop/ (--auto-login --start=/dashboard)
 php cli.php desktop:dev                           # abre app desktop sin Rust/Go · desktop:build

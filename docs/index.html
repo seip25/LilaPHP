@@ -112,26 +112,31 @@ php cli.php dev
 <div class="code" data-lang="plaintext"><textarea>
 mi-app/
 ├── app/
-│   ├── pages/            ← páginas (la mayoría de tu app)
-│   │   ├── index.php            /
-│   │   ├── login.php            /login
-│   │   ├── panel/index.php      /panel
-│   │   ├── panel/notas/[id].php /panel/notas/42
-│   │   └── _404.php             página de error (archivos con _ son privados)
-│   ├── routes/           ← APIs, webhooks, endpoints sin HTML
-│   │   └── api/users.php        /api/users
-│   ├── layouts/          ← app.php (público), admin.php (panel)
-│   ├── components/       ← componentes PHP reutilizables
-│   ├── models/           ← modelos + esquema para migraciones
-│   ├── middleware/       ← Auth, Admin...
-│   ├── jobs/             ← tareas en segundo plano
-│   └── assets/app.css    ← entrada de Tailwind
-├── public/               ← document root (index.php, js, css, imágenes)
-├── storage/              ← base SQLite, caché, sesiones, logs (escribible)
-├── _core/                ← el framework
-├── cli.php               ← php cli.php help
+│   ├── pages/                 ← páginas HTML (una página = un archivo)
+│   │   ├── index.php                 /
+│   │   ├── login.php                 /login (+ paso 2FA TOTP)
+│   │   ├── profile.php               /profile (activar/desactivar 2FA)
+│   │   ├── dashboard/index.php       /dashboard
+│   │   ├── panel/notas/[id].php      /panel/notas/42
+│   │   └── _404.php                  página de error (archivos con _ son privados)
+│   ├── routes/                ← APIs y webhooks sin HTML
+│   │   ├── api/v1/users.php          /api/v1/users
+│   │   └── webhooks/pagos.php        /webhooks/pagos
+│   ├── ui/                    ← interfaz del proyecto (fallback a app/{layouts,components,assets})
+│   │   ├── layouts/                  app.php, admin.php
+│   │   ├── components/               componentes <x-*> reutilizables
+│   │   └── assets/app.css            entrada de Tailwind
+│   ├── models/                ← modelos + getSchema() para migraciones
+│   ├── middleware/            ← Auth, Admin...
+│   └── jobs/                  ← tareas en segundo plano
+├── desktop/                   ← (opcional) modo escritorio con .secrets, routes.php y SQLite local
+├── public/                    ← document root (index.php, js, css, imágenes)
+├── storage/                   ← base SQLite, caché, sesiones, logs (escribible)
+├── _core/                     ← el framework (o vendor/seip25/lila-php/_core)
+├── cli.php                    ← php cli.php help
 └── .env
 </textarea></div>
+<p style="font-size:13px;color:var(--text-faint)">Compatibilidad total: si ya tenés <code>app/layouts</code>, <code>app/components</code> o <code>app/assets</code>, LilaPHP sigue buscándolos como fallback automáticamente.</p>
 
 <h2>Cómo encaja todo</h2>
 <ol class="steps">
@@ -146,6 +151,7 @@ mi-app/
 <table>
   <tr><th>Comando</th><th>Para qué</th></tr>
   <tr><td><code>vendor/bin/lila init</code></td><td>Crea una app minimalista (<code>--auth=none|login|full --react</code>)</td></tr>
+  <tr><td><code>php cli.php admin:init</code> · <code>admin:create</code></td><td>Instala el panel <code>/admin</code> con métricas y crea un admin con 2FA en consola</td></tr>
   <tr><td><code>php cli.php dev</code></td><td>Servidor de desarrollo con hot reload</td></tr>
   <tr><td><code>php cli.php make:crud Producto --fields=nombre:string,precio:decimal</code></td><td>Modelo + listado + alta + edición + baja</td></tr>
   <tr><td><code>php cli.php migrate --plan</code></td><td>Previsualiza cambios de tablas sin tocar la base</td></tr>

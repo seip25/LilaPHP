@@ -32,7 +32,7 @@
   <li><strong>Cero costo si no los usás:</strong> si el archivo no contiene <code>&lt;x-</code>, se ejecuta directamente sin compilar ni copiar nada.</li>
   <li><strong>Caché automática:</strong> los templates compilados se guardan en <code>storage/cache/views/</code> y se recompilan automáticamente cuando cambia la fecha de modificación del archivo origen (o manualmente con <code>php cli.php cache:clear</code>).</li>
   <li><strong>Zonas protegidas:</strong> el compilador usa el tokenizer de PHP (<code>token_get_all</code>) y nunca toca código dentro de <code>&lt;?php ... ?&gt;</code>, <code>&lt;script&gt;</code>, <code>&lt;style&gt;</code>, <code>&lt;pre&gt;</code> o <code>&lt;code&gt;</code>.</li>
-  <li><strong>Prioridad de resolución:</strong> primero busca un componente tuyo en <code>app/components/</code> y, si no existe, usa los integrados de <code>Core\UI</code> / <code>Core\Vite</code>.</li>
+  <li><strong>Prioridad de resolución:</strong> primero busca un componente tuyo en <code>app/ui/components/</code> (con fallback a <code>app/components/</code>) y, si no existe, usa los integrados de <code>Core\UI</code> / <code>Core\Vite</code>.</li>
 </ul>
 
 <h2 id="sintaxis">Sintaxis de atributos y slots</h2>
@@ -66,7 +66,7 @@
   <tr><td><code>:prop="$expr"</code></td><td><code>'prop' =&gt; ($expr)</code></td><td>Cualquier expresión PHP válida (variables, arrays, ternarios, llamadas)</td></tr>
   <tr><td><code>required</code>, <code>reset</code></td><td><code>'required' =&gt; true</code></td><td>Atributo booleano sin valor</td></tr>
   <tr><td><code>min="0"</code>, <code>data-*</code>, <code>aria-*</code></td><td><code>'attrs' =&gt; ['min' =&gt; '0', ...]</code></td><td>Los atributos HTML desconocidos se reenvían al control interno automáticamente</td></tr>
-  <tr><td><code>&lt;x-carpeta.item /&gt;</code></td><td><code>app/components/carpeta/item.php</code></td><td>Los puntos resuelven subdirectorios (o <code>item/index.php</code>)</td></tr>
+  <tr><td><code>&lt;x-carpeta.item /&gt;</code></td><td><code>app/ui/components/carpeta/item.php</code></td><td>Los puntos resuelven subdirectorios (o <code>item/index.php</code>, con fallback a <code>app/components/</code>)</td></tr>
 </table>
 
 <div class="callout warn"><strong>Comillas en props dinámicos</strong><p>Si usás <code>:prop="..."</code> con comillas dobles afuera, usá comillas simples adentro para strings PHP (ej. <code>:columns="['id' =&gt; '#']"</code>). Si necesitás HTML complejo o comillas dobles en un prop, definí una variable antes (ej. <code>$slides = [...]</code>) y pasala con <code>:items="$slides"</code>.</p></div>
@@ -183,6 +183,7 @@ action('eliminar', function (array $input) {
 <!-- Carrusel -->
 <x-carousel :items="$slides" autoplay :interval="4000" />
 </textarea></div>
+<p style="font-size:13px;color:var(--text-faint)">Los toasts de Bluebird se muestran por defecto en <code>top-right</code> usando el Top Layer nativo (<code>popover="manual"</code>), así que siempre quedan visibles incluso por encima de un <code>&lt;x-modal&gt;</code> abierto.</p>
 
 <h2 id="feedback">Cards, Stats, Alerts, Badges y Paginación</h2>
 <p><code>&lt;x-alert&gt;</code> y <code>&lt;x-badge&gt;</code> usan la paleta neutra del tema actual (light/dark) con un punto indicador de color según el tipo (<code>success</code>, <code>info</code>, <code>warning</code>, <code>error</code> / <code>danger</code>).</p>
@@ -215,10 +216,10 @@ action('eliminar', function (array $input) {
 </textarea></div>
 
 <h2 id="componentes-propios">Componentes propios y composición avanzada</h2>
-<p>Podés crear tus propios componentes en <code>app/components/</code> y usarlos con sintaxis <code>&lt;x-*&gt;</code> en cualquier página, layout o dentro de otro componente:</p>
+<p>Podés crear tus propios componentes en <code>app/ui/components/</code> (o <code>app/components/</code>) y usarlos con sintaxis <code>&lt;x-*&gt;</code> en cualquier página, layout o dentro de otro componente:</p>
 
 <div class="code" data-lang="php"><textarea>
-<?php // app/components/ui/section-header.php
+<?php // app/ui/components/ui/section-header.php
 /** @var string $title @var string $subtitle @var string $slot */
 ?>
 <div class="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-zinc-200 pb-4 dark:border-zinc-800">
@@ -242,7 +243,7 @@ action('eliminar', function (array $input) {
 </x-ui.section-header>
 </textarea></div>
 
-<div class="callout tip"><strong>Sobrescribir componentes integrados</strong><p>Como <code>Core\Template</code> busca primero en <code>app/components/</code>, si creás <code>app/components/card.php</code> o <code>app/components/alert.php</code>, tu implementación reemplaza automáticamente a <code>&lt;x-card&gt;</code> o <code>&lt;x-alert&gt;</code> en todo el proyecto.</p></div>
+<div class="callout tip"><strong>Sobrescribir componentes integrados</strong><p>Como <code>Core\Template</code> busca primero en <code>app/ui/components/</code> (y luego en <code>app/components/</code>), si creás <code>card.php</code> o <code>alert.php</code> ahí, tu implementación reemplaza automáticamente a <code>&lt;x-card&gt;</code> o <code>&lt;x-alert&gt;</code> en todo el proyecto.</p></div>
 
 <h2 id="receta-crud">Receta completa: CRUD en un archivo</h2>
 <div class="code" data-lang="php"><textarea>

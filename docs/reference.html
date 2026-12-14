@@ -40,7 +40,8 @@
   <tr><td><code>flash($message, $type = 'success', $title = null)</code></td><td>Toast en la próxima página</td></tr>
   <tr><td><code>abort(404, 'Mensaje')</code></td><td>Página de error o JSON</td></tr>
   <tr><td><code>old('campo')</code>, <code>errors('campo')</code>, <code>field_error('campo')</code></td><td>Formularios sin JS</td></tr>
-  <tr><td><code>component('nombre', $props, $slot)</code></td><td>Renderiza <code>app/components/nombre.php</code></td></tr>
+  <tr><td><code>component('nombre', $props, $slot)</code></td><td>Renderiza <code>app/ui/components/nombre.php</code> (o <code>app/components/nombre.php</code>)</td></tr>
+  <tr><td><code>desktop_include('app/pages/x.php', $vars)</code></td><td>Reutiliza e incluye una página o bloque web dentro de <code>desktop/pages/</code></td></tr>
   <tr><td><code>view('nombre', $data, $options)</code></td><td>Renderiza una plantilla con layout y termina</td></tr>
   <tr><td><code>vite($entry)</code>, <code>react_island($name, $props)</code></td><td>Tags de Vite y punto de montaje React (opcional)</td></tr>
   <tr><td><code>e($valor)</code></td><td>Escape HTML</td></tr>
@@ -49,7 +50,7 @@
   <tr><td><code>is_active('/panel')</code></td><td>¿La ruta actual empieza con eso?</td></tr>
   <tr><td><code>csrf_field()</code>, <code>csrf_token()</code></td><td>CSRF a mano</td></tr>
   <tr><td><code>session('k')</code>, <code>session(['k' => 'v'])</code></td><td>Sesión</td></tr>
-  <tr><td><code>env('KEY')</code>, <code>config('KEY')</code></td><td>Valor del <code>.env</code></td></tr>
+  <tr><td><code>env('KEY')</code>, <code>config('KEY')</code></td><td>Valor del <code>.env</code> (o <code>desktop/.secrets</code> en modo escritorio)</td></tr>
   <tr><td><code>storage_path('backups')</code></td><td>Ruta dentro de <code>storage/</code> (o <code>DATA_DIR</code>)</td></tr>
   <tr><td><code>json_response($data, 201)</code></td><td>JSON y fin</td></tr>
   <tr><td><code>dd($x)</code></td><td>Dump y fin (debug)</td></tr>
@@ -84,7 +85,7 @@
   <tr><td><code>MAIL_DRIVER</code>, <code>MAIL_HOST</code>, <code>MAIL_PORT</code>, <code>MAIL_ENCRYPTION</code>, <code>MAIL_USER</code>, <code>MAIL_PASSWORD</code>, <code>MAIL_FROM</code>, <code>MAIL_FROM_NAME</code></td><td>log / 587 / starttls</td><td>Correo SMTP (<code>log</code>, <code>smtp</code>, <code>memory</code>)</td></tr>
   <tr><td><code>LILA_AUTO_MIGRATE</code></td><td>false</td><td>Sincroniza modelos al arrancar (útil en desktop)</td></tr>
 </table>
-<p>Las variables de entorno reales del proceso (systemd <code>Environment=</code>, Tauri) tienen prioridad sobre el <code>.env</code>. En producción el <code>.env</code> se compila a <code>storage/cache/env.php</code> (se regenera solo si el <code>.env</code> cambia).</p>
+<p>Las variables de entorno reales del proceso (systemd <code>Environment=</code>, launcher Desktop, Tauri) tienen prioridad sobre el <code>.env</code>. En <code>APP_MODE=desktop</code> se lee <code>DATA_DIR/.secrets</code> o <code>desktop/.secrets</code> en vez de <code>.env</code>. En producción la configuración se compila a <code>storage/cache/env.php</code> (se regenera automáticamente si cambia el archivo origen).</p>
 
 <h2>Caché</h2>
 <div class="code" data-lang="php"><textarea>

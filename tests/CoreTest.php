@@ -15,6 +15,7 @@ use Core\Template;
 use Core\UI;
 use Core\Validate;
 use Core\View;
+use Core\Vite;
 
 return [
     'Template compiles <x-*> tags and preserves php/code blocks' => function (): void {
@@ -240,5 +241,42 @@ return [
         assert_contains('<strong>negrita</strong>', $html);
         assert_contains('&lt;script&gt;xss&lt;/script&gt;', $html);
         assert_true(!str_contains($html, '<script>xss</script>'));
+    },
+
+    'Vite contextScript emits desktopVersion and DesktopInit excludes public/hot and desktop/database' => function (): void {
+        $prevMode = Config::$APP_MODE;
+        try {
+            Config::$APP_MODE = 'desktop';
+            $script = Vite::contextScript();
+            assert_contains('"isDesktop":true', $script);
+            assert_contains('"desktopVersion":', $script);
+        } finally {
+            Config::$APP_MODE = $prevMode;
+            Vite::reset();
+        }
+
+        $src = sys_get_temp_dir() . '/lila-desk-src-' . bin2hex(random_bytes(4));
+        $dst = sys_get_temp_dir() . '/lila-desk-dst-' . bin2hex(random_bytes(4));
+        @mkdir($src . '/public/build', 0775, true);
+        @mkdir($src . '/desktop/database', 0775, true);
+        file_put_contents($src . '/public/hot', 'http://localhost:5173');
+        file_put_contents($src . '/public/build/app.js', 'console.log(1);');
+        file_put_contents($src . '/desktop/database/desktop.sqlite', 'sqlite');
+        file_put_contents($src . '/.env', 'APP_KEY=secret');
+
+        try {
+            $cmd = new \Cli\DesktopInit();
+            $ref = new ReflectionMethod($cmd, 'copyAppForDesktop');
+            $ref->setAccessible(true);
+            $ref->invoke($cmd, $src, $dst);
+
+            assert_true(is_file($dst . '/public/build/app.js'));
+            assert_true(!is_file($dst . '/public/hot'));
+            assert_true(!is_file($dst . '/.env'));
+            assert_true(!is_file($dst . '/desktop/database/desktop.sqlite'));
+        } finally {
+            \Cli\BuildBinary::removeTree($src);
+            \Cli\BuildBinary::removeTree($dst);
+        }
     },
 ];

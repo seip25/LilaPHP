@@ -49,14 +49,15 @@ php cli.php migrate
 <p>Tipos de campo disponibles: <code>string</code>, <code>text</code>, <code>int</code>, <code>bigint</code>, <code>decimal</code> (dinero), <code>float</code>, <code>bool</code>, <code>date</code>, <code>timestamp</code>, <code>json</code>.</p>
 
 <h2>3. Agregarlo al menú</h2>
-<div class="code" data-lang="php" data-title="app/layouts/admin.php"><textarea>
+<div class="code" data-lang="php" data-title="app/ui/layouts/admin.php (o app/layouts/admin.php)"><textarea>
 $links = [
-    '/panel' => 'Dashboard',
-    '/panel/notas' => 'Notas',
+    '/dashboard' => 'Dashboard',
     '/panel/contactos' => 'Contactos',   // ← nuevo
+    '/profile' => 'Perfil & 2FA',
 ];
 </textarea></div>
 <p>Entrá a <code>/panel/contactos</code>: navegá entre secciones y fijate que la página no se recarga, solo cambia el contenido.</p>
+<div class="callout tip"><strong>Panel /admin y 2FA listos por CLI</strong><p>Si querés un panel de administración del sistema con CPU/RAM/disco, purga de caché y tablas rápidas de modelos, ejecutá <code>php cli.php admin:init</code> y <code>php cli.php admin:create</code> (configura usuario admin y 2FA TOTP en consola). Los usuarios comunes también pueden activar 2FA desde <code>/profile</code>.</p></div>
 
 <h2>4. Mirar lo que generó</h2>
 <div class="code" data-lang="php" data-title="app/pages/panel/contactos/index.php"><textarea>

@@ -118,7 +118,7 @@
   <tr><td><code>data-drawer-target="id"</code></td><td>Abre/cierra un drawer. Cerrar: <code>data-drawer-close</code></td></tr>
   <tr><td><code>data-tab-target="id"</code></td><td>Tabs (contenedor <code>.tabs</code>, paneles <code>.tab-content</code>)</td></tr>
   <tr><td><code>data-popover-target="id"</code></td><td>Popover</td></tr>
-  <tr><td><code>data-toast="Texto"</code> + <code>data-toast-type</code></td><td>Toast al hacer click (<code>success</code>, <code>error</code>, <code>warning</code>, <code>info</code>)</td></tr>
+  <tr><td><code>data-toast="Texto"</code> + <code>data-toast-type</code></td><td>Toast al hacer click (<code>success</code>, <code>error</code>, <code>warning</code>, <code>info</code>) en Top Layer (<code>top-right</code>, visible sobre modales)</td></tr>
   <tr><td><code>data-copy="#elemento"</code> o <code>data-copy="texto"</code></td><td>Copia al portapapeles</td></tr>
   <tr><td><code>data-confirm="¿Seguro?"</code></td><td>Confirmación en cualquier link o botón</td></tr>
   <tr><td><code>data-toggle="theme"</code></td><td>Alterna claro/oscuro (se recuerda)</td></tr>
@@ -127,7 +127,7 @@
   <tr><td><code>textarea[data-auto-resize]</code></td><td>Crece con el contenido</td></tr>
   <tr><td><code>data-scroll-to="#id"</code></td><td>Scroll suave</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>K</kbd></td><td>Paleta de comandos (configurable con <code>Bluebird.setCommands([{label, url}])</code>)</td></tr>
-  <tr><td><code>main &gt; aside</code></td><td>Se convierte en drawer automático en móvil</td></tr>
+  <tr><td><code>data-auto-drawer</code> / <code>main &gt; aside</code></td><td>Convierte la barra lateral en drawer automático en pantallas móviles</td></tr>
 </table>
 
 <h2>Secciones que cargan solas</h2>
@@ -199,18 +199,20 @@ $user = Core\Auth::user();
 ?>
 <x-react name="App" :props="['title' => 'Panel Contable', 'user' => $user]" />
 </textarea></div>
-<p><code>Core\Vite</code> inyecta automáticamente los tags de Vite (HMR o manifest de producción) y expone <code>window.__LILA__</code> con <code>appName</code>, <code>lang</code>, <code>isDesktop</code>, <code>desktopVersion</code>, <code>csrf</code> y <code>user</code>. En navegación SPA, <code>resources/react/main.tsx</code> monta y desmonta raíces al dispararse <code>bluebird:page-load</code> y <code>bluebird:partial-load</code>.</p>
+<p><code>Core\Vite</code> inyecta automáticamente los tags de Vite (HMR o manifest de producción) y expone <code>window.__LILA__</code> con <code>appName</code>, <code>lang</code>, <code>isDesktop</code>, <code>desktopVersion</code>, <code>csrf</code> y <code>user</code>. Además, <code>react:init</code> agrega <code>resources/react</code> como <code>@source</code> en tu <code>app.css</code> para que Tailwind compile sus clases, y <code>desktop:build</code> excluye <code>public/hot</code> automáticamente para que las apps de escritorio carguen <code>public/build/</code> offline. En navegación SPA, <code>resources/react/main.tsx</code> monta y desmonta raíces al dispararse <code>bluebird:page-load</code> y <code>bluebird:partial-load</code>.</p>
 
 <h2>Tailwind CSS</h2>
 <p>Los layouts usan <code>&lt;?= \Core\View::tailwind() ?&gt;</code>:</p>
 <ul>
-  <li><strong>Desarrollo</strong>: carga <code>public/js/tailwind.js</code> (build de navegador) e inyecta <code>app/assets/app.css</code>. Cero configuración.</li>
+  <li><strong>Desarrollo</strong>: carga <code>public/js/tailwind.js</code> (build de navegador) e inyecta <code>app/ui/assets/app.css</code> (con fallback a <code>app/assets/app.css</code>). Cero configuración.</li>
   <li><strong>Producción</strong>: <code>php cli.php css:build</code> descarga una vez el binario standalone de Tailwind (no necesita Node) y genera <code>public/css/app.css</code> minificado. El layout lo usa automáticamente cuando <code>APP_DEBUG=false</code>.</li>
 </ul>
-<div class="code" data-lang="css" data-title="app/assets/app.css"><textarea>
+<div class="code" data-lang="css" data-title="app/ui/assets/app.css"><textarea>
 @import "tailwindcss";
-@source "../../app";
-@source "../../public/js/bluebird-client.js";
+@source "../../../app";
+@source "../../../_core";
+@source "../../../public/js/bluebird-client.js";
+@source "../../../resources/react";
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {

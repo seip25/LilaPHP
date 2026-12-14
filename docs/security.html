@@ -117,6 +117,43 @@ if (Otp::consumeRecoveryCode(input('recovery'), $hashed)) {
 }
 </textarea></div>
 
+<h2 id="perfil-2fa">2FA integrado en /profile y /login</h2>
+<p>Al crear un proyecto con <code>lila init --auth=login</code> o <code>--auth=full</code>, la tabla <code>users</code> ya incluye <code>otp_secret</code>, <code>otp_enabled</code> y <code>otp_recovery_codes</code>:</p>
+<ul>
+  <li><strong>En <code>/profile</code></strong>: cualquier usuario puede activar 2FA TOTP (muestra el secreto Base32, la URI <code>otpauth://totp/...</code>, verifica un código de 6 dígitos y entrega códigos de recuperación de un solo uso) o desactivarlo validando su código actual.</li>
+  <li><strong>En <code>/login</code></strong>: si el usuario tiene <code>otp_enabled = 1</code>, después de validar la contraseña el login pasa automáticamente al paso <code>/login?step=2fa</code> (guardado temporalmente en sesión), donde acepta tanto un código de 6 dígitos como un código de recuperación.</li>
+</ul>
+
+<h2 id="admin-panel">Panel /admin con 2FA obligatorio (Core\Admin)</h2>
+<p>LilaPHP incluye un panel de administración mínimo estilo sistema listo para activar con dos comandos:</p>
+<div class="code" data-lang="bash" data-title="Terminal"><textarea>
+php cli.php admin:init      # crea app/pages/admin/index.php
+php cli.php admin:create    # crea usuario admin y configura + verifica su 2FA TOTP en consola
+</textarea></div>
+<ul>
+  <li><strong>Protección estricta</strong>: <code>Core\Admin::guard()</code> exige sesión autenticada, rol <code>admin</code> y, cuando <code>require2fa</code> está activo (por defecto en <code>/admin</code>), redirige a <code>/profile</code> si el usuario aún no activó 2FA.</li>
+  <li><strong>Métricas del servidor</strong>: <code>Admin::metrics()</code> reporta versión PHP, RAM usada/pico, disco libre, load CPU, OPcache, tabla de cola <code>lila_jobs</code> y driver de base de datos sin dependencias externas.</li>
+  <li><strong>Purga de caché</strong>: botón integrado con <code>Admin::purgeCache()</code> (limpia vistas compiladas y caché de datos).</li>
+  <li><strong>Modelos, rutas y acciones declarativas</strong>:</li>
+</ul>
+<div class="code" data-lang="php" data-title="app/pages/admin/index.php"><textarea>
+<?php
+use Core\Admin;
+
+Admin::register([
+    'require2fa' => true,
+    'models' => [
+        Models\User::class => ['label' => 'Usuarios', 'columns' => ['id', 'name', 'email', 'role', 'otp_enabled']],
+    ],
+    'links' => [
+        ['label' => 'Dashboard', 'url' => '/dashboard'],
+    ],
+    'actions' => [
+        'resync' => ['label' => 'Sincronizar catálogo', 'handler' => fn () => ['message' => 'Catálogo actualizado']],
+    ],
+]);
+</textarea></div>
+
 <h2>Sesiones</h2>
 <div class="code" data-lang="php"><textarea>
 session(['carrito' => [1, 2, 3]]);        // escribir

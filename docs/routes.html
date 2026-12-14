@@ -31,14 +31,14 @@
   <tr><th>Archivo</th><th>URL</th></tr>
   <tr><td><code>app/routes/api/index.php</code></td><td><code>/api</code></td></tr>
   <tr><td><code>app/routes/api/users.php</code></td><td><code>/api/users</code>, <code>/api/users/5</code></td></tr>
-  <tr><td><code>app/routes/v2/api/products.php</code></td><td><code>/v2/api/products</code></td></tr>
+  <tr><td><code>app/routes/api/v1/products.php</code></td><td><code>/api/v1/products</code></td></tr>
   <tr><td><code>app/routes/webhooks/mercadopago.php</code></td><td><code>/webhooks/mercadopago</code></td></tr>
   <tr><td><code>app/routes/api/orders/[id]/items.php</code></td><td><code>/api/orders/7/items</code></td></tr>
   <tr><td><code>app/routes/logout.php</code></td><td><code>/logout</code></td></tr>
 </table>
 <p>Además de <code>[param]</code>, los archivos de rutas aceptan segmentos extra como parámetro: <code>/api/users/5</code> llega a <code>users.php</code> con <code>param('id') === '5'</code> (y <code>param('sub')</code> para el siguiente segmento). Así un archivo maneja un recurso REST completo.</p>
 
-<div class="callout tip"><strong>Versioná tu API</strong><p>Si tenés clientes que no se actualizan solos (apps de escritorio, móviles), usá <code>routes/v1/...</code> y <code>routes/v2/...</code> y no rompas la versión vieja.</p></div>
+<div class="callout tip"><strong>Versioná tu API y evitá colisiones</strong><p>Si tenés clientes que no se actualizan solos (apps de escritorio, móviles), organizá tus rutas en <code>app/routes/api/v1/...</code> y <code>app/routes/webhooks/...</code>. Corré <code>php cli.php routes</code> para listar todas las URLs y detectar si una ruta en <code>app/routes</code> colisiona con una página de <code>app/pages</code>.</p></div>
 
 <h2>Handlers por verbo</h2>
 <div class="code" data-lang="php" data-title="app/routes/api/products.php"><textarea>

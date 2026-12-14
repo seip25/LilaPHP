@@ -39,6 +39,7 @@ class ReactInit extends Command
             $this->success($rel);
         }
 
+        $this->ensureTailwindReactSource($root);
         $this->updateGitignore($root . '/.gitignore');
 
         $this->line();
@@ -169,6 +170,7 @@ export interface LilaClientContext {
   appName: string;
   lang: string;
   isDesktop: boolean;
+  desktopVersion: string | null;
   csrf: string;
   user: Record<string, unknown> | null;
 }
@@ -271,6 +273,30 @@ export default function App({ title = 'Panel React' }: AppProps) {
   );
 }
 TSX . "\n";
+    }
+
+    private function ensureTailwindReactSource(string $root): void
+    {
+        $candidates = [
+            $root . '/app/ui/assets/app.css' => '@source "../../../resources/react";',
+            $root . '/app/assets/app.css' => '@source "../../resources/react";',
+        ];
+        foreach ($candidates as $file => $directive) {
+            if (!is_file($file)) {
+                continue;
+            }
+            $css = (string) file_get_contents($file);
+            if (str_contains($css, 'resources/react')) {
+                return;
+            }
+            if (str_contains($css, '@import "tailwindcss";')) {
+                $css = str_replace('@import "tailwindcss";', "@import \"tailwindcss\";\n\n{$directive}", $css);
+            } else {
+                $css = rtrim($css) . "\n{$directive}\n";
+            }
+            file_put_contents($file, $css);
+            return;
+        }
     }
 
     private function updateGitignore(string $file): void

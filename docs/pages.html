@@ -87,8 +87,9 @@ action('guardar', function () use ($producto) {
   <tr><td><code>canonical</code></td><td><code>true</code> o URL</td><td><code>true</code> = <code>APP_URL</code> + ruta actual</td></tr>
   <tr><td><code>image</code></td><td><code>'/images/og.png'</code></td><td>Open Graph + Twitter card</td></tr>
   <tr><td><code>jsonLD</code></td><td>array</td><td><code>&lt;script type="application/ld+json"&gt;</code> por página</td></tr>
-  <tr><td><code>layout</code></td><td><code>'admin'</code> / <code>false</code></td><td>Archivo de <code>app/layouts</code>. Por defecto <code>app</code></td></tr>
+  <tr><td><code>layout</code></td><td><code>'admin'</code> / <code>false</code></td><td>Archivo de <code>app/ui/layouts</code> (o <code>app/layouts</code>). Por defecto <code>app</code></td></tr>
   <tr><td><code>middleware</code></td><td><code>[Middleware\Auth::class]</code></td><td>Se ejecutan al llamar <code>page()</code></td></tr>
+  <tr><td><code>desktop</code></td><td><code>false</code> | <code>'only'</code></td><td>Controla si la página se ve en modo escritorio o solo en escritorio</td></tr>
   <tr><td><code>cache</code></td><td><code>300</code></td><td>Cachea el HTML final N segundos (solo GET, nunca en dev)</td></tr>
   <tr><td><code>userKey</code></td><td><code>Auth::id()</code></td><td>Separa la caché por usuario</td></tr>
   <tr><td><code>head</code></td><td>HTML</td><td>Tags extra en el <code>&lt;head&gt;</code></td></tr>
@@ -144,7 +145,7 @@ action('registrar', function () {
 
 <h2>Layouts</h2>
 <p>Un layout recibe tres variables obligatorias: <code>$head</code> (title, meta, canonical, JSON-LD, CSRF), <code>$bodyAttrs</code> (<code>data-layout="..."</code>) y <code>$outlet</code> (la página).</p>
-<div class="code" data-lang="php" data-title="app/layouts/app.php"><textarea>
+<div class="code" data-lang="php" data-title="app/ui/layouts/app.php (o app/layouts/app.php)"><textarea>
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -165,7 +166,7 @@ action('registrar', function () {
 <p>Todo lo que está fuera de <code>$outlet</code> (header, menú, scripts) queda montado al navegar entre páginas del mismo layout. Cuando cambia el layout (por ejemplo de <code>/login</code> a <code>/panel</code>) se reemplaza el <code>&lt;body&gt;</code> completo, igual sin recargar. También tenés <code>$meta</code>, <code>$title</code>, <code>$layout</code> y <code>$content</code> (la página sin envolver).</p>
 
 <h2>Componentes propios</h2>
-<div class="code" data-lang="php" data-title="app/components/precio.php"><textarea>
+<div class="code" data-lang="php" data-title="app/ui/components/precio.php (o app/components/precio.php)"><textarea>
 <?php /** @var float $monto @var string $moneda */ ?>
 <span class="font-mono"><?= e($moneda ?? 'UYU') ?> <?= number_format((float) $monto, 2, ',', '.') ?></span>
 </textarea></div>

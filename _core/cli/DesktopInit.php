@@ -182,6 +182,29 @@ class DesktopInit extends Command
             }
         }
 
+        if (is_file($project . '/package.json') && is_file($project . '/vite.config.ts')) {
+            $hasManifest = is_file($project . '/public/build/.vite/manifest.json') || is_file($project . '/public/build/manifest.json');
+            if (!$hasManifest && !$this->assumeYes && $this->interactive()
+                && $this->confirm($this->t('Se detectó React + Vite sin build en public/build/. ¿Ejecutar `npm run build` ahora?', 'React + Vite detected without public/build/ manifest. Run `npm run build` now?'), true)
+            ) {
+                $this->execShell('npm run build');
+                $hasManifest = is_file($project . '/public/build/.vite/manifest.json') || is_file($project . '/public/build/manifest.json');
+            }
+            if (!$hasManifest) {
+                $this->warning($this->t(
+                    'Falta public/build/.vite/manifest.json: ejecutá `npm run build` antes de empaquetar para que `<x-react>` funcione offline.',
+                    'Missing public/build/.vite/manifest.json: run `npm run build` before packaging so `<x-react>` works offline.'
+                ));
+            }
+        }
+
+        if (is_file($project . '/public/hot')) {
+            $this->info($this->t(
+                'Se excluyó public/hot del paquete desktop para cargar los assets locales de public/build/.',
+                'Excluded public/hot from desktop bundle so local public/build/ assets are used.'
+            ));
+        }
+
         $distRoot = $project . '/dist/desktop';
         $appOut = $distRoot . '/app';
         BuildBinary::removeTree($distRoot);
@@ -761,10 +784,10 @@ MD . "\n";
                     if (in_array($top, $excludeTop, true)) {
                         return false;
                     }
-                    if (in_array($rel, ['.env', '.env.bak', 'desktop/php', 'desktop/.data'], true)) {
+                    if (in_array($rel, ['.env', '.env.bak', 'public/hot', 'desktop/php', 'desktop/.data', 'desktop/database'], true)) {
                         return false;
                     }
-                    if (str_starts_with($rel, 'desktop/src-tauri/') || str_starts_with($rel, 'desktop/php/') || str_starts_with($rel, 'desktop/.data/')) {
+                    if (str_starts_with($rel, 'desktop/src-tauri/') || str_starts_with($rel, 'desktop/php/') || str_starts_with($rel, 'desktop/.data/') || str_starts_with($rel, 'desktop/database/')) {
                         return false;
                     }
                     if (str_starts_with($rel, 'storage/') && $f->isFile() && $f->getFilename() !== '.gitkeep') {

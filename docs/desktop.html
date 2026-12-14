@@ -26,20 +26,38 @@
 <h1>Escritorio y binario único</h1>
 <p class="lead">La lógica que ya escribiste en PHP (<code>app/</code>) corre también como app de escritorio offline, con SQLite en la computadora del usuario. Sin duplicar lógica en JavaScript, sin Electron y —en el modo liviano por defecto— sin compilar Rust ni Go.</p>
 
-<h2 id="modo-liviano">Modo liviano (Edge/Chrome --app + PHP local, sin Rust)</h2>
-<p>Mantiene la carpeta <code>desktop/</code> separada de <code>app/</code>. Al abrir la app, <code>desktop/launcher.php</code> busca un puerto libre en <code>127.0.0.1</code>, inicia PHP con <code>APP_MODE=desktop</code> y abre Edge o Chrome en modo ventana sin barra (<code>--app</code>) con perfil aislado.</p>
+<h2 id="modo-liviano">Modo liviano v2 (Edge/Chrome --app + PHP local, sin Rust)</h2>
+<p>Mantiene la carpeta <code>desktop/</code> completamente separada de <code>app/</code>. Al abrir la app, <code>desktop/launcher.php</code> busca un puerto libre en <code>127.0.0.1</code> (con lock de instancia única <code>desktop.lock</code>), inicia PHP con <code>APP_MODE=desktop</code> y abre Edge o Chrome en modo ventana sin barra (<code>--app</code>) con perfil aislado.</p>
 <div class="code" data-lang="bash" data-title="Terminal"><textarea>
 php cli.php desktop:init --auto-login --start=/dashboard
-php cli.php desktop:dev     # prueba en vivo contra app/
-php cli.php desktop:build   # empaqueta dist/desktop/ con start.vbs e installer.iss (Inno Setup)
+php cli.php desktop:dev     # prueba en vivo contra desktop/database/desktop.sqlite
+php cli.php desktop:build   # empaqueta dist/desktop/ (+ installer.iss / latest.json con SHA-256)
 </textarea></div>
+
+<div class="code" data-lang="plaintext" data-title="Estructura generada en desktop/"><textarea>
+desktop/
+├── desktop.json     ← nombre, slug, versión, width/height, startUrl, autoLogin, updateUrl
+├── .secrets         ← configuración aislada para escritorio (NUNCA copia el .env del servidor)
+├── routes.php       ← qué rutas de app/ se ven en desktop (include/exclude con comodines *)
+├── pages/           ← páginas EXCLUSIVAS del cliente de escritorio (prioridad sobre app/pages/)
+├── routes/          ← endpoints EXCLUSIVOS del cliente de escritorio (prioridad sobre app/routes/)
+├── database/        ← desktop.sqlite usado SOLO en desktop:dev (no pisa storage/ web)
+├── seed.php         ← se ejecuta automáticamente una vez al inicializar la BD local
+├── manual.md        ← manual integrado (renderizado en /_lila/desktop/manual)
+├── about.md         ← acerca de y versión (renderizado en /_lila/desktop/about)
+├── launcher.php     ← lanzador sin consola con puerto libre + --app + desktop.lock
+└── php/             ← PHP portable opcional (NTS x64) para PCs sin PHP instalado
+</textarea></div>
+
 <ul>
-  <li><strong>Datos seguros entre actualizaciones</strong>: en Windows guarda SQLite, backups y preferencias en <code>%APPDATA%\&lt;slug&gt;</code>; <code>installer.iss</code> instala el programa en <code>{localappdata}\Programs\&lt;slug&gt;</code> y nunca toca <code>%APPDATA%</code>.</li>
-  <li><strong>PHP portable opcional</strong>: descomprimí PHP 8.4+ NTS x64 en <code>desktop/php/</code> antes de correr <code>desktop:build</code> para que el cliente no necesite tener PHP instalado.</li>
-  <li><strong>Auto-login y backups automáticos</strong>: si <code>autoLogin: true</code> en <code>desktop/desktop.json</code>, <code>Core\Desktop::autoAuth()</code> inicia sesión solo en loopback (<code>127.0.0.1</code>/<code>::1</code>). Cuando sube <code>version</code> en <code>desktop.json</code>, <code>Desktop::backupBeforeMigration()</code> ejecuta <code>VACUUM INTO</code> antes de migrar.</li>
+  <li><strong>Cero exposición de secretos (<code>desktop/.secrets</code>, nunca <code>.env</code>)</strong>: en <code>APP_MODE=desktop</code> el framework carga <code>DATA_DIR/.secrets</code> o <code>desktop/.secrets</code> en lugar de <code>.env</code>. Al empaquetar con <code>desktop:build</code>, <code>Desktop::buildSafeSecrets()</code> filtra claves de servidor web (<code>DB_PASSWORD</code>, <code>API_KEY</code>, <code>OPENAI_API_KEY</code>, <code>MAIL_PASSWORD</code>, etc.) y nunca incluye <code>.env</code> ni bases SQLite locales dentro de <code>dist/desktop/app/</code>.</li>
+  <li><strong>Separación e importación selectiva de rutas</strong>: en <code>desktop/routes.php</code> definís <code>'include' =&gt; ['*']</code> y <code>'exclude' =&gt; ['login', 'register', 'admin/*']</code>. Además podés usar <code>page(['desktop' =&gt; false])</code> o <code>page(['desktop' =&gt; 'only'])</code> en cada archivo, poner overrides en <code>desktop/pages/</code> y compartir vistas web con <code>desktop_include('app/pages/...')</code>.</li>
+  <li><strong>Bases de datos separadas + <code>desktop/seed.php</code></strong>: <code>desktop:dev</code> usa <code>desktop/database/desktop.sqlite</code> y <code>desktop/.data/</code> para no ensuciar tu base web. En builds instalados (Windows) los datos viven en <code>%APPDATA%\&lt;slug&gt;</code>; <code>installer.iss</code> instala en <code>{localappdata}\Programs\&lt;slug&gt;</code> y nunca toca <code>%APPDATA%</code>. Si creás <code>desktop/seed.php</code>, <code>Desktop::autoSeedOnce()</code> lo ejecuta una sola vez al crear la base.</li>
+  <li><strong>Auto-login, backups e Inno Setup automático</strong>: si <code>autoLogin: true</code>, <code>Core\Desktop::autoAuth()</code> inicia sesión solo en loopback. Al subir <code>version</code> en <code>desktop.json</code>, <code>Desktop::backupBeforeMigration()</code> corre <code>VACUUM INTO</code> antes de migrar. Si tenés Inno Setup 6 instalado (<code>ISCC.exe</code>), <code>desktop:build</code> puede compilar el <code>.exe</code> y generar <code>latest.json</code> con el <code>sha256</code> verificado.</li>
+  <li><strong>React + Vite en Desktop</strong>: si tu app usa <code>&lt;x-react&gt;</code>, corré <code>npm run build</code> antes de empaquetar; <code>desktop:build</code> excluye <code>public/hot</code> automáticamente de <code>dist/desktop/app/</code> para que la app instalada cargue siempre los bundles compilados de <code>public/build/</code> offline.</li>
 </ul>
 
-<h2 id="desktop-helpers">Helpers de escritorio (Core\Desktop)</h2>
+<h2 id="desktop-helpers">Helpers y endpoints internos (Core\Desktop)</h2>
 <div class="code" data-lang="php"><textarea>
 use Core\Desktop;
 
@@ -48,8 +66,14 @@ if (Desktop::isLoopback()) {
     Desktop::setPreference('ultima_carpeta', $carpeta);
 }
 
-$update = Desktop::checkUpdate(); // consulta updateUrl (latest.json) con sha256
-// Endpoints loopback internos: GET /_lila/desktop/info, GET /_lila/desktop/check-update, POST /_lila/desktop/backup
+$update = Desktop::checkUpdate(); // consulta updateUrl (latest.json) y verifica SHA-256
+// En páginas exclusivas de desktop/pages/ podés reutilizar módulos web:
+desktop_include('app/pages/panel/reportes.php', ['soloResumen' => true]);
+
+// Endpoints loopback internos (403 si no vienen de 127.0.0.1 / ::1):
+// GET  /_lila/desktop/info         GET  /_lila/desktop/check-update
+// POST /_lila/desktop/update       POST /_lila/desktop/backup
+// GET  /_lila/desktop/manual       GET  /_lila/desktop/about
 </textarea></div>
 
 <h2 id="tauri">Modo Tauri v2 (opcional, --mode=tauri)</h2>

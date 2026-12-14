@@ -29,7 +29,7 @@ public/index.php ──► Core\App::handle() ──► Core\Dispatcher
    4. dynamic in routes → 5. legacy REST prefix in routes (`/api/users/5` → `users.php`, `param('id')`).
 - Files/folders starting with `_` are private (`_404.php`, `_error.php`). Segments starting with `_` or `.` 404.
 - `[...slug].php` is a catch-all.
-- `/_lila/reload` (dev only), `/_lila/ping`, and loopback-only `/_lila/desktop/{info,check-update,backup}` are internal endpoints.
+- `/_lila/reload` (dev only), `/_lila/ping`, and loopback-only `/_lila/desktop/{info,check-update,backup,manual,about,update}` are internal endpoints.
 
 ## Pages (Core\Page) & `<x-*>` Templates (Core\Template)
 
@@ -42,10 +42,10 @@ action('save', function (array $input) {
 ```
 - GET/HEAD render; POST runs the action named by header `X-Bluebird-Action` or field `_action` (`default` if none).
   CSRF is validated before any page POST.
-- `Core\Template::compileFile()` precompiles `<x-*>` tags (self-closing or slotted, static or `:dynamic="expr"`, ignoring `<script>/<style>/<pre>/<code>` and PHP blocks) into `storage/cache/views/`. Plain PHP pages without `<x-` bypass compilation. Resolves `app/components/*.php` first, then `Core\UI` / `Core\Vite::island`.
+- `Core\Template::compileFile()` precompiles `<x-*>` tags (self-closing or slotted, static or `:dynamic="expr"`, ignoring `<script>/<style>/<pre>/<code>` and PHP blocks) into `storage/cache/views/`. Plain PHP pages without `<x-` bypass compilation. Resolves `app/ui/components/*.php` (falling back to `app/components/*.php`) first, then `Core\UI` / `Core\Vite::island`.
 - Render modes in `View::sendPage()`: full document, **shell** (same layout as `X-Bluebird-Layout`: only head
   tags + `[data-bb-outlet]`), **partial** (`X-Bluebird-Partial: 1`: fragment only).
-- Layouts (`app/layouts/*.php`) must print `$head`, `$bodyAttrs` and `$outlet`. Use `\Core\View::tailwind()`.
+- Layouts (`app/ui/layouts/*.php`, fallback `app/layouts/*.php`) must print `$head`, `$bodyAttrs` and `$outlet`. Use `\Core\View::tailwind()`.
 - Page cache stores HTML with placeholders; CSRF token and flash toasts are injected per request (`View::finalize`).
 
 ## Routes (Core\Request)
@@ -65,10 +65,11 @@ CSRF applies to unsafe verbs when the request carries the session cookie and no 
 - Flash toasts: `<template data-bb-flash>` rendered by the server, shown by the client.
 - Optional React + Vite (`Core\Vite`, `lila react:init`): `<x-react name="App" :props="$data" />` or `react_island()` emits `window.__LILA__` and Vite HMR (`public/hot`) or manifest (`public/build/.vite/manifest.json`) tags; `resources/react/main.tsx` mounts/unmounts roots on `bluebird:page-load` and `bluebird:partial-load`.
 
-## Security, Auth, Otp & Mail
+## Security, Auth, Otp, Admin & Mail
 
 - `Core\Auth`: session login/logout/throttle + `role()`, `hasRole()`, `definePermissions()`, `can()` (`*` and `prefix.*`), `requireRole()`, `requirePermission()`.
 - `Core\Otp`: pure PHP RFC 6238 TOTP (`generateSecret`, `code`, `verify`, `provisioningUri`) + HMAC-hashed single-use recovery codes (`generateRecoveryCodes`, `hashRecoveryCodes`, `consumeRecoveryCode`).
+- `Core\Admin`: built-in `/admin` backend (`register(['models', 'links', 'actions', 'require2fa'])`, `guard()` enforcing role + optional mandatory 2FA, `metrics()` CPU/RAM/disk/OPcache/queue, `purgeCache()`, `modelRows()`). Scaffolded via `admin:init`; admin user + CLI 2FA verification via `admin:create`.
 - `Core\Mail`: `send()` and `template()` with `log`, `memory`, and `smtp` (`starttls`/`ssl`/`none`) drivers.
 
 ## Database, TableQuery & Export
@@ -99,8 +100,8 @@ No Docker. Two workflows:
 
 ## Desktop mode
 
-`APP_MODE=desktop` + `DESKTOP_TOKEN` + `DATA_DIR`: uses isolated `desktop/.secrets` (never `.env`), `desktop/routes.php` (`include`/`exclude` with `*`), `desktop/pages/` & `desktop/routes/` (overrides), `desktop/database/` in dev, `desktop/manual.md` & `about.md`, and `desktop_include()` helper. `Security::guardDesktop()` requires the token cookie and a loopback Host; `Core\Desktop::boot()` handles loopback `autoAuth()`, `backupBeforeMigration()`, `checkUpdate()`, `verifyFileHash()`, `preferences()`, and native `pickFolder()`/`pickFile()`.
-- **Lightweight default (`desktop:init --mode=app`, `desktop:dev`, `desktop:build`):** keeps `desktop/` separate from `app/`, launches `php -S` on a free loopback port + Edge/Chrome `--app` with persistent AppData (`%APPDATA%\<slug>`), and generates `start.vbs` + Inno Setup `installer.iss` (no Rust/Go needed).
+`APP_MODE=desktop` + `DESKTOP_TOKEN` + `DATA_DIR`: uses isolated `desktop/.secrets` (never `.env`), `desktop/routes.php` (`include`/`exclude` with `*`), `desktop/pages/` & `desktop/routes/` (overrides), `page(['desktop' => false|'only'])`, `desktop/database/` in dev, `desktop/seed.php` (`autoSeedOnce()`), `desktop/manual.md` & `about.md`, and `desktop_include()` helper. `Security::guardDesktop()` requires the token cookie and a loopback Host; `Core\Desktop::boot()` handles loopback `autoAuth()`, `backupBeforeMigration()`, `checkUpdate()`, `verifyFileHash()`, `preferences()`, and native `pickFolder()`/`pickFile()`.
+- **Lightweight default (`desktop:init --mode=app`, `desktop:dev`, `desktop:build`):** keeps `desktop/` separate from `app/`, launches `php -S` on a free loopback port + Edge/Chrome `--app` with persistent AppData (`%APPDATA%\<slug>`), excludes `public/hot` automatically so React + Vite bundles load `public/build/` offline, and generates `start.vbs` + Inno Setup `installer.iss` (no Rust/Go needed).
 - **Tauri (`desktop:init --mode=tauri`):** optional Tauri v2 + PHP sidecar bundle.
 
 ## Conventions
