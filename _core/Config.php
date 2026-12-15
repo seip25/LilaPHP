@@ -31,7 +31,7 @@ class Config
     /** Single UI style since 2.4 (shadcn). Kept for compatibility: `UI_THEME=material` maps to the indigo accent. */
     public static string $UI_THEME = 'shadcn';
     /** Primary button color: blue (default) · black · indigo · teal · pink · violet · orange (`UI_ACCENT` in .env). */
-    public static string $UI_ACCENT = 'blue';
+    public static string $UI_ACCENT = 'black';
     public const UI_ACCENTS = ['blue', 'black', 'indigo', 'teal', 'pink', 'violet', 'orange'];
     public static string $HOST = '127.0.0.1';
     public static int $PORT = 8000;
@@ -253,8 +253,8 @@ class Config
     private static function apply(): void
     {
         $e = self::$env;
-        $str = static fn (string $k, string $d = ''): string => (string) ($e[$k] ?? $d);
-        $bool = static fn (string $k, bool $d): bool => filter_var($e[$k] ?? $d, FILTER_VALIDATE_BOOLEAN);
+        $str = static fn(string $k, string $d = ''): string => (string) ($e[$k] ?? $d);
+        $bool = static fn(string $k, bool $d): bool => filter_var($e[$k] ?? $d, FILTER_VALIDATE_BOOLEAN);
 
         if (!empty($e['DATA_DIR'])) {
             self::$DIR_STORAGE = self::absolute((string) $e['DATA_DIR']);
