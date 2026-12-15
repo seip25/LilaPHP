@@ -1072,6 +1072,90 @@ body {
     color: var(--mdl-text-primary);
   }
 
+
+  /* Material Icons (UI_ICONS=material): the font CSS comes from View::themeFonts().
+     width:1em + overflow hide the ligature text while the font loads. */
+  .material-icons {
+    display: inline-block;
+    width: 1em;
+    overflow: hidden;
+    font-family: "Material Icons";
+    font-weight: normal;
+    font-style: normal;
+    font-size: 1.5rem;
+    line-height: 1;
+    letter-spacing: normal;
+    text-transform: none;
+    white-space: nowrap;
+    word-wrap: normal;
+    direction: ltr;
+    vertical-align: middle;
+    flex-shrink: 0;
+    -webkit-font-smoothing: antialiased;
+    font-feature-settings: "liga";
+  }
+
+  /* QR codes (UI::qr / <x-qr>): always dark on white so they scan in dark mode too. */
+  .qr-box {
+    display: inline-block;
+    line-height: 0;
+    padding: 0.5rem;
+    background-color: #ffffff;
+  }
+  .qr-box svg { max-width: 100%; height: auto; }
+
+  /* Copyable value: <div class="copy-field"><code>…</code><button data-copy=…></div> */
+  .copy-field {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    min-width: 0;
+  }
+  .copy-field > code {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.8125rem;
+  }
+
+  /* Auth screens (login, register, forgot, reset, 2FA) */
+  .auth-page {
+    display: flex;
+    justify-content: center;
+    padding-block: 1rem 2rem;
+  }
+  .auth-card { width: 100%; max-width: 24rem; }
+  .auth-header { margin-bottom: 1.25rem; text-align: center; }
+  .auth-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 3.5rem;
+    height: 3.5rem;
+    margin-bottom: 0.75rem;
+    border-radius: 9999px;
+  }
+  .auth-icon svg { width: 1.75rem; height: 1.75rem; }
+  .auth-title { font-size: 1.5rem; line-height: 2rem; }
+  .auth-subtitle { margin-top: 0.25rem; font-size: 0.875rem; }
+  .auth-submit { width: 100%; margin-top: 0.5rem; }
+  .auth-links {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .auth-links:has(> :only-child) { justify-content: center; }
+  .auth-icon {
+    background-color: var(--mdl-primary);
+    color: #ffffff;
+    box-shadow: var(--mdl-shadow-2dp);
+  }
+  .auth-title { font-weight: 400; color: var(--mdl-text-primary); }
+  .auth-subtitle { color: var(--mdl-text-secondary); }
+  .qr-box { border-radius: 2px; box-shadow: var(--mdl-shadow-2dp); }
+
   /* ------------------------------------------------------------------------
      9. Pagination, empty state & carousel
      ------------------------------------------------------------------------ */
@@ -1272,3 +1356,10 @@ body {
     transition: none;
   }
 }
+
+/* Icon sizes outside @layer: Google's Material Icons stylesheet is unlayered and would win otherwise. */
+.btn .material-icons { font-size: 1.125rem; }
+.btn-fab .material-icons { font-size: 1.5rem; }
+.auth-icon .material-icons { font-size: 1.75rem; }
+.app-nav-btn .material-icons { font-size: 1.25rem; }
+.app-nav-link .material-icons { font-size: 1.25rem; }

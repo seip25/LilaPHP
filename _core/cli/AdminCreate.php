@@ -98,8 +98,11 @@ class AdminCreate extends Command
                 $secret = Otp::generateSecret();
                 $uri = Otp::provisioningUri($secret, $email, Config::$APP_NAME);
                 $this->line();
-                $this->info($this->t('Agregá esta clave en Google Authenticator / Authy / 1Password:', 'Add this secret to Google Authenticator / Authy / 1Password:'));
-                $this->line("  Secreto: \033[1;33m{$secret}\033[0m");
+                $this->info($this->t('Escaneá este QR con Google Authenticator / Authy / 1Password, o cargá la clave a mano:', 'Scan this QR with Google Authenticator / Authy / 1Password, or type the secret:'));
+                $this->line();
+                echo \Core\Qr::terminal($uri);
+                $this->line();
+                $this->line("  Secreto: \033[1;33m" . trim(chunk_split($secret, 4, ' ')) . "\033[0m");
                 $this->line("  URI:     \033[2m{$uri}\033[0m");
                 $this->line();
 

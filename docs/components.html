@@ -490,6 +490,58 @@ action('eliminar', function (array $input) {
 <span class="chip">Filtro <button type="button" class="chip-delete" aria-label="Quitar">✕</button></span>
 </textarea></div>
 
+                <h2 id="iconos-qr">Íconos, códigos QR y botones de copiar</h2>
+                <h3 id="iconos">Material Icons (<code>UI_ICONS=material</code>)</h3>
+                <p>Con <code>UI_ICONS=material</code> en <code>.env</code> (lo pregunta <code>lila init</code>, o
+                    <code>--icons=material</code>) se cargan los <a href="https://fonts.google.com/icons?icon.set=Material+Icons">Material Icons</a>
+                    y se pueden usar por nombre. Con <code>UI_ICONS=none</code> no se carga nada y cada ícono muestra su
+                    respaldo (o nada), así que el mismo template funciona de las dos formas.</p>
+                <div class="code" data-lang="php"><textarea>
+<x-icon name="settings" />
+<x-icon name="delete" label="Eliminar" />                <!-- con label: accesible para lectores de pantalla -->
+<x-button icon="save">Guardar</x-button>                  <!-- ícono antes del texto -->
+<x-button variant="flat" class="btn-icon" icon="more_vert" aria-label="Más" />
+
+<?= icon('dark_mode', '◐') ?>                              <!-- helper: con íconos apagados imprime '◐' -->
+<?= \Core\UI::button('Exportar', ['icon' => 'download', 'variant' => 'outline']) ?>
+</textarea></div>
+                <p>Los layouts y páginas que genera <code>init</code> ya los usan: menú lateral, botón de tema y
+                    cabecera de las pantallas de login. Para que funcionen <strong>sin internet</strong> (apps de escritorio),
+                    copiá la fuente a <code>public/fonts/material-icons.woff2</code>: si ese archivo existe se sirve local
+                    en lugar de Google Fonts.</p>
+
+                <h3 id="qr">Códigos QR (<code>&lt;x-qr&gt;</code>)</h3>
+                <p><code>Core\Qr</code> genera códigos QR en PHP puro (sin extensiones, sin CDN ni JavaScript) y
+                    <code>&lt;x-qr&gt;</code> / <code>UI::qr()</code> los dibuja como SVG sobre fondo blanco, para que se
+                    puedan escanear también en modo oscuro. El perfil con 2FA lo usa para el enlace <code>otpauth://</code>.</p>
+                <div class="code" data-lang="php"><textarea>
+<x-qr :value="$uri" :size="184" label="QR para configurar 2FA" />
+<x-qr value="https://midominio.com/pagar/123" ecl="H" />   <!-- corrección de errores: L, M (defecto), Q, H -->
+
+<?= \Core\Qr::svg($texto, ['size' => 240]) ?>             <!-- SVG suelto -->
+<?php echo \Core\Qr::terminal($uri); ?>                   <!-- en la CLI: bloques de texto -->
+</textarea></div>
+
+                <h3 id="copiar">Botones de copiar (<code>data-copy</code>)</h3>
+                <p>Cualquier elemento con <code>data-copy</code> copia al portapapeles y muestra un toast. El valor es el
+                    texto literal, o un selector (<code>#id</code> / <code>.clase</code>) del que se copia el valor o el
+                    texto. Si el navegador no permite la API del portapapeles (por ejemplo, la app servida por
+                    <code>http://</code> en una IP de la red), usa un método de respaldo.</p>
+                <div class="code" data-lang="php"><textarea>
+<div class="code-box copy-field">
+    <code id="api-key"><?= e($apiKey) ?></code>
+    <x-button variant="flat-primary" size="sm" icon="content_copy" data-copy="#api-key">Copiar</x-button>
+</div>
+<x-button variant="flat-primary" icon="link" :data-copy="$enlace">Copiar enlace</x-button>
+</textarea></div>
+
+                <h3 id="auth-clases">Pantallas de login</h3>
+                <p>Las páginas de <code>/login</code>, <code>/register</code>, <code>/forgot</code> y <code>/reset</code>
+                    usan clases de los dos temas: <code>auth-page</code>, <code>auth-card</code>, <code>auth-header</code>,
+                    <code>auth-icon</code>, <code>auth-title</code>, <code>auth-subtitle</code>, <code>auth-submit</code> y
+                    <code>auth-links</code> (los enlaces secundarios van como botones <code>flat-primary</code> en el pie
+                    de la card).</p>
+
                 <h2 id="componentes-propios">Componentes propios y composición avanzada</h2>
                 <p>Podés crear tus propios componentes en <code>app/ui/components/</code> (o
                     <code>app/components/</code>) y usarlos con sintaxis <code>&lt;x-*&gt;</code> en cualquier página,
@@ -595,7 +647,8 @@ $productos = DB::fetchAll('SELECT id, nombre, precio FROM productos ORDER BY id 
                 <div class="code" data-lang="ini" data-title=".env"><textarea>
 UI_THEME=material      # material (por defecto) | shadcn
 UI_ACCENT=indigo       # paleta del tema elegido
-# UI_FONT_CDN=false    # material: no cargar Roboto desde Google Fonts
+UI_ICONS=material      # material | none: Material Icons para icon() / <x-icon>
+# UI_FONT_CDN=false    # no cargar Roboto ni Material Icons desde Google Fonts
 </textarea></div>
 
                 <h3 id="paletas-material">Paletas de material</h3>

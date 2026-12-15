@@ -48,7 +48,10 @@ class UI
     {
         $classes = self::buttonClasses((string) ($o['variant'] ?? 'primary'), (string) ($o['size'] ?? 'md'));
         $attrs = ['class' => trim($classes . ' ' . ($o['class'] ?? ''))] + (array) ($o['attrs'] ?? []);
-        $content = ($o['icon'] ?? '') . '<span>' . e($label) . '</span>';
+        $icon = (string) ($o['icon'] ?? '');
+        // A bare name (`icon => 'save'`) is a Material Icon; anything with markup is used as-is.
+        $icon = $icon !== '' && !str_contains($icon, '<') ? self::icon($icon) : $icon;
+        $content = $icon . ($label !== '' ? '<span>' . e($label) . '</span>' : '');
 
         if (isset($o['modal'])) {
             $attrs['data-modal-target'] = (string) $o['modal'];
@@ -512,6 +515,42 @@ class UI
             . ($title !== '' ? '<p class="font-medium leading-snug">' . e($title) . '</p>' : '')
             . '<p class="' . ($title !== '' ? 'mt-0.5 text-xs opacity-75' : 'opacity-90') . '">' . e($message) . '</p>'
             . '</div></div>';
+    }
+
+    /**
+     * Material Icons ligature (`UI_ICONS=material`), e.g. `UI::icon('delete')`.
+     * With icons off it returns the `fallback` option (trusted HTML) or ''.
+     * Options: class, fallback, label (accessible name; without it the icon is aria-hidden).
+     *
+     * @param array<string, mixed> $o
+     */
+    public static function icon(string $name, array $o = []): string
+    {
+        if (!View::iconsEnabled()) {
+            return (string) ($o['fallback'] ?? '');
+        }
+        $name = (string) preg_replace('/[^a-z0-9_]/', '', strtolower($name));
+        $label = (string) ($o['label'] ?? '');
+        $attrs = ['class' => trim('material-icons ' . ($o['class'] ?? ''))]
+            + ($label !== '' ? ['role' => 'img', 'aria-label' => $label] : ['aria-hidden' => 'true']);
+        return '<span' . self::attrs($attrs) . '>' . $name . '</span>';
+    }
+
+    /**
+     * Inline SVG QR code (pure PHP, see Core\Qr), on a white tile so it scans in dark mode too.
+     * Options: size (px, default 192), ecl (L|M|Q|H), label, class.
+     *
+     * @param array<string, mixed> $o
+     */
+    public static function qr(string $value, array $o = []): string
+    {
+        $svg = Qr::svg($value, [
+            'size' => (int) ($o['size'] ?? 192),
+            'ecl' => (string) ($o['ecl'] ?? 'M'),
+            'label' => (string) ($o['label'] ?? 'QR'),
+            'border' => 2,
+        ]);
+        return '<div class="' . e(trim('qr-box ' . ($o['class'] ?? ''))) . '">' . $svg . '</div>';
     }
 
     public static function badge(string $text, string $type = 'neutral'): string

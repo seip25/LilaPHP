@@ -74,7 +74,9 @@ $clientes = DB::fetchAll('SELECT id, nombre, email FROM clientes ORDER BY id DES
 - Boolean attributes: `required`, `reset`, `external`.
 - Custom components live in `app/ui/components/foo.php` (`<x-foo />`) or nested `app/ui/components/ui/header.php` (`<x-ui.header />`). They override built-in `Core\UI` tags of the same name.
 - Always escape raw output with `<?= e($var) ?>`. Built-in `Core\UI` components escape their own text props.
-- Available built-ins: `x-form`, `x-input`, `x-textarea`, `x-select`, `x-checkbox`, `x-button`, `x-datatable`, `x-modal`, `x-drawer`, `x-tabs`, `x-carousel`, `x-card`, `x-stat`, `x-alert`, `x-badge`, `x-pagination`, `x-empty`, `x-react`.
+- Available built-ins: `x-form`, `x-input`, `x-textarea`, `x-select`, `x-checkbox`, `x-button`, `x-datatable`, `x-modal`, `x-drawer`, `x-tabs`, `x-carousel`, `x-card`, `x-stat`, `x-alert`, `x-badge`, `x-pagination`, `x-empty`, `x-icon`, `x-qr`, `x-react`.
+- Icons: with `UI_ICONS=material`, `icon('settings', $fallback)` / `<x-icon name="settings" />` print Material Icons, and `<x-button icon="save">` prepends one (a value with `<` is used as raw HTML). With icons off they print `$fallback` (or nothing), so templates work either way.
+- QR codes: `<x-qr :value="$text" :size="184" />` / `UI::qr()` (pure PHP `Core\Qr`, no extension or CDN). Copy buttons: any element with `data-copy="literal text"` or `data-copy="#selector"`.
 
 ## Routes, APIs & Webhooks (`app/routes/**.php`)
 

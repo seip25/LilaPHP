@@ -72,7 +72,8 @@
   <tr><td><code>APP_MODE</code></td><td>web</td><td><code>desktop</code> activa la protección por token</td></tr>
   <tr><td><code>UI_THEME</code></td><td>material</td><td>Tema de UI: <code>material</code> (Material Design Lite) o <code>shadcn</code> (zinc). Si falta pero hay <code>UI_ACCENT</code> (proyectos 2.4) se usa <code>shadcn</code></td></tr>
   <tr><td><code>UI_ACCENT</code></td><td>indigo · black</td><td>Paleta del tema. material: <code>indigo</code>, <code>soft</code>, <code>pastel</code>, <code>deep-purple</code>, <code>teal</code>. shadcn (solo botón primario): <code>black</code>, <code>blue</code>, <code>indigo</code>, <code>teal</code>, <code>pink</code>, <code>violet</code>, <code>orange</code></td></tr>
-  <tr><td><code>UI_FONT_CDN</code></td><td>true</td><td>material: carga Roboto desde Google Fonts (nunca en modo desktop)</td></tr>
+  <tr><td><code>UI_ICONS</code></td><td>none</td><td><code>material</code>: Material Icons para <code>icon()</code>, <code>&lt;x-icon&gt;</code> y la opción <code>icon</code> de los botones. Se sirven desde <code>public/fonts/material-icons.woff2</code> si existe (offline) o desde Google Fonts</td></tr>
+  <tr><td><code>UI_FONT_CDN</code></td><td>true</td><td><code>false</code>: no carga Roboto (material, nunca en modo desktop) ni Material Icons desde Google Fonts</td></tr>
   <tr><td><code>DATA_DIR</code></td><td>./storage</td><td>Carpeta escribible (base, caché, sesiones, logs)</td></tr>
   <tr><td><code>APP_KEY</code></td><td>—</td><td>Cifrado y JWT (<code>key:generate</code>)</td></tr>
   <tr><td><code>API_KEY</code></td><td>—</td><td>Para <code>Security::verifyApiKey()</code></td></tr>

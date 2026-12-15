@@ -196,6 +196,8 @@ class Template
                 (string) ($props['message'] ?? ''),
                 $props['action'] ?? $slot
             ),
+            'icon' => UI::icon((string) ($props['name'] ?? self::slotText($slot)), $props),
+            'qr' => UI::qr((string) ($props['value'] ?? self::slotText($slot)), $props),
             'react' => self::renderReact($props),
             default => throw new \RuntimeException("Component `<x-{$name}>` not found in app/components/ or Core\\UI."),
         };

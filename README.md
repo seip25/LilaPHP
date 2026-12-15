@@ -71,7 +71,7 @@ La primera vez `dev` crea `.env`, `APP_KEY`, la base SQLite y las tablas. Abrí 
 | **SPA sin JS + React** | `bluebird-client.js` (prefetch, toasts Top Layer, drawer auto) + soporte opcional **React + Vite** (`<x-react>`, `react:init`) |
 | **Componentes `<x-*>` y temas** | `<x-form>`, `<x-input>`, `<x-select>`, `<x-button>`, `<x-card>`, `<x-modal>`, `<x-datatable>`... con tema **Material Design** por defecto (como bootstrap-material: AppBar, ripple, inputs con etiqueta flotante) o **shadcn** (`UI_THEME`), paletas con `UI_ACCENT` y clases semánticas (`.btn`, `.card`, `.input`) |
 | **Base de datos y CSV** | SQLite (WAL), MySQL/PgSQL, `migrate --plan`, `LILA_AUTO_MIGRATE`, `TableQuery` y `Export::csv` seguro |
-| **Seguridad, 2FA y Admin** | CSRF, throttle, **2FA TOTP en `/profile` y `/login`**, panel `/admin` (`admin:init`, `admin:create`, métricas y caché), **SMTP (`Core\Mail`)**, JWT |
+| **Seguridad, 2FA y Admin** | CSRF, throttle, **2FA TOTP en `/profile` (con QR) y `/login`**, panel `/admin` (`admin:init`, `admin:create`, métricas y caché), **SMTP (`Core\Mail`)**, JWT |
 | **Deploy VPS** | `deploy:init` + `deploy:push` desde Windows/Mac/Linux (**FrankenPHP** o **PHP-FPM `ondemand`**), `--ssh-key`, `--no-certbot`, rollback |
 | **Escritorio v2** | `desktop:init` + `desktop:dev` + `desktop:build`: `desktop/.secrets` (nunca `.env`), `routes.php`, `desktop/pages/`, `desktop/database/`, `manual.md` y `about.md` |
 | **Soporte IA nativo** | `AGENTS.md` + 4 skills en `.agents/skills/` (`lilaphp-app`, `lilaphp-auth-admin`, `lilaphp-desktop`, `lilaphp-deploy`), copiados automáticamente por `lila init` |

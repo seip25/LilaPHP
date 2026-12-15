@@ -7,7 +7,7 @@ namespace Cli;
 use Core\Config;
 
 /**
- * `lila init [--auth=none|login|full] [--theme=material|shadcn] [--accent=<palette>] [--react] [--no-ai] [--name=...] [--force] [--yes]`
+ * `lila init [--auth=none|login|full] [--theme=material|shadcn] [--accent=<palette>] [--icons=material|none] [--react] [--no-ai] [--name=...] [--force] [--yes]`
  *
  * Scaffolds a minimal LilaPHP project with only the requested pieces.
  */
@@ -108,6 +108,19 @@ class Init extends Command
             $uiAccent = $this->choice($this->t('Paleta de colores', 'Color palette'), $labels, $accents[0]);
         }
 
+        // Material Icons (Google font, icon() / <x-icon>): recommended with material, optional with shadcn.
+        $iconsOpt = strtolower(trim((string) ($this->option($args, 'icons') ?: '')));
+        if (in_array($iconsOpt, ['material', 'none'], true)) {
+            $uiIcons = $iconsOpt;
+        } elseif ($this->assumeYes) {
+            $uiIcons = $uiTheme === 'material' ? 'material' : 'none';
+        } else {
+            $uiIcons = $this->confirm($this->t(
+                '¿Usar Material Icons (icon(), <x-icon>, íconos en menús y botones)?',
+                'Use Material Icons (icon(), <x-icon>, icons in menus and buttons)?'
+            ), $uiTheme === 'material') ? 'material' : 'none';
+        }
+
         $withReact = $this->hasFlag($args, 'react')
             ? true
             : $this->confirm($this->t('¿Agregar soporte opcional de React + Vite?', 'Add optional React + Vite support?'), false);
@@ -146,7 +159,7 @@ class Init extends Command
         $files = [
             'public/index.php' => $this->frontController(),
             'cli.php' => $this->cliWrapper(),
-            '.env_example' => $this->envTemplate($pkg, $appName, $slug, $uiTheme, $uiAccent),
+            '.env_example' => $this->envTemplate($pkg, $appName, $slug, $uiTheme, $uiAccent, $uiIcons),
             'app/ui/assets/app.css' => $this->appCssTemplate($root),
             'app/ui/components/.gitkeep' => '',
             'app/ui/layouts/app.php' => $this->layoutTemplate($appName, $auth),
@@ -187,13 +200,14 @@ class Init extends Command
         if (!is_file($envFile) || $force) {
             file_put_contents($envFile, $files['.env_example']);
             Config::reload();
-            $this->writeEnv(['APP_KEY' => KeyGen::newKey(), 'UI_THEME' => $uiTheme, 'UI_ACCENT' => $uiAccent]);
-            $this->success(".env (APP_KEY, UI_THEME={$uiTheme}, UI_ACCENT={$uiAccent})");
+            $this->writeEnv(['APP_KEY' => KeyGen::newKey(), 'UI_THEME' => $uiTheme, 'UI_ACCENT' => $uiAccent, 'UI_ICONS' => $uiIcons]);
+            $this->success(".env (APP_KEY, UI_THEME={$uiTheme}, UI_ACCENT={$uiAccent}, UI_ICONS={$uiIcons})");
         }
 
         Config::set('APP_NAME', $appName);
         Config::set('UI_THEME', $uiTheme);
         Config::set('UI_ACCENT', $uiAccent);
+        Config::set('UI_ICONS', $uiIcons);
 
         if ($withReact) {
             $reactArgs = $force ? ['--force'] : [];
@@ -309,19 +323,21 @@ exit(\Cli\Runner::run($argv));
 PHP . "\n";
     }
 
-    private function envTemplate(string $pkg, string $appName, string $slug, string $uiTheme = 'material', string $uiAccent = 'indigo'): string
+    private function envTemplate(string $pkg, string $appName, string $slug, string $uiTheme = 'material', string $uiAccent = 'indigo', string $uiIcons = 'none'): string
     {
         $example = $pkg . '/.env_example';
         $raw = is_file($example)
             ? (string) file_get_contents($example)
-            : "APP_NAME=LilaPHP\nAPP_ENV=development\nAPP_DEBUG=true\nAPP_URL=http://localhost:8000\nAPP_LANG=es\nHOST=127.0.0.1\nPORT=8000\nSERVICE_NAME=lilaphp\nUI_THEME=material\nUI_ACCENT=indigo\nAPP_KEY=\nDB_TYPE=sqlite\nDB_FILE=storage/database/app.sqlite\n";
+            : "APP_NAME=LilaPHP\nAPP_ENV=development\nAPP_DEBUG=true\nAPP_URL=http://localhost:8000\nAPP_LANG=es\nHOST=127.0.0.1\nPORT=8000\nSERVICE_NAME=lilaphp\nUI_THEME=material\nUI_ACCENT=indigo\nUI_ICONS=none\nAPP_KEY=\nDB_TYPE=sqlite\nDB_FILE=storage/database/app.sqlite\n";
 
         $quotedName = preg_match('/[\s#"\']/', $appName) ? '"' . str_replace('"', '\"', $appName) . '"' : $appName;
         $raw = (string) preg_replace('/^APP_NAME=.*$/m', 'APP_NAME=' . $quotedName, $raw);
         $raw = (string) preg_replace('/^SERVICE_NAME=.*$/m', 'SERVICE_NAME=' . $slug, $raw);
-        foreach (['UI_THEME' => $uiTheme, 'UI_ACCENT' => $uiAccent] as $key => $value) {
+        foreach (['UI_THEME' => $uiTheme, 'UI_ACCENT' => $uiAccent, 'UI_ICONS' => $uiIcons] as $key => $value) {
             if (preg_match('/^' . $key . '=.*$/m', $raw)) {
                 $raw = (string) preg_replace('/^' . $key . '=.*$/m', $key . '=' . $value, $raw);
+            } elseif (preg_match('/^UI_ACCENT=.*$/m', $raw)) {
+                $raw = (string) preg_replace('/^(UI_ACCENT=.*)$/m', "\$1\n{$key}={$value}", $raw, 1);
             } else {
                 $raw .= "\n{$key}={$value}\n";
             }
@@ -429,6 +445,8 @@ CSS . "\n";
 if (is_file(\\Core\\Config::\$DIR_APP . '/pages/admin/index.php') && \\Core\\Auth::hasRole('admin')) {
     \$links['/admin'] = 'Admin Sistema';
 }
+// Material Icons per link (shown when UI_ICONS=material).
+\$icons = ['/dashboard' => 'dashboard', '/profile' => 'security', '/admin' => 'admin_panel_settings'];
 // Hide links the desktop build excludes (desktop/routes.php); always true on the web.
 \$links = array_filter(\$links, static fn (string \$label, string \$href): bool => route_enabled(\$href), ARRAY_FILTER_USE_BOTH);
 ?>
@@ -447,7 +465,7 @@ if (is_file(\\Core\\Config::\$DIR_APP . '/pages/admin/index.php') && \\Core\\Aut
                 <span><?= e(config('APP_NAME', '{$appName}')) ?></span>
             </a>
             <div class="ml-auto flex items-center gap-2 text-sm">
-                <button type="button" data-toggle="theme" class="app-nav-btn" aria-label="Tema">◐</button>
+                <button type="button" data-toggle="theme" class="app-nav-btn" aria-label="Tema"><?= icon('dark_mode', '◐') ?></button>
                 <span class="hidden opacity-85 sm:inline"><?= e(\$user['name'] ?? '') ?></span>
                 <?php if (route_enabled('/logout')): ?>
                     <a href="/logout" data-no-prefetch data-no-router data-no-active class="app-nav-btn text-sm">Salir</a>
@@ -461,7 +479,7 @@ if (is_file(\\Core\\Config::\$DIR_APP . '/pages/admin/index.php') && \\Core\\Aut
             <?php foreach (\$links as \$href => \$label): ?>
                 <a href="<?= e(\$href) ?>" data-exact="<?= \$href === '/dashboard' || \$href === '/admin' ? 'true' : 'false' ?>"
                    class="app-nav-link <?= is_active(\$href, \$href === '/dashboard' || \$href === '/admin') ? 'is-active' : '' ?>"
-                   <?= is_active(\$href, \$href === '/dashboard' || \$href === '/admin') ? 'aria-current="page"' : '' ?>><?= e(\$label) ?></a>
+                   <?= is_active(\$href, \$href === '/dashboard' || \$href === '/admin') ? 'aria-current="page"' : '' ?>><?= icon(\$icons[\$href] ?? 'chevron_right') ?><span><?= e(\$label) ?></span></a>
             <?php endforeach; ?>
         </aside>
 
@@ -508,7 +526,7 @@ PHP
             <a href="/" data-no-active class="app-brand"><?= e(config('APP_NAME', '{$appName}')) ?></a>
             <div class="flex items-center gap-4">
 {$navLinks}
-                <button type="button" data-toggle="theme" class="app-nav-btn" aria-label="Tema">◐</button>
+                <button type="button" data-toggle="theme" class="app-nav-btn" aria-label="Tema"><?= icon('dark_mode', '◐') ?></button>
             </div>
         </nav>
     </header>
@@ -638,7 +656,7 @@ PHP . "\n";
     private function loginPage(bool $fullAuth): string
     {
         $links = $fullAuth
-            ? "\n    <div class=\"mt-4 flex justify-between text-sm muted\">\n        <a href=\"/register\" class=\"link\">Crear cuenta</a>\n        <a href=\"/forgot\" class=\"link\">Olvidé mi contraseña</a>\n    </div>"
+            ? "\n            <div class=\"card-footer auth-links\">\n                <x-button href=\"/register\" variant=\"flat-primary\" size=\"sm\">Crear cuenta</x-button>\n                <x-button href=\"/forgot\" variant=\"flat-primary\" size=\"sm\">Olvidé mi contraseña</x-button>\n            </div>"
             : '';
 
         return <<<PHP
@@ -661,9 +679,10 @@ action('login', function () {
         fail('Email o contraseña incorrectos.', ['password' => ['Email o contraseña incorrectos.']]);
     }
 
-    \$user = Auth::user() ?? [];
-    if (!empty(\$user['totp_enabled']) && !empty(\$user['totp_secret'])) {
-        \$uid = \$user['id'];
+    // The session never holds totp_secret (Auth::SENSITIVE): read the 2FA state from the database.
+    \$uid = Auth::id();
+    \$twoFactor = DB::fetch('SELECT totp_enabled, totp_secret FROM users WHERE id = ? LIMIT 1', [\$uid]);
+    if (!empty(\$twoFactor['totp_enabled']) && !empty(\$twoFactor['totp_secret'])) {
         Auth::logout();
         Session::set('_pending_2fa', ['uid' => \$uid, 'exp' => time() + 300]);
         redirect('/login?step=2fa', 'Ingresá tu código 2FA para continuar.', 'info');
@@ -707,24 +726,34 @@ action('verify2fa', function () {
 \$pending = Session::get('_pending_2fa');
 \$step2fa = input('step') === '2fa' && is_array(\$pending) && (int) (\$pending['exp'] ?? 0) >= time();
 ?>
-<div class="mx-auto max-w-sm">
-    <h1 class="page-title mb-6 text-center">
-        <?= \$step2fa ? 'Verificación 2FA' : 'Ingresar' ?>
-    </h1>
-    <x-card>
+<div class="auth-page">
+    <section class="card auth-card">
         <?php if (\$step2fa): ?>
+            <div class="auth-header">
+                <?php if (\Core\View::iconsEnabled()): ?><span class="auth-icon"><?= icon('verified_user') ?></span><?php endif; ?>
+                <h1 class="auth-title">Verificación en dos pasos</h1>
+                <p class="auth-subtitle">Ingresá el código de 6 dígitos de tu app autenticadora o un código de recuperación.</p>
+            </div>
             <x-form action="verify2fa" loading="Verificando..." :toast="false">
-                <x-input name="code" label="Código 2FA o código de recuperación" placeholder="123456" autocomplete="one-time-code" required />
-                <x-button type="submit" class="w-full">Verificar</x-button>
+                <x-input name="code" label="Código" inputmode="numeric" autocomplete="one-time-code" autofocus required />
+                <x-button type="submit" class="auth-submit">Verificar</x-button>
             </x-form>
+            <div class="card-footer auth-links">
+                <x-button href="/login" variant="flat-primary" size="sm">Volver</x-button>
+            </div>
         <?php else: ?>
+            <div class="auth-header">
+                <?php if (\Core\View::iconsEnabled()): ?><span class="auth-icon"><?= icon('lock') ?></span><?php endif; ?>
+                <h1 class="auth-title">Ingresar</h1>
+                <p class="auth-subtitle">Accedé a tu cuenta para continuar.</p>
+            </div>
             <x-form action="login" loading="Ingresando..." :toast="false">
                 <x-input name="email" label="Email" type="email" autocomplete="email" required />
                 <x-input name="password" label="Contraseña" type="password" autocomplete="current-password" required />
-                <x-button type="submit" class="w-full">Ingresar</x-button>
-            </x-form>
+                <x-button type="submit" class="auth-submit">Ingresar</x-button>
+            </x-form>{$links}
         <?php endif; ?>
-    </x-card>{$links}
+    </section>
 </div>
 PHP . "\n";
     }
@@ -760,18 +789,24 @@ action('register', function () {
     redirect('/dashboard', 'Cuenta creada. ¡Bienvenido!');
 });
 ?>
-<div class="mx-auto max-w-sm">
-    <h1 class="page-title mb-6 text-center">Crear cuenta</h1>
-    <x-card>
+<div class="auth-page">
+    <section class="card auth-card">
+        <div class="auth-header">
+            <?php if (\Core\View::iconsEnabled()): ?><span class="auth-icon"><?= icon('person_add') ?></span><?php endif; ?>
+            <h1 class="auth-title">Crear cuenta</h1>
+            <p class="auth-subtitle">Completá tus datos para empezar.</p>
+        </div>
         <x-form action="register" loading="Creando..." :toast="false">
             <x-input name="name" label="Nombre" autocomplete="name" required />
             <x-input name="email" label="Email" type="email" autocomplete="email" required />
             <x-input name="password" label="Contraseña" type="password" autocomplete="new-password" hint="Mínimo 8 caracteres" required />
             <x-input name="password_confirmation" label="Repetir contraseña" type="password" autocomplete="new-password" required />
-            <x-button type="submit" class="w-full">Crear cuenta</x-button>
+            <x-button type="submit" class="auth-submit">Crear cuenta</x-button>
         </x-form>
-    </x-card>
-    <p class="mt-4 text-center text-sm muted">¿Ya tenés cuenta? <a href="/login" class="link">Ingresá</a></p>
+        <div class="card-footer auth-links">
+            <x-button href="/login" variant="flat-primary" size="sm">Ya tengo cuenta</x-button>
+        </div>
+    </section>
 </div>
 PHP . "\n";
     }
@@ -815,15 +850,21 @@ action('forgot', function () {
     return ['message' => 'Si el email existe, te enviamos un enlace para restablecer tu clave.'];
 });
 ?>
-<div class="mx-auto max-w-sm">
-    <h1 class="page-title mb-6 text-center">Recuperar contraseña</h1>
-    <x-card>
+<div class="auth-page">
+    <section class="card auth-card">
+        <div class="auth-header">
+            <?php if (\Core\View::iconsEnabled()): ?><span class="auth-icon"><?= icon('lock_reset') ?></span><?php endif; ?>
+            <h1 class="auth-title">Recuperar contraseña</h1>
+            <p class="auth-subtitle">Te enviamos un enlace para elegir una nueva.</p>
+        </div>
         <x-form action="forgot" loading="Enviando..." reset>
             <x-input name="email" label="Email" type="email" autocomplete="email" required />
-            <x-button type="submit" class="w-full">Enviar instrucciones</x-button>
+            <x-button type="submit" class="auth-submit">Enviar instrucciones</x-button>
         </x-form>
-    </x-card>
-    <p class="mt-4 text-center text-sm muted"><a href="/login" class="link">Volver a ingresar</a></p>
+        <div class="card-footer auth-links">
+            <x-button href="/login" variant="flat-primary" size="sm">Volver a ingresar</x-button>
+        </div>
+    </section>
 </div>
 PHP . "\n";
     }
@@ -858,23 +899,27 @@ action('reset', function () {
     redirect('/login', 'Contraseña actualizada. Ya podés ingresar.');
 });
 ?>
-<div class="mx-auto max-w-sm">
-    <h1 class="page-title mb-6 text-center">Nueva contraseña</h1>
-    <x-card>
+<div class="auth-page">
+    <section class="card auth-card">
+        <div class="auth-header">
+            <?php if (\Core\View::iconsEnabled()): ?><span class="auth-icon"><?= icon('password') ?></span><?php endif; ?>
+            <h1 class="auth-title">Nueva contraseña</h1>
+            <p class="auth-subtitle">Elegí una contraseña de al menos 8 caracteres.</p>
+        </div>
         <?php if (!$validToken): ?>
             <x-alert type="danger" title="Enlace inválido">Este enlace venció o no es válido. Solicitá uno nuevo.</x-alert>
-            <div class="mt-4">
-                <x-button href="/forgot" variant="secondary" class="w-full">Solicitar nuevo enlace</x-button>
+            <div class="card-footer auth-links">
+                <x-button href="/forgot" variant="flat-primary" size="sm">Solicitar nuevo enlace</x-button>
             </div>
         <?php else: ?>
             <x-form action="reset" loading="Actualizando..." :toast="false">
                 <input type="hidden" name="token" value="<?= e($token) ?>">
-                <x-input name="password" label="Nueva contraseña" type="password" autocomplete="new-password" hint="Mínimo 8 caracteres" required />
+                <x-input name="password" label="Nueva contraseña" type="password" autocomplete="new-password" required />
                 <x-input name="password_confirmation" label="Repetir contraseña" type="password" autocomplete="new-password" required />
-                <x-button type="submit" class="w-full">Guardar contraseña</x-button>
+                <x-button type="submit" class="auth-submit">Guardar contraseña</x-button>
             </x-form>
         <?php endif; ?>
-    </x-card>
+    </section>
 </div>
 PHP . "\n";
     }
@@ -1018,7 +1063,15 @@ $recoveryShown = Session::pull('_last_recovery_codes', []);
 
 <?php if (!empty($recoveryShown) && is_array($recoveryShown)): ?>
     <div class="mb-6">
-        <x-alert type="success" title="Guardá tus códigos de recuperación (uso único)" :message="implode(' · ', $recoveryShown)" />
+        <x-alert type="success" title="2FA activado: guardá tus códigos de recuperación">
+            Cada código sirve una sola vez para ingresar si perdés el celular. No los vas a volver a ver.
+        </x-alert>
+        <div class="code-box mt-3">
+            <div id="recovery-codes" class="grid grid-cols-2 gap-x-6 gap-y-1 font-mono text-sm sm:grid-cols-3"><?php foreach ($recoveryShown as $code): ?><div><?= e($code) ?></div><?php endforeach; ?></div>
+        </div>
+        <div class="mt-2">
+            <x-button variant="flat-primary" size="sm" icon="content_copy" data-copy="#recovery-codes">Copiar códigos</x-button>
+        </div>
     </div>
 <?php endif; ?>
 
@@ -1038,14 +1091,23 @@ $recoveryShown = Session::pull('_last_recovery_codes', []);
             <x-button action="disable2fa" variant="soft-danger" confirm="¿Desactivar 2FA en tu cuenta?">Desactivar 2FA</x-button>
         <?php else: ?>
             <div class="mb-4"><x-badge type="warning" text="2FA Inactivo" /></div>
-            <p class="mb-2 text-sm muted">Escaneá o copiá esta clave en tu app autenticadora (Google Authenticator / Authy):</p>
-            <div class="code-box mb-4 space-y-2">
-                <p><strong>Secreto:</strong> <code class="break-all font-mono"><?= e($setupSecret) ?></code></p>
-                <p><strong>URI:</strong> <code class="break-all font-mono"><?= e($uri) ?></code></p>
+            <p class="mb-3 text-sm muted"><strong>1.</strong> Escaneá el código con tu app autenticadora (Google Authenticator, Microsoft Authenticator, Authy, 1Password...).</p>
+            <div class="mb-3 text-center">
+                <x-qr :value="$uri" :size="184" label="Código QR para configurar 2FA" />
             </div>
+            <div class="mb-1 flex flex-wrap justify-center gap-1">
+                <x-button :href="$uri" variant="flat-primary" size="sm" icon="open_in_new" data-no-router>Abrir en la app</x-button>
+                <x-button variant="flat-primary" size="sm" icon="link" :data-copy="$uri">Copiar enlace</x-button>
+            </div>
+            <p class="mb-2 mt-3 text-sm muted">¿No podés escanear? Cargá esta clave a mano (tipo: basada en tiempo):</p>
+            <div class="code-box copy-field mb-5">
+                <code><?= e(trim(chunk_split($setupSecret, 4, ' '))) ?></code>
+                <x-button variant="flat-primary" size="sm" icon="content_copy" :data-copy="$setupSecret">Copiar</x-button>
+            </div>
+            <p class="mb-2 text-sm muted"><strong>2.</strong> Ingresá el código de 6 dígitos que muestra la app.</p>
             <x-form action="enable2fa" loading="Verificando...">
-                <x-input name="code" label="Código de verificación (6 dígitos)" placeholder="123456" autocomplete="one-time-code" required />
-                <x-button type="submit">Activar 2FA</x-button>
+                <x-input name="code" label="Código de verificación" inputmode="numeric" autocomplete="one-time-code" required />
+                <x-button type="submit" icon="verified_user">Activar 2FA</x-button>
             </x-form>
         <?php endif; ?>
     </x-card>

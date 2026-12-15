@@ -39,6 +39,8 @@ class Config
         // Only the primary button changes; everything else stays zinc.
         'shadcn' => ['black', 'blue', 'indigo', 'teal', 'pink', 'violet', 'orange'],
     ];
+    /** Icon font (`UI_ICONS` in .env): `material` (Google Material Icons, used by icon() / <x-icon>) or `none`. */
+    public static string $UI_ICONS = 'none';
     /** @deprecated 2.5: shadcn accents, use UI_THEME_ACCENTS. */
     public const UI_ACCENTS = ['black', 'blue', 'indigo', 'teal', 'pink', 'violet', 'orange'];
     public static string $HOST = '127.0.0.1';
@@ -123,7 +125,7 @@ class Config
                 $vars[$key] = self::castValue($real);
             }
         }
-        foreach (['APP_MODE', 'UI_THEME', 'UI_ACCENT', 'DATA_DIR', 'PORT', 'HOST', 'APP_ENV', 'APP_DEBUG', 'DESKTOP_TOKEN', 'DB_FILE', 'APP_URL'] as $key) {
+        foreach (['APP_MODE', 'UI_THEME', 'UI_ACCENT', 'UI_ICONS', 'DATA_DIR', 'PORT', 'HOST', 'APP_ENV', 'APP_DEBUG', 'DESKTOP_TOKEN', 'DB_FILE', 'APP_URL'] as $key) {
             $real = getenv($key);
             if ($real !== false && $real !== '' && !array_key_exists($key, $vars)) {
                 $vars[$key] = self::castValue($real);
@@ -283,6 +285,7 @@ class Config
         $accents = self::UI_THEME_ACCENTS[$theme];
         self::$UI_THEME = $theme;
         self::$UI_ACCENT = in_array($accent, $accents, true) ? $accent : $accents[0];
+        self::$UI_ICONS = strtolower(trim($str('UI_ICONS', 'none'))) === 'material' ? 'material' : 'none';
         self::$HOST = $str('HOST', '127.0.0.1');
         self::$PORT = (int) ($e['PORT'] ?? $e['HTTP_PORT'] ?? 8000);
 

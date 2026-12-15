@@ -107,6 +107,71 @@ return [
         assert_true(is_file(dirname(__DIR__) . '/_core/assets/themes/shadcn.css'));
     },
 
+    'Qr encodes byte data with valid structure; x-qr renders an SVG' => function (): void {
+        $m = \Core\Qr::matrix('hello');
+        assert_eq(21, count($m), 'version 1 is 21x21');
+        // Finder pattern corners: dark outer ring, light separator ring, dark 3x3 core.
+        foreach ([[0, 0], [14, 0], [0, 14]] as [$x, $y]) {
+            assert_true($m[$y][$x] && $m[$y + 6][$x + 6] && $m[$y + 3][$x + 3], "finder at {$x},{$y}");
+            assert_true(!$m[$y + 1][$x + 1] && !$m[$y + 5][$x + 5], "finder ring at {$x},{$y}");
+        }
+        assert_true($m[13][8], 'always-dark module');
+        for ($i = 8; $i < 13; $i++) {
+            assert_eq($i % 2 === 0, $m[6][$i], "timing pattern {$i}");
+        }
+
+        $uri = Otp::provisioningUri(Otp::generateSecret(), 'ana@example.com', 'Lila');
+        $big = \Core\Qr::matrix($uri);
+        assert_true(count($big) >= 45 && count($big) <= 57, 'otpauth URI fits a v7-v10 symbol');
+        assert_eq(177, count(\Core\Qr::matrix(str_repeat('a', 2300), 'M')), 'version 40 is 177x177');
+
+        $svg = Template::render('qr', ['value' => $uri, 'size' => 160]);
+        assert_contains('class="qr-box"', $svg);
+        assert_contains('<svg', $svg);
+        assert_contains('width="160"', $svg);
+        assert_contains('▀', \Core\Qr::terminal('hi', 'L', false));
+
+        $threw = false;
+        try {
+            \Core\Qr::matrix(str_repeat('a', 3000), 'L');
+        } catch (\LengthException) {
+            $threw = true;
+        }
+        assert_true($threw, 'too long throws');
+    },
+
+    'Icons: icon() / <x-icon> follow UI_ICONS and button icon names' => function (): void {
+        $prev = Config::get('UI_ICONS');
+        try {
+            Config::set('UI_ICONS', 'none');
+            assert_eq('', icon('home'));
+            assert_eq('◐', icon('dark_mode', '◐'));
+            assert_true(!str_contains(View::tailwind(), 'Material+Icons'));
+            assert_eq('<button class="btn btn-md btn-primary" type="button"><span>Guardar</span></button>', UI::button('Guardar', ['icon' => 'save']));
+
+            Config::set('UI_ICONS', 'material');
+            assert_eq('<span class="material-icons" aria-hidden="true">home</span>', icon('home'));
+            assert_contains('class="material-icons md-18"', Template::render('icon', ['name' => 'delete', 'class' => 'md-18']));
+            assert_contains('role="img" aria-label="Borrar"', UI::icon('delete', ['label' => 'Borrar']));
+            assert_contains('>save</span><span>Guardar</span>', UI::button('Guardar', ['icon' => 'save']));
+            assert_contains('<svg x></svg><span>', UI::button('X', ['icon' => '<svg x></svg>']));
+            assert_eq('<span class="material-icons" aria-hidden="true">alertx</span>', icon('alert"><x'));
+            assert_contains('Material+Icons', View::tailwind());
+        } finally {
+            Config::set('UI_ICONS', $prev ?? 'none');
+        }
+    },
+
+    'Login scaffold reads 2FA state from the database (session never has totp_secret)' => function (): void {
+        $page = (new \ReflectionMethod(\Cli\Init::class, 'loginPage'))->invoke(new \Cli\Init(), true);
+        assert_contains("SELECT totp_enabled, totp_secret FROM users WHERE id = ?", $page);
+        assert_true(!str_contains($page, "\$user = Auth::user() ?? [];\n    if (!empty(\$user['totp_enabled'])"), 'must not decide 2FA from the session user');
+        assert_contains('variant="flat-primary"', $page);
+        $profile = (new \ReflectionMethod(\Cli\Init::class, 'profilePage'))->invoke(new \Cli\Init());
+        assert_contains('<x-qr :value="$uri"', $profile);
+        assert_contains(':data-copy="$setupSecret"', $profile);
+    },
+
     'Validate checks rules and localizes `in` rule in es and en' => function (): void {
         $es = Validate::check(['rol' => 'root'], ['rol' => 'in:admin,user'], 'es');
         assert_contains('debe ser uno de: admin,user', $es['rol'][0] ?? '');

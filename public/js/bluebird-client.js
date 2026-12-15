@@ -3272,19 +3272,44 @@ const DEFAULT_SPINNER_SVG =
         }
       }
       if (textToCopy) {
-        navigator.clipboard.writeText(textToCopy.trim()).then(() => {
-          copyTrigger.classList.add("copied");
+        const text = textToCopy.trim();
+        // navigator.clipboard only exists on HTTPS/localhost and can be denied:
+        // fall back to a hidden textarea + execCommand (works on http://LAN-IP too).
+        const legacyCopy = () => {
+          const ta = document.createElement("textarea");
+          ta.value = text;
+          ta.setAttribute("readonly", "");
+          ta.style.cssText = "position:fixed;top:0;left:0;opacity:0;pointer-events:none";
+          (copyTrigger.closest("dialog") || document.body).appendChild(ta);
+          ta.select();
+          let ok = false;
+          try { ok = document.execCommand("copy"); } catch (_) { ok = false; }
+          ta.remove();
+          return ok;
+        };
+        const done = (ok) => {
+          if (ok) copyTrigger.classList.add("copied");
           if (typeof bluebird === "function") {
-            bluebird("toast", {
-              title: "Copied to clipboard",
-              description:
-                textToCopy.length > 50 ? textToCopy.substring(0, 50) + "..." : textToCopy,
-              type: "success",
-              duration: 2500,
-            });
+            bluebird("toast", ok
+              ? {
+                  title: lang() ? "Copiado al portapapeles" : "Copied to clipboard",
+                  description: text.length > 50 ? text.substring(0, 50) + "..." : text,
+                  type: "success",
+                  duration: 2500,
+                }
+              : {
+                  title: lang() ? "No se pudo copiar" : "Could not copy",
+                  description: lang() ? "Seleccioná el texto y copialo a mano." : "Select the text and copy it manually.",
+                  type: "error",
+                });
           }
-          setTimeout(() => copyTrigger.classList.remove("copied"), 2000);
-        });
+          if (ok) setTimeout(() => copyTrigger.classList.remove("copied"), 2000);
+        };
+        if (navigator.clipboard && window.isSecureContext) {
+          navigator.clipboard.writeText(text).then(() => done(true), () => done(legacyCopy()));
+        } else {
+          done(legacyCopy());
+        }
       }
       return;
     }

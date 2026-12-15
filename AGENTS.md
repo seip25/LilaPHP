@@ -57,8 +57,9 @@ CSRF applies to unsafe verbs when the request carries the session cookie and no 
 ## UI, Bluebird client & optional React/Vite
 
 - `Core\UI` returns HTML strings wired to `bluebird-client.js` (`UI::form`, `input`, `button`, `datatable`,
-  `modal`, `drawer`, `tabs`, `carousel`, `card`, `stat`, `alert`, `badge`, `pagination`, `empty`). Escape text with `e()`.
+  `modal`, `drawer`, `tabs`, `carousel`, `card`, `stat`, `alert`, `badge`, `pagination`, `empty`, `icon`, `qr`). Escape text with `e()`.
 - **Themes (`Config::$UI_THEME` / `.env` `UI_THEME`)**: `material` (default, `_core/assets/themes/material.css`, a port of bootstrap-material: indigo app bar, 2dp paper, uppercase buttons + Bluebird ripple, underlined `.field-float` inputs whose accent bar grows on focus while the floated label stays grey, snackbar toasts, `#121212` dark, Roboto via `View::themeFonts()` except desktop/`UI_FONT_CDN=false`) or `shadcn` (`shadcn.css`, zinc). `UI_ACCENT` picks a palette of the active theme (`Config::UI_THEME_ACCENTS`: material `indigo|soft|pastel|deep-purple|teal`, shadcn `black|blue|indigo|teal|pink|violet|orange`), emitted as `<body data-ui-theme data-accent>`. A `.env` with `UI_ACCENT` but no `UI_THEME` (2.4) stays shadcn. Both define the same semantic Tailwind `@layer components` classes (`.btn`, `.btn-primary`, `.input`, `.select`, `.card`, `.table`, etc.) injected by `View::tailwind()` and `CssBuild`, overridable by Tailwind utilities.
+- **Icons & QR**: `UI_ICONS=material` (`Config::$UI_ICONS`, `init --icons`) loads Material Icons (local `public/fonts/material-icons.woff2` first, else Google Fonts); `icon('name', $fallback)` / `<x-icon name>` / `UI::button(..., ['icon' => 'save'])` print ligatures, or the fallback when icons are off. `Core\Qr` is a pure PHP QR encoder (`svg()`, `terminal()`, `matrix()`); `UI::qr()` / `<x-qr :value>` render it on a white tile. `[data-copy]` copies text (clipboard API with `execCommand` fallback for http LAN).
 - Client protocol headers: `X-Bluebird-Client-Router`, `X-Bluebird-Layout`, `X-Bluebird-Partial`,
   `X-Bluebird-Action`, `X-Bluebird-Prefetch`; server answers `X-Bluebird-Redirect` for SPA redirects.
 - Field errors: server JSON `{errors: {field: [msg]}}` → client fills `[data-bb-error-for="field"]`
@@ -69,7 +70,7 @@ CSRF applies to unsafe verbs when the request carries the session cookie and no 
 ## Security, Auth, Otp, Admin & Mail
 
 - `Core\Auth`: session login/logout/throttle (never stores `password`, `totp_secret`, `recovery_codes` or tokens in the session: `Auth::SENSITIVE`; read them from the DB) + `role()`, `hasRole()`, `definePermissions()`, `can()` (`*` and `prefix.*`), `requireRole()`, `requirePermission()`.
-- `Core\Otp`: pure PHP RFC 6238 TOTP (`generateSecret`, `code`, `verify`, `provisioningUri`) + HMAC-hashed single-use recovery codes (`generateRecoveryCodes`, `hashRecoveryCodes`, `consumeRecoveryCode`).
+- `Core\Otp`: pure PHP RFC 6238 TOTP (the session never holds `totp_secret`: decide the 2FA login step from the DB row) (`generateSecret`, `code`, `verify`, `provisioningUri`) + HMAC-hashed single-use recovery codes (`generateRecoveryCodes`, `hashRecoveryCodes`, `consumeRecoveryCode`).
 - `Core\Admin`: built-in `/admin` backend (`register(['models', 'links', 'actions', 'require2fa'])`, `guard()` enforcing role + optional mandatory 2FA, `metrics()` CPU/RAM/disk/OPcache/queue, `purgeCache()`, `modelRows()`). Scaffolded via `admin:init`; admin user + CLI 2FA verification via `admin:create`.
 - `Core\Mail`: `send()` and `template()` with `log`, `memory`, and `smtp` (`starttls`/`ssl`/`none`) drivers.
 

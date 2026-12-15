@@ -296,6 +296,17 @@ if (!function_exists('input')) {
 // Utilities
 // ----------------------------------------------------------------------
 
+if (!function_exists('icon')) {
+    /**
+     * Material Icons ligature (`icon('settings')`) when `UI_ICONS=material`; otherwise prints `$fallback`
+     * (trusted HTML, e.g. a character or an inline SVG), so layouts work with icons on or off.
+     */
+    function icon(string $name, string $fallback = '', string $class = ''): string
+    {
+        return \Core\UI::icon($name, ['fallback' => $fallback, 'class' => $class]);
+    }
+}
+
 if (!function_exists('e')) {
     /**
      * HTML-escapes a value.

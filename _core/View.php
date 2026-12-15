@@ -304,18 +304,38 @@ class View
         return in_array(Config::$UI_ACCENT, $accents, true) ? Config::$UI_ACCENT : $accents[0];
     }
 
+    /** True when `UI_ICONS=material`: icon() / <x-icon> print Material Icons ligatures. */
+    public static function iconsEnabled(): bool
+    {
+        return Config::$UI_ICONS === 'material';
+    }
+
     /**
-     * Roboto for the material theme (Google Fonts, with system fallback). Skipped in desktop mode (offline)
-     * and when `UI_FONT_CDN=false`.
+     * Web fonts of the theme:
+     * - Roboto for material (Google Fonts, with system fallback). Skipped in desktop mode (offline) and with `UI_FONT_CDN=false`.
+     * - Material Icons when `UI_ICONS=material`: served locally from `public/fonts/material-icons.woff2` if that file
+     *   exists (works offline, e.g. desktop builds), otherwise from Google Fonts unless `UI_FONT_CDN=false`.
      */
     public static function themeFonts(): string
     {
-        if (self::themeName() !== 'material' || Config::isDesktop() || !filter_var(env('UI_FONT_CDN', true), FILTER_VALIDATE_BOOL)) {
-            return '';
+        $cdn = filter_var(env('UI_FONT_CDN', true), FILTER_VALIDATE_BOOL);
+        $out = '';
+        if (self::themeName() === 'material' && !Config::isDesktop() && $cdn) {
+            $out .= '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&display=swap">';
         }
-        return '<link rel="preconnect" href="https://fonts.googleapis.com">'
-            . '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
-            . '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&display=swap">';
+        if (self::iconsEnabled()) {
+            if (is_file(Config::$DIR_PUBLIC . '/fonts/material-icons.woff2')) {
+                $out .= '<style>@font-face{font-family:"Material Icons";font-style:normal;font-weight:400;font-display:block;'
+                    . 'src:url("' . self::escape(self::asset('/fonts/material-icons.woff2')) . '") format("woff2")}</style>';
+            } elseif ($cdn) {
+                $out .= '<link rel="stylesheet" href="https://fonts.googleapis.com/icon?family=Material+Icons">';
+            }
+        }
+        if ($out !== '' && str_contains($out, 'fonts.googleapis.com')) {
+            $out = '<link rel="preconnect" href="https://fonts.googleapis.com">'
+                . '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>' . $out;
+        }
+        return $out;
     }
 
     public static function themeCssPath(?string $theme = null): ?string

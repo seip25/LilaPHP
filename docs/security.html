@@ -103,8 +103,13 @@ use Core\Otp;
 $secret = Otp::generateSecret();
 $uri    = Otp::provisioningUri($secret, $user['email']);   // otpauth://totp/...
 
+// QR para escanear con la app autenticadora (PHP puro, sin extensiones ni CDN)
+echo UI::qr($uri, ['size' => 184]);         // o <x-qr :value="$uri" />
+
 // Verificar código ingresado por el usuario (ventana ±1 paso de 30s)
-if (!Otp::verify($user['otp_secret'], input('code'))) {
+// El secreto se lee de la base: la sesión nunca guarda totp_secret (Auth::SENSITIVE)
+$row = DB::fetch('SELECT totp_secret FROM users WHERE id = ?', [Auth::id()]);
+if (!Otp::verify((string) $row['totp_secret'], input('code'))) {
     fail('Código inválido', ['code' => ['Código inválido']]);
 }
 
@@ -118,17 +123,28 @@ if (Otp::consumeRecoveryCode(input('recovery'), $hashed)) {
 </textarea></div>
 
 <h2 id="perfil-2fa">2FA integrado en /profile y /login</h2>
-<p>Al crear un proyecto con <code>lila init --auth=login</code> o <code>--auth=full</code>, la tabla <code>users</code> ya incluye <code>otp_secret</code>, <code>otp_enabled</code> y <code>otp_recovery_codes</code>:</p>
+<p>Al crear un proyecto con <code>lila init --auth=login</code> o <code>--auth=full</code>, la tabla <code>users</code> ya incluye <code>totp_secret</code>, <code>totp_enabled</code> y <code>recovery_codes</code>:</p>
 <ul>
-  <li><strong>En <code>/profile</code></strong>: cualquier usuario puede activar 2FA TOTP (muestra el secreto Base32, la URI <code>otpauth://totp/...</code>, verifica un código de 6 dígitos y entrega códigos de recuperación de un solo uso) o desactivarlo validando su código actual.</li>
-  <li><strong>En <code>/login</code></strong>: si el usuario tiene <code>otp_enabled = 1</code>, después de validar la contraseña el login pasa automáticamente al paso <code>/login?step=2fa</code> (guardado temporalmente en sesión), donde acepta tanto un código de 6 dígitos como un código de recuperación.</li>
+  <li><strong>En <code>/profile</code></strong>: cualquier usuario puede activar 2FA TOTP. La página muestra un <strong>código QR</strong> para escanear, un botón <em>Abrir en la app</em> (en el celular abre la app autenticadora con el enlace <code>otpauth://</code>), <em>Copiar enlace</em> y la clave Base32 agrupada de a 4 con su botón <em>Copiar</em>. Después de verificar un código de 6 dígitos entrega códigos de recuperación de un solo uso, con un botón para copiarlos todos.</li>
+  <li><strong>En <code>/login</code></strong>: si el usuario tiene <code>totp_enabled = 1</code> (leído de la base de datos), después de validar la contraseña el login pasa automáticamente al paso <code>/login?step=2fa</code> (guardado temporalmente en sesión), donde acepta tanto un código de 6 dígitos como un código de recuperación.</li>
 </ul>
+
+<div class="callout warn"><strong>Proyectos creados antes de la 2.5.2</strong><p>El <code>app/pages/login.php</code> generado entre la 2.3.3 y la 2.5.1 decidía el paso 2FA con <code>Auth::user()['totp_secret']</code>, que nunca está en la sesión, así que <strong>no pedía el código</strong>. Reemplazá en la acción <code>login</code> el bloque <code>$user = Auth::user() ?? []; if (!empty($user['totp_enabled']) &amp;&amp; !empty($user['totp_secret'])) { $uid = $user['id']; …</code> por:</p></div>
+<div class="code" data-lang="php"><textarea>
+$uid = Auth::id();
+$twoFactor = DB::fetch('SELECT totp_enabled, totp_secret FROM users WHERE id = ? LIMIT 1', [$uid]);
+if (!empty($twoFactor['totp_enabled']) && !empty($twoFactor['totp_secret'])) {
+    Auth::logout();
+    Session::set('_pending_2fa', ['uid' => $uid, 'exp' => time() + 300]);
+    redirect('/login?step=2fa', 'Ingresá tu código 2FA para continuar.', 'info');
+}
+</textarea></div>
 
 <h2 id="admin-panel">Panel /admin con 2FA obligatorio (Core\Admin)</h2>
 <p>LilaPHP incluye un panel de administración mínimo estilo sistema listo para activar con dos comandos:</p>
 <div class="code" data-lang="bash" data-title="Terminal"><textarea>
 php cli.php admin:init      # crea app/pages/admin/index.php
-php cli.php admin:create    # crea usuario admin y configura + verifica su 2FA TOTP en consola
+php cli.php admin:create    # crea usuario admin y configura + verifica su 2FA TOTP en consola (muestra el QR en la terminal)
 </textarea></div>
 <ul>
   <li><strong>Protección estricta</strong>: <code>Core\Admin::guard()</code> exige sesión autenticada, rol <code>admin</code> y, cuando <code>require2fa</code> está activo (por defecto en <code>/admin</code>), redirige a <code>/profile</code> si el usuario aún no activó 2FA.</li>
