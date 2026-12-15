@@ -25,7 +25,7 @@ class Runner
 
         $commands = [
             // Project setup
-            'init' => [Init::class, 'Inicializa un proyecto minimalista [--auth=none|login|full] [--theme=material|shadcn] [--react] [--yes] · --assets: solo actualiza public/js tras composer update', 'Scaffold a minimal project [--auth=none|login|full] [--theme=material|shadcn] [--react] [--yes] · --assets: only refresh public/js after composer update'],
+            'init' => [Init::class, 'Inicializa un proyecto minimalista [--auth=none|login|full] [--accent=blue|black|indigo|teal|pink|violet|orange] [--react] [--yes] · --assets: solo actualiza public/js tras composer update', 'Scaffold a minimal project [--auth=none|login|full] [--accent=blue|black|indigo|teal|pink|violet|orange] [--react] [--yes] · --assets: only refresh public/js after composer update'],
             'admin:init' => [AdminInit::class, 'Genera el panel /admin con métricas, caché y 2FA [--force] [--yes]', 'Scaffold the /admin panel with metrics, cache purge and 2FA [--force] [--yes]'],
             'admin:create' => [AdminCreate::class, 'Crea un usuario administrador con 2FA TOTP en CLI', 'Create an admin user with TOTP 2FA in CLI'],
             'react:init' => [ReactInit::class, 'Agrega soporte opcional de React + Vite (islas o /dashboard)', 'Add optional React + Vite support (islands or /dashboard)'],

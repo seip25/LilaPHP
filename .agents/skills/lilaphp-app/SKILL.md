@@ -69,7 +69,7 @@ $clientes = DB::fetchAll('SELECT id, nombre, email FROM clientes ORDER BY id DES
 ```
 
 ### `<x-*>` Rules
-- **Themes (`UI_THEME=material|shadcn`)**: `material` is the default (`_core/assets/themes/material.css`) and `shadcn` is the minimalist zinc alternative (`_core/assets/themes/shadcn.css`), both defining identical semantic classes (`.btn`, `.btn-primary`, `.btn-accent`, `.btn-secondary`, `.input`, `.select`, `.card`, `.table-wrap`, `.table`, `.alert`, `.badge`, `.pagination`) inside `@layer components`, so Tailwind utilities always override them cleanly and `UI_THEME` switches both `<x-*>` components and semantic HTML at once.
+- **Theme (shadcn + `UI_ACCENT`)**: one zinc shadcn style (`_core/assets/themes/shadcn.css`); `UI_ACCENT=blue|black|indigo|teal|pink|violet|orange` (default `blue`) only recolors `.btn-primary` via `<body data-accent>` and `--lila-accent*` vars. There is no material theme since 2.4 (`UI_THEME` is legacy). It defines semantic classes (`.btn`, `.btn-primary`, `.btn-accent`, `.btn-secondary`, `.input`, `.select`, `.card`, `.table-wrap`, `.table`, `.alert`, `.badge`, `.pagination`) inside `@layer components`, so Tailwind utilities always override them cleanly.
 - Static string props: `title="Clientes"`. Dynamic PHP expressions: `:rows="$clientes"` (use single quotes inside double quotes, or assign a variable first).
 - Boolean attributes: `required`, `reset`, `external`.
 - Custom components live in `app/ui/components/foo.php` (`<x-foo />`) or nested `app/ui/components/ui/header.php` (`<x-ui.header />`). They override built-in `Core\UI` tags of the same name.

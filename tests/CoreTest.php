@@ -34,7 +34,7 @@ return [
         assert_contains('Error', $badge);
     },
 
-    'UI emits semantic classes and theme layer switches cleanly between material and shadcn' => function (): void {
+    'UI emits semantic classes; single shadcn style with UI_ACCENT for the primary button' => function (): void {
         $ta = UI::textarea('body', 'Contenido');
         assert_contains('textarea', $ta);
         assert_contains('min-h-24', $ta);
@@ -42,7 +42,7 @@ return [
 
         $btn = UI::button('Guardar');
         assert_contains('btn btn-md btn-primary', $btn);
-        assert_contains('data-mdl-ripple="true"', $btn);
+        assert_true(!str_contains($btn, 'ripple'));
 
         $soft = UI::button('Eliminar', ['variant' => 'soft-danger']);
         assert_contains('btn-soft-danger', $soft);
@@ -54,23 +54,34 @@ return [
         assert_contains('class="input select"', $select);
         assert_true(!str_contains($select, '<svg'));
 
-        assert_eq('material', Config::$UI_THEME);
-        $matTags = View::tailwind();
-        assert_contains('--mdl-primary:', $matTags);
-        assert_contains('@layer components', $matTags);
+        $tags = View::tailwind();
+        assert_contains('--lila-bg:', $tags);
+        assert_contains('@layer components', $tags);
+        assert_contains('[data-accent="teal"]', $tags);
+        assert_contains('background-color: var(--lila-accent);', $tags);
+        assert_eq('shadcn', View::themeName());
 
-        $prevTheme = Config::$UI_THEME;
+        $prev = [Config::get('UI_THEME'), Config::get('UI_ACCENT')];
         try {
-            Config::set('UI_THEME', 'shadcn');
-            assert_eq('shadcn', View::themeName());
-            $shTags = View::tailwind();
-            assert_contains('--lila-bg:', $shTags);
-            assert_contains('@layer components', $shTags);
+            $cases = [
+                [null, null, 'blue'],          // new default: soft blue
+                ['material', null, 'indigo'],  // pre-2.4 .env keeps a close look
+                ['shadcn', null, 'black'],     // pre-2.4 monochrome
+                ['material', 'teal', 'teal'],  // UI_ACCENT wins
+                [null, 'nope', 'blue'],        // unknown → default
+            ];
+            foreach ($cases as [$theme, $accent, $expected]) {
+                Config::set('UI_THEME', $theme ?? '');
+                Config::set('UI_ACCENT', $accent ?? '');
+                assert_eq($expected, View::accent(), "UI_THEME={$theme} UI_ACCENT={$accent}");
+                assert_eq('shadcn', Config::$UI_THEME);
+            }
         } finally {
-            Config::set('UI_THEME', $prevTheme);
+            Config::set('UI_THEME', $prev[0] ?? '');
+            Config::set('UI_ACCENT', $prev[1] ?? '');
         }
 
-        assert_true(is_file(dirname(__DIR__) . '/_core/assets/themes/material.css'));
+        assert_true(!is_file(dirname(__DIR__) . '/_core/assets/themes/material.css'));
         assert_true(is_file(dirname(__DIR__) . '/_core/assets/themes/shadcn.css'));
     },
 

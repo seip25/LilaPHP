@@ -1,6 +1,9 @@
 /* ==========================================================================
-   LilaPHP Theme: Shadcn (Minimalist Monochrome Zinc)
+   LilaPHP Theme: Shadcn (Minimalist Zinc + accent)
    Clean 1px borders, subtle shadows, crisp light & dark contrast.
+   Only the primary button takes the accent color (UI_ACCENT in .env →
+   <body data-accent="...">): blue (default), black, indigo, teal, pink,
+   violet, orange. Everything else stays zinc.
    ========================================================================== */
 
 :root,
@@ -43,6 +46,90 @@
   --lila-secondary-fg: #fafafa;
   --lila-secondary-hover: #3f3f46;
   --lila-ring: rgba(212, 212, 216, 0.2);
+}
+
+/* Accent palette (primary button). Default and unknown values → soft blue. */
+:root,
+[data-accent="blue"] {
+  --lila-accent: #3b82f6;
+  --lila-accent-fg: #ffffff;
+  --lila-accent-hover: #2563eb;
+}
+[data-accent="black"] {
+  --lila-accent: #18181b;
+  --lila-accent-fg: #fafafa;
+  --lila-accent-hover: rgba(24, 24, 27, 0.9);
+}
+[data-accent="indigo"] {
+  --lila-accent: #4f46e5;
+  --lila-accent-fg: #ffffff;
+  --lila-accent-hover: #4338ca;
+}
+[data-accent="teal"] {
+  --lila-accent: #0d9488;
+  --lila-accent-fg: #ffffff;
+  --lila-accent-hover: #0f766e;
+}
+[data-accent="pink"] {
+  --lila-accent: #db2777;
+  --lila-accent-fg: #ffffff;
+  --lila-accent-hover: #be185d;
+}
+[data-accent="violet"] {
+  --lila-accent: #7c3aed;
+  --lila-accent-fg: #ffffff;
+  --lila-accent-hover: #6d28d9;
+}
+[data-accent="orange"] {
+  --lila-accent: #ea580c;
+  --lila-accent-fg: #ffffff;
+  --lila-accent-hover: #c2410c;
+}
+
+/* Dark mode: slightly lighter tones for contrast on zinc-950; black inverts like shadcn. */
+.dark,
+[data-theme="dark"],
+.dark [data-accent="blue"],
+[data-theme="dark"] [data-accent="blue"] {
+  --lila-accent: #3b82f6;
+  --lila-accent-fg: #ffffff;
+  --lila-accent-hover: #60a5fa;
+}
+.dark [data-accent="black"],
+[data-theme="dark"] [data-accent="black"] {
+  --lila-accent: #fafafa;
+  --lila-accent-fg: #18181b;
+  --lila-accent-hover: rgba(250, 250, 250, 0.9);
+}
+.dark [data-accent="indigo"],
+[data-theme="dark"] [data-accent="indigo"] {
+  --lila-accent: #6366f1;
+  --lila-accent-fg: #ffffff;
+  --lila-accent-hover: #818cf8;
+}
+.dark [data-accent="teal"],
+[data-theme="dark"] [data-accent="teal"] {
+  --lila-accent: #0d9488;
+  --lila-accent-fg: #ffffff;
+  --lila-accent-hover: #14b8a6;
+}
+.dark [data-accent="pink"],
+[data-theme="dark"] [data-accent="pink"] {
+  --lila-accent: #db2777;
+  --lila-accent-fg: #ffffff;
+  --lila-accent-hover: #ec4899;
+}
+.dark [data-accent="violet"],
+[data-theme="dark"] [data-accent="violet"] {
+  --lila-accent: #7c3aed;
+  --lila-accent-fg: #ffffff;
+  --lila-accent-hover: #8b5cf6;
+}
+.dark [data-accent="orange"],
+[data-theme="dark"] [data-accent="orange"] {
+  --lila-accent: #ea580c;
+  --lila-accent-fg: #ffffff;
+  --lila-accent-hover: #f97316;
 }
 
 @layer base {
@@ -171,12 +258,12 @@
   .btn-lg { padding: 0.625rem 1.25rem; font-size: 0.875rem; }
 
   .btn-primary {
-    background-color: var(--lila-primary);
-    color: var(--lila-primary-fg);
+    background-color: var(--lila-accent);
+    color: var(--lila-accent-fg);
     box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
   }
   .btn-primary:hover {
-    background-color: var(--lila-primary-hover);
+    background-color: var(--lila-accent-hover);
   }
 
   .btn-accent {

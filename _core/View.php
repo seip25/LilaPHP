@@ -124,7 +124,7 @@ class View
             }
         } else {
             $head = self::head($meta);
-            $bodyAttrs = 'data-layout="' . self::escape($layout) . '" data-ui-theme="' . self::escape(self::themeName()) . '"';
+            $bodyAttrs = 'data-layout="' . self::escape($layout) . '" data-ui-theme="' . self::escape(self::themeName()) . '" data-accent="' . self::escape(self::accent()) . '"';
             $outlet = '<div data-bb-outlet>' . $flash . $content . '</div>';
 
             if (Request::isBluebird() && Request::clientLayout() === $layout) {
@@ -291,9 +291,16 @@ class View
         return self::$assetVersions[$clean] = $url;
     }
 
+    /** The only UI style since 2.4 (the material theme was removed). */
     public static function themeName(): string
     {
-        return in_array(Config::$UI_THEME, ['material', 'shadcn'], true) ? Config::$UI_THEME : 'material';
+        return 'shadcn';
+    }
+
+    /** Primary button accent (`UI_ACCENT`): applied with `data-accent` on <body>, styles for all accents ship in the CSS. */
+    public static function accent(): string
+    {
+        return in_array(Config::$UI_ACCENT, Config::UI_ACCENTS, true) ? Config::$UI_ACCENT : 'blue';
     }
 
     public static function themeCssPath(?string $theme = null): ?string

@@ -63,9 +63,6 @@ class UI
                 $attrs['target'] = '_blank';
                 $attrs['rel'] = 'noopener noreferrer';
             }
-            if (($o['ripple'] ?? true) !== false && !isset($attrs['data-mdl-ripple'])) {
-                $attrs['data-mdl-ripple'] = 'true';
-            }
             return '<a' . self::attrs($attrs) . '>' . $content . '</a>';
         }
 
@@ -89,9 +86,6 @@ class UI
 
         if (!empty($o['disabled'])) {
             $attrs['disabled'] = true;
-        }
-        if (($o['ripple'] ?? true) !== false && !isset($attrs['data-mdl-ripple'])) {
-            $attrs['data-mdl-ripple'] = 'true';
         }
 
         return '<button' . self::attrs($attrs) . '>' . $content . '</button>';

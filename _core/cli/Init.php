@@ -7,7 +7,7 @@ namespace Cli;
 use Core\Config;
 
 /**
- * `lila init [--auth=none|login|full] [--theme=material|shadcn] [--react] [--no-ai] [--name=...] [--force] [--yes]`
+ * `lila init [--auth=none|login|full] [--accent=blue|black|indigo|teal|pink|violet|orange] [--react] [--no-ai] [--name=...] [--force] [--yes]`
  *
  * Scaffolds a minimal LilaPHP project with only the requested pieces.
  */
@@ -68,14 +68,25 @@ class Init extends Command
             ], 'none');
         }
 
-        $themeOpt = strtolower(trim((string) ($this->option($args, 'theme') ?: '')));
-        if (in_array($themeOpt, ['material', 'shadcn'], true)) {
-            $uiTheme = $themeOpt;
+        // One UI style (shadcn); only the primary button color changes. `--theme` is the pre-2.4 flag.
+        $accentOpt = strtolower(trim((string) ($this->option($args, 'accent') ?: '')));
+        $legacyTheme = strtolower(trim((string) ($this->option($args, 'theme') ?: '')));
+        if ($accentOpt === '' && $legacyTheme !== '') {
+            $accentOpt = $legacyTheme === 'material' ? 'indigo' : 'black';
+            $this->warning($this->t('--theme ya no existe (solo hay estilo shadcn): usá --accent. Se usa --accent=', '--theme was removed (shadcn style only): use --accent. Using --accent=') . $accentOpt);
+        }
+        if (in_array($accentOpt, Config::UI_ACCENTS, true)) {
+            $uiAccent = $accentOpt;
         } else {
-            $uiTheme = $this->choice($this->t('Tema visual por defecto', 'Default UI theme'), [
-                'material' => $this->t('Material Design (elevaciones, ripple, estilo app móvil) [recomendado]', 'Material Design (elevations, ripple, mobile-app look) [recommended]'),
-                'shadcn' => $this->t('Shadcn (minimalista monocromo zinc)', 'Shadcn (minimal monochrome zinc)'),
-            ], 'material');
+            $uiAccent = $this->choice($this->t('Color del botón principal (estilo shadcn)', 'Primary button color (shadcn style)'), [
+                'blue' => $this->t('Azul suave [recomendado]', 'Soft blue [recommended]'),
+                'black' => $this->t('Negro (monocromo)', 'Black (monochrome)'),
+                'indigo' => 'Indigo',
+                'teal' => $this->t('Verde azulado (teal)', 'Teal'),
+                'pink' => $this->t('Rosa', 'Pink'),
+                'violet' => $this->t('Violeta', 'Violet'),
+                'orange' => $this->t('Naranja', 'Orange'),
+            ], 'blue');
         }
 
         $withReact = $this->hasFlag($args, 'react')
@@ -116,7 +127,7 @@ class Init extends Command
         $files = [
             'public/index.php' => $this->frontController(),
             'cli.php' => $this->cliWrapper(),
-            '.env_example' => $this->envTemplate($pkg, $appName, $slug, $uiTheme),
+            '.env_example' => $this->envTemplate($pkg, $appName, $slug, $uiAccent),
             'app/ui/assets/app.css' => $this->appCssTemplate($root),
             'app/ui/components/.gitkeep' => '',
             'app/ui/layouts/app.php' => $this->layoutTemplate($appName, $auth),
@@ -157,12 +168,12 @@ class Init extends Command
         if (!is_file($envFile) || $force) {
             file_put_contents($envFile, $files['.env_example']);
             Config::reload();
-            $this->writeEnv(['APP_KEY' => KeyGen::newKey(), 'UI_THEME' => $uiTheme]);
-            $this->success(".env (APP_KEY, UI_THEME={$uiTheme})");
+            $this->writeEnv(['APP_KEY' => KeyGen::newKey(), 'UI_ACCENT' => $uiAccent]);
+            $this->success(".env (APP_KEY, UI_ACCENT={$uiAccent})");
         }
 
         Config::set('APP_NAME', $appName);
-        Config::set('UI_THEME', $uiTheme);
+        Config::set('UI_ACCENT', $uiAccent);
 
         if ($withReact) {
             $reactArgs = $force ? ['--force'] : [];
@@ -278,20 +289,21 @@ exit(\Cli\Runner::run($argv));
 PHP . "\n";
     }
 
-    private function envTemplate(string $pkg, string $appName, string $slug, string $uiTheme = 'material'): string
+    private function envTemplate(string $pkg, string $appName, string $slug, string $uiAccent = 'blue'): string
     {
         $example = $pkg . '/.env_example';
         $raw = is_file($example)
             ? (string) file_get_contents($example)
-            : "APP_NAME=LilaPHP\nAPP_ENV=development\nAPP_DEBUG=true\nAPP_URL=http://localhost:8000\nAPP_LANG=es\nHOST=127.0.0.1\nPORT=8000\nSERVICE_NAME=lilaphp\nUI_THEME=material\nAPP_KEY=\nDB_TYPE=sqlite\nDB_FILE=storage/database/app.sqlite\n";
+            : "APP_NAME=LilaPHP\nAPP_ENV=development\nAPP_DEBUG=true\nAPP_URL=http://localhost:8000\nAPP_LANG=es\nHOST=127.0.0.1\nPORT=8000\nSERVICE_NAME=lilaphp\nUI_ACCENT=blue\nAPP_KEY=\nDB_TYPE=sqlite\nDB_FILE=storage/database/app.sqlite\n";
 
         $quotedName = preg_match('/[\s#"\']/', $appName) ? '"' . str_replace('"', '\"', $appName) . '"' : $appName;
         $raw = (string) preg_replace('/^APP_NAME=.*$/m', 'APP_NAME=' . $quotedName, $raw);
         $raw = (string) preg_replace('/^SERVICE_NAME=.*$/m', 'SERVICE_NAME=' . $slug, $raw);
-        if (preg_match('/^UI_THEME=.*$/m', $raw)) {
-            $raw = (string) preg_replace('/^UI_THEME=.*$/m', 'UI_THEME=' . $uiTheme, $raw);
+        $raw = (string) preg_replace('/^UI_THEME=.*\R?/m', '', $raw); // removed in 2.4
+        if (preg_match('/^UI_ACCENT=.*$/m', $raw)) {
+            $raw = (string) preg_replace('/^UI_ACCENT=.*$/m', 'UI_ACCENT=' . $uiAccent, $raw);
         } else {
-            $raw .= "\nUI_THEME={$uiTheme}\n";
+            $raw .= "\nUI_ACCENT={$uiAccent}\n";
         }
         return $raw;
     }
@@ -358,8 +370,9 @@ GIT . "\n";
         return <<<CSS
 /*
  * Tailwind CSS v4 entry point.
- * Core theme (UI_THEME=material|shadcn in .env) loads before these rules,
- * so you can override tokens (e.g. --mdl-primary: #009688; --mdl-accent: #ff5722;)
+ * The core shadcn theme loads before these rules. UI_ACCENT in .env picks the
+ * primary button color; to use your own, override the tokens, e.g.
+ *   [data-accent] { --lila-accent: #0ea5e9; --lila-accent-hover: #0284c7; --lila-accent-fg: #fff; }
  * or add custom Tailwind rules right here.
  */
 @import "tailwindcss";
@@ -383,7 +396,7 @@ CSS . "\n";
 <?php
 /**
  * Admin layout: sidebar + topbar. Responsive drawer handled automatically by bluebird-client.js.
- * Switches cleanly between Material and Shadcn via UI_THEME in .env.
+ * Shadcn style; the primary button color comes from UI_ACCENT in .env.
  */
 \$user = \\Core\\Auth::user();
 \$isDesktop = \\Core\\Config::isDesktop();

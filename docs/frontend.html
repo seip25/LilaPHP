@@ -201,12 +201,12 @@ $user = Core\Auth::user();
 </textarea></div>
 <p><code>Core\Vite</code> inyecta automáticamente los tags de Vite (HMR o manifest de producción) y expone <code>window.__LILA__</code> con <code>appName</code>, <code>lang</code>, <code>isDesktop</code>, <code>desktopVersion</code>, <code>csrf</code> y <code>user</code>. Además, <code>react:init</code> agrega <code>resources/react</code> como <code>@source</code> en tu <code>app.css</code> para que Tailwind compile sus clases, y <code>desktop:build</code> excluye <code>public/hot</code> automáticamente para que las apps de escritorio carguen <code>public/build/</code> offline. En navegación SPA, <code>resources/react/main.tsx</code> monta y desmonta raíces al dispararse <code>bluebird:page-load</code> y <code>bluebird:partial-load</code>.</p>
 
-<h2>Tailwind CSS y temas (Material / Shadcn)</h2>
-<p>Los layouts usan <code>&lt;?= \Core\View::tailwind() ?&gt;</code>, que inyecta automáticamente el tema activo según <code>UI_THEME</code> en <code>.env</code> (<code>material</code> por defecto, o <code>shadcn</code>) antes de tu CSS:</p>
+<h2>Tailwind CSS y tema (shadcn + acento)</h2>
+<p>Los layouts usan <code>&lt;?= \Core\View::tailwind() ?&gt;</code>, que inyecta el tema shadcn del core antes de tu CSS. El color del botón primario sale de <code>UI_ACCENT</code> en <code>.env</code> (<code>blue</code> por defecto, <code>black</code>, <code>indigo</code>, <code>teal</code>, <code>pink</code>, <code>violet</code>, <code>orange</code>) vía <code>&lt;body data-accent="..."&gt;</code>:</p>
 <ul>
-  <li><strong>Desarrollo</strong>: carga <code>public/js/tailwind.js</code> (build de navegador) + <code>_core/assets/themes/{material|shadcn}.css</code> + tu <code>app/ui/assets/app.css</code> (con fallback a <code>app/assets/app.css</code>).</li>
+  <li><strong>Desarrollo</strong>: carga <code>public/js/tailwind.js</code> (build de navegador) + <code>_core/assets/themes/shadcn.css</code> + tu <code>app/ui/assets/app.css</code> (con fallback a <code>app/assets/app.css</code>).</li>
   <li><strong>Producción</strong>: <code>php cli.php css:build</code> compila Tailwind junto con el tema activo en <code>public/css/app.css</code> minificado (sin necesitar Node). El layout lo usa automáticamente cuando <code>APP_DEBUG=false</code>.</li>
-  <li><strong>Personalización</strong>: en <code>material</code> podés redefinir tokens como <code>--mdl-primary</code> o <code>--mdl-accent</code> dentro de <code>app.css</code>, o combinar clases semánticas (<code>.btn</code>, <code>.card</code>, <code>.input</code>) con cualquier utilidad de Tailwind.</li>
+  <li><strong>Personalización</strong>: podés redefinir tokens como <code>--lila-accent</code>, <code>--lila-accent-hover</code> o <code>--lila-border</code> dentro de <code>app.css</code>, o combinar clases semánticas (<code>.btn</code>, <code>.card</code>, <code>.input</code>) con cualquier utilidad de Tailwind.</li>
 </ul>
 <div class="code" data-lang="css" data-title="app/ui/assets/app.css"><textarea>
 @import "tailwindcss";

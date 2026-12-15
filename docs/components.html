@@ -123,7 +123,7 @@
 <!-- Disparo declarativo de toast -->
 <x-button variant="ghost" data-toast="Enlace copiado" data-toast-type="info">Copiar</x-button>
 </textarea></div>
-<p>Variantes disponibles: <code>primary</code> (por defecto: Indigo en Material / Zinc en Shadcn), <code>accent</code> (Pink Material), <code>secondary</code>, <code>outline</code>, <code>danger</code>, <code>soft-danger</code> (alias <code>subtle-danger</code>), <code>success</code> y <code>ghost</code>. Tamaños: <code>sm</code>, <code>md</code>, <code>lg</code>.</p>
+<p>Variantes disponibles: <code>primary</code> (por defecto, con el color de <code>UI_ACCENT</code>), <code>accent</code> (azul fijo), <code>secondary</code>, <code>outline</code>, <code>danger</code>, <code>soft-danger</code> (alias <code>subtle-danger</code>), <code>success</code> y <code>ghost</code>. Tamaños: <code>sm</code>, <code>md</code>, <code>lg</code>.</p>
 
 <h2 id="datatable">DataTable responsive</h2>
 <p><code>&lt;x-datatable&gt;</code> renderiza primero una tabla HTML semántica en el servidor y luego Bluebird la hidrata con búsqueda instantánea, paginación, vista en tarjetas para móvil y botones de editar/eliminar con confirmación integrada.</p>
@@ -294,14 +294,15 @@ $productos = DB::fetchAll('SELECT id, nombre, precio FROM productos ORDER BY id 
 </x-modal>
 </textarea></div>
 
-<h2 id="temas-clases">Temas: Material (default) vs Shadcn y clases semánticas</h2>
-<p>Todos los componentes <code>&lt;x-*&gt;</code> y layouts cambian automáticamente entre estética <strong>Material Design</strong> (default: elevaciones, AppBar, inputs subrayados y ripple) y <strong>Shadcn</strong> (minimalista monocromo) cambiando <code>UI_THEME=material|shadcn</code> en <code>.env</code> (o eligiendo <code>--theme</code> en <code>lila init</code>).</p>
-<p>Como ambos temas definen las mismas clases en <code>@layer components</code>, también podés usarlas en HTML plano y sobreescribir cualquier detalle con utilidades de Tailwind:</p>
+<h2 id="temas-clases">Estilo shadcn, color de acento y clases semánticas</h2>
+<p>Desde la 2.4 hay un solo estilo visual: <strong>shadcn</strong> (zinc, bordes de 1px, sombras sutiles, claro y oscuro). Lo único que cambia es el color del <strong>botón primario</strong>, con <code>UI_ACCENT</code> en <code>.env</code> (o <code>--accent</code> en <code>lila init</code>): <code>blue</code> (azul suave, por defecto), <code>black</code> (el monocromo clásico de shadcn), <code>indigo</code>, <code>teal</code>, <code>pink</code>, <code>violet</code> u <code>orange</code>. Todo lo demás (inputs, cards, tablas, menús) queda igual. El CSS incluye todos los acentos: cambiar <code>UI_ACCENT</code> no requiere recompilar <code>css:build</code>.</p>
+<p>Proyectos anteriores a 2.4: <code>UI_THEME=material</code> se muestra como shadcn con acento <code>indigo</code> y <code>UI_THEME=shadcn</code> con <code>black</code>, hasta que definas <code>UI_ACCENT</code>. Para un color propio, sobreescribí los tokens en <code>app.css</code>: <code>[data-accent] { --lila-accent: #0ea5e9; --lila-accent-hover: #0284c7; --lila-accent-fg: #fff; }</code>.</p>
+<p>Las clases viven en <code>@layer components</code>, así que también podés usarlas en HTML plano y sobreescribir cualquier detalle con utilidades de Tailwind:</p>
 <div class="code" data-lang="html"><textarea>
 <article class="card">
     <h2 class="card-title">Resumen</h2>
     <input class="input mb-3" placeholder="Buscar..." />
-    <button class="btn btn-primary" data-mdl-ripple="true">Guardar</button>
+    <button class="btn btn-primary">Guardar</button>
     <button class="btn btn-primary bg-emerald-600 rounded-full">Botón custom Tailwind</button>
 </article>
 </textarea></div>

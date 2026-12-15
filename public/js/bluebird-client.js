@@ -3427,8 +3427,7 @@ const DEFAULT_SPINNER_SVG =
       html.classList.toggle("dark", next === "dark");
       const themeMeta = document.querySelector('meta[name="theme-color"]');
       if (themeMeta) {
-        const isMaterial = document.body?.getAttribute("data-ui-theme") === "material";
-        themeMeta.setAttribute("content", next === "dark" ? (isMaterial ? "#121212" : "#09090b") : (isMaterial ? "#3f51b5" : "#ffffff"));
+        themeMeta.setAttribute("content", next === "dark" ? "#09090b" : "#ffffff");
       }
       try {
         localStorage.setItem("bluebird-theme", next);
@@ -4213,8 +4212,7 @@ function initAllDataTables(container = document) {
         document.documentElement.classList.toggle("dark", savedTheme === "dark");
         const themeMeta = document.querySelector('meta[name="theme-color"]');
         if (themeMeta) {
-          const isMaterial = document.body?.getAttribute("data-ui-theme") === "material";
-          themeMeta.setAttribute("content", savedTheme === "dark" ? (isMaterial ? "#121212" : "#09090b") : (isMaterial ? "#3f51b5" : "#ffffff"));
+          themeMeta.setAttribute("content", savedTheme === "dark" ? "#09090b" : "#ffffff");
         }
       }
     } catch (e) {}
@@ -4446,7 +4444,6 @@ class ResponsiveDataTable {
           const btn = document.createElement("button");
           btn.type = "button";
           btn.className = "btn btn-sm btn-outline";
-          btn.setAttribute("data-mdl-ripple", "true");
           btn.textContent = lang() ? "Editar" : "Edit";
           btn.onclick = (e) => this.handleAction("edit", e, item);
           actionsDiv.appendChild(btn);
@@ -4455,7 +4452,6 @@ class ResponsiveDataTable {
           const btn = document.createElement("button");
           btn.type = "button";
           btn.className = "btn btn-sm btn-soft-danger";
-          btn.setAttribute("data-mdl-ripple", "true");
           btn.textContent = lang() ? "Eliminar" : "Delete";
           btn.onclick = (e) => this.handleAction("delete", e, item);
           actionsDiv.appendChild(btn);
@@ -4522,7 +4518,6 @@ class ResponsiveDataTable {
           const btn = document.createElement("button");
           btn.type = "button";
           btn.className = "btn btn-sm btn-outline";
-          btn.setAttribute("data-mdl-ripple", "true");
           btn.textContent = lang() ? "Editar" : "Edit";
           btn.onclick = (e) => this.handleAction("edit", e, item);
           actions.appendChild(btn);
@@ -4531,7 +4526,6 @@ class ResponsiveDataTable {
           const btn = document.createElement("button");
           btn.type = "button";
           btn.className = "btn btn-sm btn-soft-danger";
-          btn.setAttribute("data-mdl-ripple", "true");
           btn.textContent = lang() ? "Eliminar" : "Delete";
           btn.onclick = (e) => this.handleAction("delete", e, item);
           actions.appendChild(btn);
@@ -4703,31 +4697,4 @@ if (typeof window !== "undefined") {
   window.lang = lang;
   window.Bluebird.showFieldErrors = showFieldErrors;
   window.Bluebird.clearFieldErrors = clearFieldErrors;
-}
-
-// Material Design ripple effect (active only when body[data-ui-theme="material"])
-if (typeof document !== "undefined" && !window.__BLUEBIRD_RIPPLE_BOUND__) {
-  window.__BLUEBIRD_RIPPLE_BOUND__ = true;
-  document.addEventListener("pointerdown", (event) => {
-    if (event.button !== 0) return;
-    if (document.body?.getAttribute("data-ui-theme") !== "material") return;
-    if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-
-    const target = event.target.closest(".btn:not(.no-ripple), [data-mdl-ripple]");
-    if (!target || target.disabled || target.classList.contains("disabled")) return;
-
-    const rect = target.getBoundingClientRect();
-    const size = Math.max(rect.width, rect.height);
-    if (!size) return;
-
-    const wave = document.createElement("span");
-    wave.className = "mdl-ripple-wave";
-    wave.style.width = `${size}px`;
-    wave.style.height = `${size}px`;
-    wave.style.left = `${event.clientX - rect.left - size / 2}px`;
-    wave.style.top = `${event.clientY - rect.top - size / 2}px`;
-
-    target.appendChild(wave);
-    wave.addEventListener("animationend", () => wave.remove(), { once: true });
-  });
 }

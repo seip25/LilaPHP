@@ -58,7 +58,7 @@ CSRF applies to unsafe verbs when the request carries the session cookie and no 
 
 - `Core\UI` returns HTML strings wired to `bluebird-client.js` (`UI::form`, `input`, `button`, `datatable`,
   `modal`, `drawer`, `tabs`, `carousel`, `card`, `stat`, `alert`, `badge`, `pagination`, `empty`). Escape text with `e()`.
-- **Themes (`Config::$UI_THEME` / `.env` `UI_THEME`)**: `material` (default, `_core/assets/themes/material.css` with Indigo/Pink, elevations, underlined inputs & Bluebird ripple) or `shadcn` (`_core/assets/themes/shadcn.css`, zinc monochrome). Both define semantic Tailwind `@layer components` classes (`.btn`, `.btn-primary`, `.input`, `.select`, `.card`, `.table`, etc.) injected by `View::tailwind()` and `CssBuild`, overridable by Tailwind utilities.
+- **Theme**: a single shadcn style (`_core/assets/themes/shadcn.css`, zinc). Only the primary button color changes: `Config::$UI_ACCENT` / `.env` `UI_ACCENT` = `blue` (default) · `black` · `indigo` · `teal` · `pink` · `violet` · `orange`, applied as `<body data-accent>` (`View::accent()`, CSS vars `--lila-accent*`). The material theme was removed in 2.4; legacy `UI_THEME=material` maps to `indigo`, `shadcn` to `black`. It defines semantic Tailwind `@layer components` classes (`.btn`, `.btn-primary`, `.input`, `.select`, `.card`, `.table`, etc.) injected by `View::tailwind()` and `CssBuild`, overridable by Tailwind utilities.
 - Client protocol headers: `X-Bluebird-Client-Router`, `X-Bluebird-Layout`, `X-Bluebird-Partial`,
   `X-Bluebird-Action`, `X-Bluebird-Prefetch`; server answers `X-Bluebird-Redirect` for SPA redirects.
 - Field errors: server JSON `{errors: {field: [msg]}}` → client fills `[data-bb-error-for="field"]`

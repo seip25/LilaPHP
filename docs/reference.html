@@ -70,7 +70,7 @@
   <tr><td><code>HOST</code>, <code>PORT</code></td><td>127.0.0.1, 8000</td><td>Dónde escucha <code>serve</code>/<code>dev</code></td></tr>
   <tr><td><code>SERVICE_NAME</code></td><td>—</td><td>Servicio systemd (lo completa <code>deploy:setup</code>)</td></tr>
   <tr><td><code>APP_MODE</code></td><td>web</td><td><code>desktop</code> activa la protección por token</td></tr>
-  <tr><td><code>UI_THEME</code></td><td>material</td><td>Tema de UI Tailwind: <code>material</code> (default) o <code>shadcn</code></td></tr>
+  <tr><td><code>UI_ACCENT</code></td><td>blue</td><td>Color del botón primario (estilo shadcn): <code>blue</code>, <code>black</code>, <code>indigo</code>, <code>teal</code>, <code>pink</code>, <code>violet</code>, <code>orange</code>. <code>UI_THEME</code> (pre 2.4) ya no existe: <code>material</code> equivale a <code>indigo</code> y <code>shadcn</code> a <code>black</code></td></tr>
   <tr><td><code>DATA_DIR</code></td><td>./storage</td><td>Carpeta escribible (base, caché, sesiones, logs)</td></tr>
   <tr><td><code>APP_KEY</code></td><td>—</td><td>Cifrado y JWT (<code>key:generate</code>)</td></tr>
   <tr><td><code>API_KEY</code></td><td>—</td><td>Para <code>Security::verifyApiKey()</code></td></tr>
