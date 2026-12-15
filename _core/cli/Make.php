@@ -405,8 +405,8 @@ PHP;
  * @var string \$slot  Inner HTML (third argument of component())
  */
 ?>
-<div class="rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-950">
-    <h3 class="font-semibold tracking-tight text-zinc-950 dark:text-zinc-50"><?= e(\$title ?? '') ?></h3>
+<div class="card p-4">
+    <h3 class="card-title"><?= e(\$title ?? '') ?></h3>
     <?= \$slot ?>
 </div>
 
