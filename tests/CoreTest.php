@@ -34,20 +34,44 @@ return [
         assert_contains('Error', $badge);
     },
 
-    'UI textarea includes min-h-24 and buttonClasses uses zinc monochrome' => function (): void {
+    'UI emits semantic classes and theme layer switches cleanly between material and shadcn' => function (): void {
         $ta = UI::textarea('body', 'Contenido');
+        assert_contains('textarea', $ta);
         assert_contains('min-h-24', $ta);
         assert_contains('data-auto-resize', $ta);
 
         $btn = UI::button('Guardar');
-        assert_contains('bg-zinc-900', $btn);
+        assert_contains('btn btn-md btn-primary', $btn);
+        assert_contains('data-mdl-ripple="true"', $btn);
 
         $soft = UI::button('Eliminar', ['variant' => 'soft-danger']);
-        assert_contains('bg-rose-50', $soft);
-        assert_contains('text-rose-600', $soft);
+        assert_contains('btn-soft-danger', $soft);
 
         $subtle = Template::render('button', ['variant' => 'subtle-danger'], 'Borrar');
-        assert_contains('bg-rose-50', $subtle);
+        assert_contains('btn-soft-danger', $subtle);
+
+        $select = UI::select('rol', 'Rol', ['admin' => 'Admin']);
+        assert_contains('class="input select"', $select);
+        assert_true(!str_contains($select, '<svg'));
+
+        assert_eq('material', Config::$UI_THEME);
+        $matTags = View::tailwind();
+        assert_contains('--mdl-primary:', $matTags);
+        assert_contains('@layer components', $matTags);
+
+        $prevTheme = Config::$UI_THEME;
+        try {
+            Config::set('UI_THEME', 'shadcn');
+            assert_eq('shadcn', View::themeName());
+            $shTags = View::tailwind();
+            assert_contains('--lila-bg:', $shTags);
+            assert_contains('@layer components', $shTags);
+        } finally {
+            Config::set('UI_THEME', $prevTheme);
+        }
+
+        assert_true(is_file(dirname(__DIR__) . '/_core/assets/themes/material.css'));
+        assert_true(is_file(dirname(__DIR__) . '/_core/assets/themes/shadcn.css'));
     },
 
     'Validate checks rules and localizes `in` rule in es and en' => function (): void {
@@ -157,14 +181,14 @@ return [
         assert_eq('routes', $health[0] ?? null);
     },
 
-    'UI secondary button and pagination active link keep dark-mode contrast' => function (): void {
+    'UI secondary button and pagination active link keep semantic theme classes' => function (): void {
         $sec = UI::buttonClasses('secondary');
-        assert_contains('dark:bg-zinc-800', $sec);
-        assert_true(!str_contains($sec, 'dark:bg-zinc-950'));
+        assert_contains('btn-secondary', $sec);
 
         $pager = UI::pagination(['page' => 2, 'last_page' => 3], '/eventos');
-        assert_contains('dark:bg-zinc-100', $pager);
-        assert_contains('dark:text-zinc-950', $pager);
+        assert_contains('pagination', $pager);
+        assert_contains('page-link is-active', $pager);
+        assert_contains('data-no-active', $pager);
     },
 
     'Option C app/ui layout and component resolution falls back to app/layouts' => function (): void {
@@ -277,6 +301,34 @@ return [
         } finally {
             \Cli\BuildBinary::removeTree($src);
             \Cli\BuildBinary::removeTree($dst);
+        }
+    },
+
+    'AI skills exist under .agents/skills with valid YAML frontmatter and Init copies them' => function (): void {
+        $pkg = dirname(__DIR__);
+        $root = $pkg . '/.agents/skills';
+        foreach (['lilaphp-app', 'lilaphp-auth-admin', 'lilaphp-desktop', 'lilaphp-deploy'] as $skill) {
+            $file = "{$root}/{$skill}/SKILL.md";
+            assert_true(is_file($file), "Missing {$file}");
+            $content = (string) file_get_contents($file);
+            assert_true(str_starts_with($content, "---\n") || str_starts_with($content, "---\r\n"));
+            assert_contains("name: {$skill}", $content);
+            assert_contains('description:', $content);
+        }
+
+        $tmp = sys_get_temp_dir() . '/lila-ai-init-' . bin2hex(random_bytes(4));
+        @mkdir($tmp, 0775, true);
+        try {
+            $init = new \Cli\Init();
+            $ref = new ReflectionMethod($init, 'copyAiGuides');
+            $ref->setAccessible(true);
+            $ref->invoke($init, $pkg, $tmp, false);
+
+            assert_true(is_file($tmp . '/AGENTS.md'));
+            assert_true(is_file($tmp . '/.agents/skills/lilaphp-app/SKILL.md'));
+            assert_true(is_file($tmp . '/.agents/skills/lilaphp-deploy/SKILL.md'));
+        } finally {
+            \Cli\BuildBinary::removeTree($tmp);
         }
     },
 ];

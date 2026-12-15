@@ -7,7 +7,7 @@ namespace Cli;
 use Core\Config;
 
 /**
- * `lila init [--auth=none|login|full] [--react] [--name=...] [--force] [--yes]`
+ * `lila init [--auth=none|login|full] [--theme=material|shadcn] [--react] [--no-ai] [--name=...] [--force] [--yes]`
  *
  * Scaffolds a minimal LilaPHP project with only the requested pieces.
  */
@@ -37,9 +37,30 @@ class Init extends Command
             ], 'none');
         }
 
+        $themeOpt = strtolower(trim((string) ($this->option($args, 'theme') ?: '')));
+        if (in_array($themeOpt, ['material', 'shadcn'], true)) {
+            $uiTheme = $themeOpt;
+        } else {
+            $uiTheme = $this->choice($this->t('Tema visual por defecto', 'Default UI theme'), [
+                'material' => $this->t('Material Design (elevaciones, ripple, estilo app móvil) [recomendado]', 'Material Design (elevations, ripple, mobile-app look) [recommended]'),
+                'shadcn' => $this->t('Shadcn (minimalista monocromo zinc)', 'Shadcn (minimal monochrome zinc)'),
+            ], 'material');
+        }
+
         $withReact = $this->hasFlag($args, 'react')
             ? true
             : $this->confirm($this->t('¿Agregar soporte opcional de React + Vite?', 'Add optional React + Vite support?'), false);
+
+        if ($this->hasFlag($args, 'no-ai')) {
+            $withAi = false;
+        } elseif ($this->hasFlag($args, 'ai') || $this->assumeYes) {
+            $withAi = true;
+        } else {
+            $withAi = $this->confirm($this->t(
+                '¿Agregar AGENTS.md y skills de IA (.agents/skills/) para Antigravity, Claude Code y Codex?',
+                'Add AGENTS.md and AI skills (.agents/skills/) for Antigravity, Claude Code & Codex?'
+            ), true);
+        }
 
         // Ensure runtime storage skeleton exists
         foreach (['cache', 'database', 'logs', 'sessions', 'uploads'] as $dir) {
@@ -64,7 +85,7 @@ class Init extends Command
         $files = [
             'public/index.php' => $this->frontController(),
             'cli.php' => $this->cliWrapper(),
-            '.env_example' => $this->envTemplate($pkg, $appName, $slug),
+            '.env_example' => $this->envTemplate($pkg, $appName, $slug, $uiTheme),
             'app/ui/assets/app.css' => $this->appCssTemplate($root),
             'app/ui/components/.gitkeep' => '',
             'app/ui/layouts/app.php' => $this->layoutTemplate($appName, $auth),
@@ -105,15 +126,20 @@ class Init extends Command
         if (!is_file($envFile) || $force) {
             file_put_contents($envFile, $files['.env_example']);
             Config::reload();
-            $this->writeEnv(['APP_KEY' => KeyGen::newKey()]);
-            $this->success('.env (APP_KEY)');
+            $this->writeEnv(['APP_KEY' => KeyGen::newKey(), 'UI_THEME' => $uiTheme]);
+            $this->success(".env (APP_KEY, UI_THEME={$uiTheme})");
         }
 
         Config::set('APP_NAME', $appName);
+        Config::set('UI_THEME', $uiTheme);
 
         if ($withReact) {
             $reactArgs = $force ? ['--force'] : [];
             (new ReactInit())->run($reactArgs);
+        }
+
+        if ($withAi) {
+            $this->copyAiGuides($pkg, $root, $force);
         }
 
         if ($auth !== 'none') {
@@ -132,6 +158,31 @@ class Init extends Command
         }
 
         return 0;
+    }
+
+    private function copyAiGuides(string $pkg, string $root, bool $force): void
+    {
+        if (realpath($pkg) === realpath($root)) {
+            return;
+        }
+
+        $agentsSrc = "{$pkg}/AGENTS.md";
+        $agentsDst = "{$root}/AGENTS.md";
+        if (is_file($agentsSrc) && (!is_file($agentsDst) || $force)) {
+            copy($agentsSrc, $agentsDst);
+            $this->success('AGENTS.md');
+        }
+
+        foreach (['lilaphp-app', 'lilaphp-auth-admin', 'lilaphp-desktop', 'lilaphp-deploy'] as $skill) {
+            $src = "{$pkg}/.agents/skills/{$skill}/SKILL.md";
+            $dst = "{$root}/.agents/skills/{$skill}/SKILL.md";
+            if (!is_file($src) || (is_file($dst) && !$force)) {
+                continue;
+            }
+            @mkdir(dirname($dst), 0775, true);
+            copy($src, $dst);
+            $this->success(".agents/skills/{$skill}/SKILL.md");
+        }
     }
 
     private function frontController(): string
@@ -196,16 +247,21 @@ exit(\Cli\Runner::run($argv));
 PHP . "\n";
     }
 
-    private function envTemplate(string $pkg, string $appName, string $slug): string
+    private function envTemplate(string $pkg, string $appName, string $slug, string $uiTheme = 'material'): string
     {
         $example = $pkg . '/.env_example';
         $raw = is_file($example)
             ? (string) file_get_contents($example)
-            : "APP_NAME=LilaPHP\nAPP_ENV=development\nAPP_DEBUG=true\nAPP_URL=http://localhost:8000\nAPP_LANG=es\nHOST=127.0.0.1\nPORT=8000\nSERVICE_NAME=lilaphp\nAPP_KEY=\nDB_TYPE=sqlite\nDB_FILE=storage/database/app.sqlite\n";
+            : "APP_NAME=LilaPHP\nAPP_ENV=development\nAPP_DEBUG=true\nAPP_URL=http://localhost:8000\nAPP_LANG=es\nHOST=127.0.0.1\nPORT=8000\nSERVICE_NAME=lilaphp\nUI_THEME=material\nAPP_KEY=\nDB_TYPE=sqlite\nDB_FILE=storage/database/app.sqlite\n";
 
         $quotedName = preg_match('/[\s#"\']/', $appName) ? '"' . str_replace('"', '\"', $appName) . '"' : $appName;
         $raw = (string) preg_replace('/^APP_NAME=.*$/m', 'APP_NAME=' . $quotedName, $raw);
         $raw = (string) preg_replace('/^SERVICE_NAME=.*$/m', 'SERVICE_NAME=' . $slug, $raw);
+        if (preg_match('/^UI_THEME=.*$/m', $raw)) {
+            $raw = (string) preg_replace('/^UI_THEME=.*$/m', 'UI_THEME=' . $uiTheme, $raw);
+        } else {
+            $raw .= "\nUI_THEME={$uiTheme}\n";
+        }
         return $raw;
     }
 
@@ -268,6 +324,12 @@ GIT . "\n";
             : '@source "../../../_core";';
 
         return <<<CSS
+/*
+ * Tailwind CSS v4 entry point.
+ * Core theme (UI_THEME=material|shadcn in .env) loads before these rules,
+ * so you can override tokens (e.g. --mdl-primary: #009688; --mdl-accent: #ff5722;)
+ * or add custom Tailwind rules right here.
+ */
 @import "tailwindcss";
 
 @source "../../../app";
@@ -275,10 +337,6 @@ GIT . "\n";
 @source "../../../public/js/bluebird-client.js";
 
 @custom-variant dark (&:where(.dark, .dark *));
-
-@theme {
-    --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
-}
 
 @layer base {
     :root { color-scheme: light; }
@@ -293,6 +351,7 @@ CSS . "\n";
 <?php
 /**
  * Admin layout: sidebar + topbar. Responsive drawer handled automatically by bluebird-client.js.
+ * Switches cleanly between Material and Shadcn via UI_THEME in .env.
  */
 \$user = \\Core\\Auth::user();
 \$isDesktop = \\Core\\Config::isDesktop();
@@ -312,27 +371,27 @@ if (is_file(\\Core\\Config::\$DIR_APP . '/pages/admin/index.php')) {
     <?= \$head ?>
     <?= \\Core\\View::tailwind() ?>
 </head>
-<body <?= \$bodyAttrs ?> class="min-h-screen bg-zinc-50/50 text-zinc-950 antialiased dark:bg-zinc-950 dark:text-zinc-50">
-    <header class="sticky top-0 z-30 border-b border-zinc-200 bg-white/80 backdrop-blur dark:border-zinc-800 dark:bg-zinc-950/80">
+<body <?= \$bodyAttrs ?> class="app-body">
+    <header class="app-header">
         <nav class="flex h-14 items-center gap-3 px-4">
-            <a href="/dashboard" data-no-active class="flex items-center gap-2 font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">
+            <a href="/dashboard" data-no-active class="app-brand">
                 <span><?= e(config('APP_NAME', '{$appName}')) ?></span>
             </a>
             <div class="ml-auto flex items-center gap-2 text-sm">
-                <button type="button" data-toggle="theme" class="cursor-pointer rounded-md p-2 text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-950 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-50" aria-label="Tema">◐</button>
-                <span class="hidden text-zinc-500 sm:inline dark:text-zinc-400"><?= e(\$user['name'] ?? '') ?></span>
+                <button type="button" data-toggle="theme" class="app-nav-btn" aria-label="Tema">◐</button>
+                <span class="hidden opacity-85 sm:inline"><?= e(\$user['name'] ?? '') ?></span>
                 <?php if (!\$isDesktop): ?>
-                    <a href="/logout" data-no-prefetch data-no-router data-no-active class="rounded-md px-2.5 py-1.5 text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-950 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-50">Salir</a>
+                    <a href="/logout" data-no-prefetch data-no-router data-no-active class="app-nav-btn text-sm">Salir</a>
                 <?php endif; ?>
             </div>
         </nav>
     </header>
 
     <main class="flex">
-        <aside data-auto-drawer class="sticky top-14 hidden h-[calc(100vh-3.5rem)] w-60 shrink-0 flex-col gap-1 border-r border-zinc-200 bg-white p-3 md:flex dark:border-zinc-800 dark:bg-zinc-950">
+        <aside data-auto-drawer class="app-sidebar sticky top-14 hidden h-[calc(100vh-3.5rem)] w-60 shrink-0 flex-col gap-1 p-3 md:flex">
             <?php foreach (\$links as \$href => \$label): ?>
                 <a href="<?= e(\$href) ?>" data-exact="<?= \$href === '/dashboard' || \$href === '/admin' ? 'true' : 'false' ?>"
-                   class="rounded-md px-3 py-2 text-sm transition-colors <?= is_active(\$href, \$href === '/dashboard' || \$href === '/admin') ? 'bg-zinc-100 font-medium text-zinc-950 dark:bg-zinc-800/80 dark:text-zinc-50' : 'text-zinc-500 dark:text-zinc-400' ?> hover:bg-zinc-100 hover:text-zinc-950 dark:hover:bg-zinc-800/60 dark:hover:text-zinc-50"
+                   class="app-nav-link <?= is_active(\$href, \$href === '/dashboard' || \$href === '/admin') ? 'is-active' : '' ?>"
                    <?= is_active(\$href, \$href === '/dashboard' || \$href === '/admin') ? 'aria-current="page"' : '' ?>><?= e(\$label) ?></a>
             <?php endforeach; ?>
         </aside>
@@ -353,9 +412,9 @@ PHP . "\n";
         $navLinks = $auth !== 'none'
             ? <<<'PHP'
                 <?php if (\Core\Auth::check()): ?>
-                    <a href="/dashboard" class="text-sm font-medium text-zinc-600 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-zinc-50">Dashboard</a>
+                    <a href="/dashboard" class="app-header-link">Dashboard</a>
                 <?php else: ?>
-                    <a href="/login" class="text-sm font-medium text-zinc-600 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-zinc-50">Ingresar</a>
+                    <a href="/login" class="app-header-link">Ingresar</a>
                 <?php endif ?>
 PHP
             : '';
@@ -374,12 +433,13 @@ PHP
     <?= \$head ?>
     <?= \\Core\\View::tailwind() ?>
 </head>
-<body <?= \$bodyAttrs ?> class="min-h-screen bg-white text-zinc-950 antialiased dark:bg-zinc-950 dark:text-zinc-50">
-    <header class="border-b border-zinc-200 bg-white/80 backdrop-blur dark:border-zinc-800 dark:bg-zinc-950/80">
-        <nav class="mx-auto flex max-w-6xl items-center justify-between px-4 py-3 sm:px-6">
-            <a href="/" data-no-active class="text-base font-semibold tracking-tight text-zinc-950 dark:text-zinc-50"><?= e(config('APP_NAME', '{$appName}')) ?></a>
+<body <?= \$bodyAttrs ?> class="app-body">
+    <header class="app-header">
+        <nav class="mx-auto flex h-14 max-w-6xl items-center justify-between px-4 sm:px-6">
+            <a href="/" data-no-active class="app-brand"><?= e(config('APP_NAME', '{$appName}')) ?></a>
             <div class="flex items-center gap-4">
 {$navLinks}
+                <button type="button" data-toggle="theme" class="app-nav-btn" aria-label="Tema">◐</button>
             </div>
         </nav>
     </header>

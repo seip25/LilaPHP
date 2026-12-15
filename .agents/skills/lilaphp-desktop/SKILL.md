@@ -1,0 +1,77 @@
+---
+name: lilaphp-desktop
+description: >-
+  Configure, develop, and package LilaPHP v2.3+ Desktop v2 apps using
+  desktop/.secrets (never .env), desktop/routes.php, desktop/pages/, isolated
+  SQLite storage, desktop/seed.php, manual.md/about.md, Inno Setup, and offline
+  React + Vite builds. Use for any desktop:init, desktop:dev, desktop:build, or
+  APP_MODE=desktop task.
+---
+
+# LilaPHP Desktop v2 (`desktop/`, `APP_MODE=desktop`)
+
+Use this guide whenever building or debugging a LilaPHP Desktop application.
+
+## 1. Quick Commands
+```bash
+php cli.php desktop:init --auto-login --start=/dashboard
+php cli.php desktop:dev      # runs offline against desktop/database/desktop.sqlite
+php cli.php desktop:build    # packages dist/desktop/ (+ start.vbs, installer.iss, latest.json)
+```
+Optional Tauri v2 mode: `php cli.php desktop:init --mode=tauri --id=com.company.app`.
+
+## 2. Architecture & Strict Security Rules
+```text
+desktop/
+├── desktop.json     # name, slug, version, width/height, startUrl, autoLogin, updateUrl
+├── .secrets         # desktop-only config (NEVER use or ship web .env)
+├── routes.php       # declarative route visibility: include / exclude globs (*)
+├── pages/           # desktop-only pages (take precedence over app/pages/)
+├── routes/          # desktop-only API endpoints (take precedence over app/routes/)
+├── database/        # desktop.sqlite used ONLY in desktop:dev (excluded from builds)
+├── seed.php         # runs automatically once on fresh DB via Desktop::autoSeedOnce()
+├── manual.md        # built-in manual rendered at GET /_lila/desktop/manual
+├── about.md         # built-in about info rendered at GET /_lila/desktop/about
+├── launcher.php     # free loopback port + single-instance desktop.lock + Edge/Chrome --app
+└── php/             # optional portable PHP NTS x64 for end-user machines without PHP
+```
+
+- **NEVER ship `.env` in Desktop**: when `APP_MODE=desktop`, `Core\Config` loads `DATA_DIR/.secrets` or `desktop/.secrets` instead of `.env`. `desktop:build` generates a sanitized `dist/desktop/app/desktop/.secrets` via `Core\Desktop::buildSafeSecrets()` (stripping `DB_PASSWORD`, `API_KEY`, `OPENAI_API_KEY`, `MAIL_PASSWORD`, etc.) and excludes `.env` and `.env.bak`.
+- **Loopback security**: `Security::guardDesktop()` requires a loopback `Host` (`127.0.0.1` / `localhost`) and the random 256-bit `DESKTOP_TOKEN` (exchanged on first load `/?_desktop_token=...` into an `HttpOnly; SameSite=Strict` cookie). Requests without the token return `401`.
+
+## 3. Separating & Sharing Routes Between Web and Desktop
+- **`desktop/routes.php`**:
+  ```php
+  <?php
+  return [
+      'include' => ['*'],
+      'exclude' => ['login', 'register', 'forgot', 'admin/*'],
+  ];
+  ```
+- **Per-page control**: `page(['desktop' => false])` hides a web page in desktop mode; `page(['desktop' => 'only'])` restricts a page to desktop mode (returns 404 on Web).
+- **Overrides & reuse**: files in `desktop/pages/` and `desktop/routes/` override `app/pages/` and `app/routes/`. Inside a desktop page, reuse shared web blocks with `desktop_include('app/pages/panel/reportes.php', ['compact' => true])`.
+- **Runtime detection**: `Core\Config::isDesktop()` (PHP) and `window.__LILA__.isDesktop` / `window.__LILA__.desktopVersion` (JS/React).
+
+## 4. Storage, Auto-Seed, Backups & Built-in Endpoints
+- **Dev isolation**: `desktop:dev` stores SQLite in `desktop/database/desktop.sqlite` and runtime data in `desktop/.data/` so it never overwrites the web `storage/` database.
+- **Installed app data**: Windows `%APPDATA%\<slug>`, macOS `~/Library/Application Support/<slug>`, Linux `~/.local/share/<slug>`. Inno Setup (`installer.iss`) installs binaries into `{localappdata}\Programs\<slug>` and never touches `%APPDATA%`.
+- **Auto-seed**: place idempotent seed inserts in `desktop/seed.php`. With `LILA_AUTO_MIGRATE=true`, `Desktop::autoSeedOnce()` runs it once per database.
+- **Auto-backup before upgrade**: bumping `version` in `desktop/desktop.json` triggers `Desktop::backupBeforeMigration()` (`VACUUM INTO`) into `DATA_DIR/backups/`.
+- **Loopback endpoints** (403 from non-loopback):
+  - `GET /_lila/desktop/info`
+  - `GET /_lila/desktop/check-update`
+  - `POST /_lila/desktop/update`
+  - `POST /_lila/desktop/backup` (requires `X-CSRF-Token` from browser)
+  - `GET /_lila/desktop/manual` (JSON with `markdown` + sanitized `html`)
+  - `GET /_lila/desktop/about` (JSON with `name`, `version`, `php`, `dataDir`, `html`)
+- **Native OS dialogs**: `Desktop::pickFolder('Title')`, `Desktop::pickFile('Title')`, `Desktop::getPreference()` / `setPreference()`.
+
+## 5. React + Vite Inside Desktop
+1. Always run `npm run build` before `php cli.php desktop:build` so `public/build/.vite/manifest.json` exists.
+2. `desktop:build` automatically excludes `public/hot` from `dist/desktop/app/` so packaged builds always load local `public/build/` assets offline.
+3. Send `X-CSRF-Token: window.__LILA__?.csrf` and `credentials: 'include'` on all `POST`/`PUT`/`DELETE` calls to `/api/*` and `/_lila/desktop/backup`.
+
+## Verification Checklist
+- Confirm `dist/desktop/app/.env` and `dist/desktop/app/public/hot` do **not** exist.
+- Confirm `dist/desktop/app/desktop/.secrets` exists and contains no web/DB/SMTP secrets.
+- Test unauthenticated `GET /` returns `401`, and `GET /dashboard?_desktop_token=<token>` redirects and mounts cleanly.

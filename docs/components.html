@@ -123,7 +123,7 @@
 <!-- Disparo declarativo de toast -->
 <x-button variant="ghost" data-toast="Enlace copiado" data-toast-type="info">Copiar</x-button>
 </textarea></div>
-<p>Variantes disponibles: <code>primary</code> (monocromo por defecto), <code>secondary</code>, <code>outline</code>, <code>danger</code>, <code>soft-danger</code> (alias <code>subtle-danger</code>), <code>success</code> y <code>ghost</code>. Tamaños: <code>sm</code>, <code>md</code>, <code>lg</code>.</p>
+<p>Variantes disponibles: <code>primary</code> (por defecto: Indigo en Material / Zinc en Shadcn), <code>accent</code> (Pink Material), <code>secondary</code>, <code>outline</code>, <code>danger</code>, <code>soft-danger</code> (alias <code>subtle-danger</code>), <code>success</code> y <code>ghost</code>. Tamaños: <code>sm</code>, <code>md</code>, <code>lg</code>.</p>
 
 <h2 id="datatable">DataTable responsive</h2>
 <p><code>&lt;x-datatable&gt;</code> renderiza primero una tabla HTML semántica en el servidor y luego Bluebird la hidrata con búsqueda instantánea, paginación, vista en tarjetas para móvil y botones de editar/eliminar con confirmación integrada.</p>
@@ -293,6 +293,19 @@ $productos = DB::fetchAll('SELECT id, nombre, precio FROM productos ORDER BY id 
     </x-form>
 </x-modal>
 </textarea></div>
+
+<h2 id="temas-clases">Temas: Material (default) vs Shadcn y clases semánticas</h2>
+<p>Todos los componentes <code>&lt;x-*&gt;</code> y layouts cambian automáticamente entre estética <strong>Material Design</strong> (default: elevaciones, AppBar, inputs subrayados y ripple) y <strong>Shadcn</strong> (minimalista monocromo) cambiando <code>UI_THEME=material|shadcn</code> en <code>.env</code> (o eligiendo <code>--theme</code> en <code>lila init</code>).</p>
+<p>Como ambos temas definen las mismas clases en <code>@layer components</code>, también podés usarlas en HTML plano y sobreescribir cualquier detalle con utilidades de Tailwind:</p>
+<div class="code" data-lang="html"><textarea>
+<article class="card">
+    <h2 class="card-title">Resumen</h2>
+    <input class="input mb-3" placeholder="Buscar..." />
+    <button class="btn btn-primary" data-mdl-ripple="true">Guardar</button>
+    <button class="btn btn-primary bg-emerald-600 rounded-full">Botón custom Tailwind</button>
+</article>
+</textarea></div>
+<p style="font-size:13px;color:var(--text-faint)">Clases disponibles: <code>.btn</code> (<code>.btn-primary|accent|secondary|outline|danger|soft-danger|success|ghost</code>, <code>.btn-sm|md|lg</code>), <code>.input</code>, <code>.textarea</code>, <code>.select</code>, <code>.checkbox</code>, <code>.card</code>, <code>.stat</code>, <code>.table-wrap</code>, <code>.table</code>, <code>.alert</code>, <code>.badge</code>, <code>.pagination</code>, <code>.page-link</code>, <code>.empty-state</code>, <code>.modal</code>, <code>.drawer</code>.</p>
 
 <h2 id="core-ui">Uso equivalente con Core\UI (PHP directo)</h2>
 <p>Todas las etiquetas integradas delegan en <code>Core\UI</code>, por lo que podés usar llamadas PHP directas cuando construyas HTML dinámicamente desde helpers o servicios:</p>

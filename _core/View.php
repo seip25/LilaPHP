@@ -124,7 +124,7 @@ class View
             }
         } else {
             $head = self::head($meta);
-            $bodyAttrs = 'data-layout="' . self::escape($layout) . '"';
+            $bodyAttrs = 'data-layout="' . self::escape($layout) . '" data-ui-theme="' . self::escape(self::themeName()) . '"';
             $outlet = '<div data-bb-outlet>' . $flash . $content . '</div>';
 
             if (Request::isBluebird() && Request::clientLayout() === $layout) {
@@ -291,11 +291,23 @@ class View
         return self::$assetVersions[$clean] = $url;
     }
 
+    public static function themeName(): string
+    {
+        return in_array(Config::$UI_THEME, ['material', 'shadcn'], true) ? Config::$UI_THEME : 'material';
+    }
+
+    public static function themeCssPath(?string $theme = null): ?string
+    {
+        $name = $theme ?? self::themeName();
+        $path = Config::$DIR_CORE . '/assets/themes/' . $name . '.css';
+        return is_file($path) ? $path : null;
+    }
+
     /**
      * Tailwind tags for layouts.
      *
      * Production with a compiled `public/css/app.css` (php cli.php css:build) → <link>.
-     * Otherwise → browser build `public/js/tailwind.js` + app/assets/app.css inlined as text/tailwindcss.
+     * Otherwise → browser build `public/js/tailwind.js` + active core theme CSS + app.css inlined as text/tailwindcss.
      */
     public static function tailwind(): string
     {
@@ -304,16 +316,22 @@ class View
             return '<link rel="stylesheet" href="' . self::escape(self::asset('/css/app.css')) . '">';
         }
 
-        static $inline = null;
-        if ($inline === null || Config::isDev()) {
+        $theme = self::themeName();
+        /** @var array<string, string> $inlineCache */
+        static $inlineCache = [];
+        if (!isset($inlineCache[$theme]) || Config::isDev()) {
+            $themeFile = self::themeCssPath($theme);
+            $themeCss = $themeFile !== null ? trim((string) file_get_contents($themeFile)) : '';
+
             $uiCss = Config::$DIR_APP . '/ui/assets/app.css';
             $source = is_file($uiCss) ? $uiCss : (Config::$DIR_APP . '/assets/app.css');
             $css = is_file($source) ? (string) file_get_contents($source) : '';
             // The browser build already includes Tailwind and scans the DOM: drop build-only directives.
             $css = (string) preg_replace(['#/\*.*?\*/#s', '/^\s*@(import\s+["\']tailwindcss["\']|source\s).*$/m'], '', $css);
-            $inline = trim($css);
+            $inlineCache[$theme] = trim($themeCss . "\n\n" . trim($css));
         }
 
+        $inline = $inlineCache[$theme];
         return '<script src="' . self::escape(self::asset('/js/tailwind.js')) . '" data-persist="true"></script>'
             . ($inline !== '' ? "\n    <style type=\"text/tailwindcss\">{$inline}</style>" : '');
     }

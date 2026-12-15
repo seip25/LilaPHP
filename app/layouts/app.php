@@ -28,7 +28,7 @@
     </script>
     <?= \Core\View::tailwind() ?>
 </head>
-<body <?= $bodyAttrs ?> class="min-h-screen bg-white text-zinc-950 antialiased dark:bg-zinc-950 dark:text-zinc-50">
+<body <?= $bodyAttrs ?> class="app-body">
     <?= component('header') ?>
 
     <main class="mx-auto w-full max-w-6xl px-4 py-10 sm:px-6">

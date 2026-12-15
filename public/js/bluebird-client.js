@@ -2472,22 +2472,15 @@ function bluebird(component, options) {
     if (!targetContent) return;
 
     const tabsContainer = targetContent.closest(".tabs") || document.body;
+    const isThemedTabs = tabsContainer.classList.contains("bb-themed-tabs");
     const allTriggers = tabsContainer.querySelectorAll(".tab-trigger, [data-tab-target]");
     const allContents = tabsContainer.querySelectorAll(".tab-content, [data-tab-content]");
-    const activeClasses = [
-      "active",
-      "border-zinc-950",
-      "text-zinc-950",
-      "dark:border-zinc-50",
-      "dark:text-zinc-50",
-    ];
-    const inactiveClasses = [
-      "border-transparent",
-      "text-zinc-500",
-      "hover:text-zinc-900",
-      "dark:text-zinc-400",
-      "dark:hover:text-zinc-100",
-    ];
+    const activeClasses = isThemedTabs
+      ? ["active"]
+      : ["active", "border-zinc-950", "text-zinc-950", "dark:border-zinc-50", "dark:text-zinc-50"];
+    const inactiveClasses = isThemedTabs
+      ? []
+      : ["border-transparent", "text-zinc-500", "hover:text-zinc-900", "dark:text-zinc-400", "dark:hover:text-zinc-100"];
 
     allContents.forEach((c) => {
       c.classList.remove("active", "block");
@@ -2891,7 +2884,7 @@ function initMobileDrawer() {
   if (!drawer) {
     drawer = document.createElement("div");
     drawer.className =
-      "bluebird-drawer fixed top-0 left-0 z-50 h-full w-72 max-w-[82vw] bg-white border-r border-zinc-200 dark:bg-zinc-950 dark:border-zinc-800 p-5 overflow-y-auto transition-transform duration-300 -translate-x-full flex flex-col gap-2 shadow-2xl";
+      "bluebird-drawer app-sidebar fixed top-0 left-0 z-50 h-full w-72 max-w-[82vw] p-5 overflow-y-auto transition-transform duration-300 -translate-x-full flex flex-col gap-2 shadow-2xl";
     document.body.appendChild(drawer);
   }
   drawer.innerHTML = aside.innerHTML;
@@ -2903,7 +2896,7 @@ function initMobileDrawer() {
       toggle = document.createElement("button");
       toggle.type = "button";
       toggle.className =
-        "bluebird-drawer-toggle md:hidden inline-flex items-center justify-center p-2 rounded-md text-zinc-600 hover:text-zinc-950 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:text-zinc-50 dark:hover:bg-zinc-800 transition-colors mr-2 cursor-pointer";
+        "bluebird-drawer-toggle app-nav-btn md:hidden mr-2";
       toggle.innerHTML = '<span class="text-lg leading-none" aria-hidden="true">☰</span>';
       toggle.setAttribute("aria-label", "Toggle navigation menu");
     }
@@ -3431,7 +3424,10 @@ const DEFAULT_SPINNER_SVG =
       html.setAttribute("data-theme", next);
       html.classList.toggle("dark", next === "dark");
       const themeMeta = document.querySelector('meta[name="theme-color"]');
-      if (themeMeta) themeMeta.setAttribute("content", next === "dark" ? "#09090b" : "#ffffff");
+      if (themeMeta) {
+        const isMaterial = document.body?.getAttribute("data-ui-theme") === "material";
+        themeMeta.setAttribute("content", next === "dark" ? (isMaterial ? "#121212" : "#09090b") : (isMaterial ? "#3f51b5" : "#ffffff"));
+      }
       try {
         localStorage.setItem("bluebird-theme", next);
       } catch (err) {}
@@ -4213,7 +4209,10 @@ function initAllDataTables(container = document) {
         document.documentElement.setAttribute("data-theme", savedTheme);
         document.documentElement.classList.toggle("dark", savedTheme === "dark");
         const themeMeta = document.querySelector('meta[name="theme-color"]');
-        if (themeMeta) themeMeta.setAttribute("content", savedTheme === "dark" ? "#09090b" : "#ffffff");
+        if (themeMeta) {
+          const isMaterial = document.body?.getAttribute("data-ui-theme") === "material";
+          themeMeta.setAttribute("content", savedTheme === "dark" ? (isMaterial ? "#121212" : "#09090b") : (isMaterial ? "#3f51b5" : "#ffffff"));
+        }
       }
     } catch (e) {}
   }
@@ -4359,14 +4358,14 @@ class ResponsiveDataTable {
       <section class="w-full">
         ${
           this.options.search
-            ? `<div class="mb-4 flex items-center justify-between"><input type="search" class="datatable-search-input w-full sm:w-72 rounded-md border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-950 placeholder:text-zinc-400 shadow-xs focus:border-zinc-400 focus:outline-none focus:ring-2 focus:ring-zinc-950/10 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-50 dark:placeholder:text-zinc-500 dark:focus:border-zinc-600 dark:focus:ring-zinc-300/15" placeholder="${lang() ? "Buscar..." : "Search..."}" aria-label="Search"/></div>`
+            ? `<div class="mb-4 flex items-center justify-between"><input type="search" class="input datatable-search-input sm:w-72" placeholder="${lang() ? "Buscar..." : "Search..."}" aria-label="Search"/></div>`
             : ""
         }
-        <div class="overflow-x-auto rounded-lg border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-950">
-          <table class="datatable-table w-full text-sm text-left border-collapse hidden"></table>
+        <div class="table-wrap">
+          <table class="table datatable-table hidden"></table>
           <div class="datatable-mobile p-3 space-y-3"></div>
         </div>
-        ${this.options.pagination ? `<nav class="datatable-pagination mt-4 flex items-center justify-center gap-1.5" aria-label="Pagination"></nav>` : ""}
+        ${this.options.pagination ? `<nav class="datatable-pagination pagination" aria-label="Pagination"></nav>` : ""}
       </section>`;
   }
 
@@ -4389,14 +4388,13 @@ class ResponsiveDataTable {
     const table = this.container.querySelector(".datatable-table");
     table.innerHTML = `
       <thead>
-        <tr class="datatable-header border-b border-zinc-200 bg-zinc-50/80 text-xs font-medium text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900/50 dark:text-zinc-400"></tr>
+        <tr class="datatable-header"></tr>
       </thead>
-      <tbody class="datatable-body divide-y divide-zinc-200 bg-white dark:divide-zinc-800 dark:bg-zinc-950"></tbody>`;
+      <tbody class="datatable-body"></tbody>`;
     const headerRow = table.querySelector("thead tr");
     this.options.columns.forEach((column) => {
       const th = document.createElement("th");
       th.scope = "col";
-      th.className = "px-4 py-3 font-medium";
       th.textContent =
         this.options.headerTitles[column.key] || column.title || column.label || column.key;
       headerRow.appendChild(th);
@@ -4404,7 +4402,7 @@ class ResponsiveDataTable {
     if (this.options.edit || this.options.delete) {
       const th = document.createElement("th");
       th.scope = "col";
-      th.className = "px-4 py-3 font-medium text-right";
+      th.className = "text-right";
       th.textContent = lang() ? "Acciones" : "Actions";
       headerRow.appendChild(th);
     }
@@ -4414,15 +4412,14 @@ class ResponsiveDataTable {
     const tbody = table.querySelector("tbody");
     if (paginatedData.length === 0) {
       const colspan = this.options.columns.length + (this.options.edit || this.options.delete ? 1 : 0);
-      tbody.innerHTML = `<tr><td colspan="${colspan}" class="px-4 py-8 text-center text-zinc-500 dark:text-zinc-400">${escapeClientHtml(this.options.emptyText || (lang() ? "Sin resultados" : "No results"))}</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="${colspan}" class="px-4 py-8 text-center opacity-60">${escapeClientHtml(this.options.emptyText || (lang() ? "Sin resultados" : "No results"))}</td></tr>`;
     }
     paginatedData.forEach((item) => {
       const row = document.createElement("tr");
-      row.className = "hover:bg-zinc-50 dark:hover:bg-zinc-900/50 transition-colors";
       this.options.columns.forEach((column) => {
         const td = document.createElement("td");
         const isNumeric = column.numeric || typeof item[column.key] === "number";
-        td.className = `px-4 py-3 text-zinc-900 dark:text-zinc-100 ${isNumeric ? "font-mono tabular-nums" : ""}`;
+        if (isNumeric) td.className = "font-mono tabular-nums";
         const value = item[column.key];
         if (typeof column.render === "function") {
           const rendered = column.render(value, item);
@@ -4440,14 +4437,13 @@ class ResponsiveDataTable {
       });
       if (this.options.edit || this.options.delete) {
         const td = document.createElement("td");
-        td.className = "px-4 py-3 text-zinc-900 dark:text-zinc-100";
         const actionsDiv = document.createElement("div");
         actionsDiv.className = "flex items-center justify-end gap-2";
         if (this.options.edit) {
           const btn = document.createElement("button");
           btn.type = "button";
-          btn.className =
-            "px-2.5 py-1 text-xs font-medium rounded-md border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-100 hover:text-zinc-950 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-zinc-50 transition-colors cursor-pointer";
+          btn.className = "btn btn-sm btn-outline";
+          btn.setAttribute("data-mdl-ripple", "true");
           btn.textContent = lang() ? "Editar" : "Edit";
           btn.onclick = (e) => this.handleAction("edit", e, item);
           actionsDiv.appendChild(btn);
@@ -4455,8 +4451,8 @@ class ResponsiveDataTable {
         if (this.options.delete) {
           const btn = document.createElement("button");
           btn.type = "button";
-          btn.className =
-            "px-2.5 py-1 text-xs font-medium rounded-md border border-rose-200 bg-rose-50 text-rose-600 hover:border-rose-300 hover:bg-rose-100 dark:border-rose-900/60 dark:bg-rose-950/50 dark:text-rose-400 dark:hover:border-rose-800 dark:hover:bg-rose-950/80 transition-colors cursor-pointer";
+          btn.className = "btn btn-sm btn-soft-danger";
+          btn.setAttribute("data-mdl-ripple", "true");
           btn.textContent = lang() ? "Eliminar" : "Delete";
           btn.onclick = (e) => this.handleAction("delete", e, item);
           actionsDiv.appendChild(btn);
@@ -4472,17 +4468,17 @@ class ResponsiveDataTable {
     const mobileView = this.container.querySelector(".datatable-mobile");
     mobileView.innerHTML = "";
     if (this.filteredData.length === 0) {
-      mobileView.innerHTML = `<p class="py-8 text-center text-sm text-zinc-500 dark:text-zinc-400">${escapeClientHtml(this.options.emptyText || (lang() ? "Sin resultados" : "No results"))}</p>`;
+      mobileView.innerHTML = `<p class="py-8 text-center text-sm opacity-60">${escapeClientHtml(this.options.emptyText || (lang() ? "Sin resultados" : "No results"))}</p>`;
     }
     const startIndex = (this.currentPage - 1) * this.options.rowsPerPage;
     const endIndex = startIndex + this.options.rowsPerPage;
     const paginatedData = this.filteredData.slice(startIndex, endIndex);
     paginatedData.forEach((item) => {
       const card = document.createElement("article");
-      card.className = "rounded-lg border border-zinc-200 bg-white p-4 mb-3 shadow-xs dark:border-zinc-800 dark:bg-zinc-950";
+      card.className = "card p-4 mb-3";
       const summary = document.createElement("h3");
       summary.className =
-        "flex items-center justify-between font-medium text-zinc-950 mb-3 pb-2 border-b border-zinc-200 dark:text-zinc-50 dark:border-zinc-800";
+        "flex items-center justify-between font-medium mb-3 pb-2 border-b border-current/15";
       this.options.summaryFields.forEach((fieldKey) => {
         const value = item[fieldKey];
         summary.innerHTML += `<span>${escapeClientHtml(value !== undefined && value !== null ? value : "-")}</span>`;
@@ -4493,13 +4489,13 @@ class ResponsiveDataTable {
       this.options.columns.forEach((column) => {
         if (this.options.summaryFields.includes(column.key)) return;
         const dt = document.createElement("dt");
-        dt.className = "text-xs font-medium text-zinc-500 dark:text-zinc-400";
+        dt.className = "text-xs font-medium opacity-70";
         dt.textContent =
           this.options.headerTitles[column.key] || column.title || column.label || column.key;
         const dd = document.createElement("dd");
         const cellValue = item[column.key];
         const isNumeric = column.numeric || typeof cellValue === "number";
-        dd.className = `text-zinc-900 dark:text-zinc-100 mb-1 ${isNumeric ? "font-mono tabular-nums" : ""}`;
+        dd.className = `mb-1 ${isNumeric ? "font-mono tabular-nums" : ""}`;
         if (typeof column.render === "function") {
           const rendered = column.render(cellValue, item);
           if (column.raw || column.html) {
@@ -4518,12 +4514,12 @@ class ResponsiveDataTable {
       card.appendChild(details);
       if (this.options.edit || this.options.delete) {
         const actions = document.createElement("div");
-        actions.className = "flex items-center gap-2 justify-end pt-3 border-t border-zinc-200 dark:border-zinc-800";
+        actions.className = "flex items-center gap-2 justify-end pt-3 border-t border-current/15";
         if (this.options.edit) {
           const btn = document.createElement("button");
           btn.type = "button";
-          btn.className =
-            "px-2.5 py-1 text-xs font-medium rounded-md border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-100 hover:text-zinc-950 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-zinc-50 transition-colors cursor-pointer";
+          btn.className = "btn btn-sm btn-outline";
+          btn.setAttribute("data-mdl-ripple", "true");
           btn.textContent = lang() ? "Editar" : "Edit";
           btn.onclick = (e) => this.handleAction("edit", e, item);
           actions.appendChild(btn);
@@ -4531,8 +4527,8 @@ class ResponsiveDataTable {
         if (this.options.delete) {
           const btn = document.createElement("button");
           btn.type = "button";
-          btn.className =
-            "px-2.5 py-1 text-xs font-medium rounded-md border border-rose-200 bg-rose-50 text-rose-600 hover:border-rose-300 hover:bg-rose-100 dark:border-rose-900/60 dark:bg-rose-950/50 dark:text-rose-400 dark:hover:border-rose-800 dark:hover:bg-rose-950/80 transition-colors cursor-pointer";
+          btn.className = "btn btn-sm btn-soft-danger";
+          btn.setAttribute("data-mdl-ripple", "true");
           btn.textContent = lang() ? "Eliminar" : "Delete";
           btn.onclick = (e) => this.handleAction("delete", e, item);
           actions.appendChild(btn);
@@ -4549,10 +4545,8 @@ class ResponsiveDataTable {
     pagination.innerHTML = "";
     const pageCount = Math.ceil(this.filteredData.length / this.options.rowsPerPage);
     if (pageCount <= 1) return;
-    const baseClass =
-      "px-3 py-1.5 text-xs font-medium rounded-md border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-100 disabled:opacity-40 disabled:pointer-events-none dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-300 dark:hover:bg-zinc-800 transition-colors cursor-pointer";
-    const activeClass =
-      "px-3 py-1.5 text-xs font-medium rounded-md border border-zinc-900 bg-zinc-900 text-zinc-50 dark:border-zinc-50 dark:bg-zinc-50 dark:text-zinc-900";
+    const baseClass = "page-link";
+    const activeClass = "page-link is-active";
     const prevButton = document.createElement("button");
     prevButton.textContent = "«";
     prevButton.className = baseClass;
@@ -4706,4 +4700,31 @@ if (typeof window !== "undefined") {
   window.lang = lang;
   window.Bluebird.showFieldErrors = showFieldErrors;
   window.Bluebird.clearFieldErrors = clearFieldErrors;
+}
+
+// Material Design ripple effect (active only when body[data-ui-theme="material"])
+if (typeof document !== "undefined" && !window.__BLUEBIRD_RIPPLE_BOUND__) {
+  window.__BLUEBIRD_RIPPLE_BOUND__ = true;
+  document.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0) return;
+    if (document.body?.getAttribute("data-ui-theme") !== "material") return;
+    if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+    const target = event.target.closest(".btn:not(.no-ripple), [data-mdl-ripple]");
+    if (!target || target.disabled || target.classList.contains("disabled")) return;
+
+    const rect = target.getBoundingClientRect();
+    const size = Math.max(rect.width, rect.height);
+    if (!size) return;
+
+    const wave = document.createElement("span");
+    wave.className = "mdl-ripple-wave";
+    wave.style.width = `${size}px`;
+    wave.style.height = `${size}px`;
+    wave.style.left = `${event.clientX - rect.left - size / 2}px`;
+    wave.style.top = `${event.clientY - rect.top - size / 2}px`;
+
+    target.appendChild(wave);
+    wave.addEventListener("animationend", () => wave.remove(), { once: true });
+  });
 }

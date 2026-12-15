@@ -28,6 +28,7 @@ class Config
     public static string $APP_URL = 'http://localhost:8000';
     public static string $APP_LANG = 'es';
     public static string $APP_MODE = 'web';
+    public static string $UI_THEME = 'material';
     public static string $HOST = '127.0.0.1';
     public static int $PORT = 8000;
 
@@ -110,7 +111,7 @@ class Config
                 $vars[$key] = self::castValue($real);
             }
         }
-        foreach (['APP_MODE', 'DATA_DIR', 'PORT', 'HOST', 'APP_ENV', 'APP_DEBUG', 'DESKTOP_TOKEN', 'DB_FILE', 'APP_URL'] as $key) {
+        foreach (['APP_MODE', 'UI_THEME', 'DATA_DIR', 'PORT', 'HOST', 'APP_ENV', 'APP_DEBUG', 'DESKTOP_TOKEN', 'DB_FILE', 'APP_URL'] as $key) {
             $real = getenv($key);
             if ($real !== false && $real !== '' && !array_key_exists($key, $vars)) {
                 $vars[$key] = self::castValue($real);
@@ -261,6 +262,8 @@ class Config
         self::$APP_URL = rtrim($str('APP_URL', 'http://localhost:8000'), '/');
         self::$APP_LANG = $str('APP_LANG', $str('LANG_DEFAULT', 'es'));
         self::$APP_MODE = strtolower($str('APP_MODE', 'web'));
+        $uiTheme = strtolower(trim($str('UI_THEME', 'material')));
+        self::$UI_THEME = in_array($uiTheme, ['material', 'shadcn'], true) ? $uiTheme : 'material';
         self::$HOST = $str('HOST', '127.0.0.1');
         self::$PORT = (int) ($e['PORT'] ?? $e['HTTP_PORT'] ?? 8000);
 

@@ -58,6 +58,7 @@ CSRF applies to unsafe verbs when the request carries the session cookie and no 
 
 - `Core\UI` returns HTML strings wired to `bluebird-client.js` (`UI::form`, `input`, `button`, `datatable`,
   `modal`, `drawer`, `tabs`, `carousel`, `card`, `stat`, `alert`, `badge`, `pagination`, `empty`). Escape text with `e()`.
+- **Themes (`Config::$UI_THEME` / `.env` `UI_THEME`)**: `material` (default, `_core/assets/themes/material.css` with Indigo/Pink, elevations, underlined inputs & Bluebird ripple) or `shadcn` (`_core/assets/themes/shadcn.css`, zinc monochrome). Both define semantic Tailwind `@layer components` classes (`.btn`, `.btn-primary`, `.input`, `.select`, `.card`, `.table`, etc.) injected by `View::tailwind()` and `CssBuild`, overridable by Tailwind utilities.
 - Client protocol headers: `X-Bluebird-Client-Router`, `X-Bluebird-Layout`, `X-Bluebird-Partial`,
   `X-Bluebird-Action`, `X-Bluebird-Prefetch`; server answers `X-Bluebird-Redirect` for SPA redirects.
 - Field errors: server JSON `{errors: {field: [msg]}}` → client fills `[data-bb-error-for="field"]`
@@ -110,3 +111,11 @@ No Docker. Two workflows:
 - User-facing messages default to Spanish; use `Config::$APP_LANG` (`es`/`en`/`pt-br`) when adding text.
 - Keep it KISS: no new runtime dependencies in `_core/`.
 - After changes: `php -l` on edited files, run `php cli.php dev` and exercise pages, actions and `/api/*`.
+
+## AI Skills (`.agents/skills/`)
+
+Detailed, task-focused skills live under `.agents/skills/` (loaded on demand by Antigravity, Claude Code, Codex, Cursor, and Gemini CLI; copied into new Composer projects by `lila init`):
+- `lilaphp-app`: pages, server actions, `<x-*>`, `app/ui/`, REST APIs/webhooks, models, `TableQuery`, CSV export, and React + Vite islands.
+- `lilaphp-auth-admin`: login/profile 2FA (`Core\Otp`), RBAC (`Auth::can`), and the `/admin` panel (`admin:init`, `admin:create`, `Core\Admin`).
+- `lilaphp-desktop`: Desktop v2 (`desktop/.secrets`, `desktop/routes.php`, `desktop/pages/`, `desktop_include()`, `desktop/seed.php`, `manual.md`/`about.md`, offline Vite builds).
+- `lilaphp-deploy`: Remote SSH (`deploy:init`/`push`/`rollback`) and local VPS (`deploy:setup`/`update`) with FrankenPHP or PHP-FPM `ondemand`.

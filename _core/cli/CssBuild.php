@@ -32,10 +32,41 @@ class CssBuild extends Command
         }
         @mkdir(dirname($output), 0775, true);
 
-        $cmd = escapeshellarg($binary) . ' -i ' . escapeshellarg($input) . ' -o ' . escapeshellarg($output)
+        $buildInput = $input;
+        $tempEntry = null;
+        $themeFile = \Core\View::themeCssPath();
+        if ($themeFile !== null) {
+            $tempEntry = Config::storage('cache/lila-css-entry.css');
+            @mkdir(dirname($tempEntry), 0775, true);
+            $userCss = (string) file_get_contents($input);
+            $inputDir = dirname($input);
+            $entryDir = dirname($tempEntry);
+
+            // Rewrite relative @source paths from user's CSS dir to absolute paths so Tailwind CLI scans cleanly.
+            $userCss = (string) preg_replace_callback(
+                '/(@source\s+["\'])([^"\']+)(["\']\s*;)/m',
+                static function (array $m) use ($inputDir): string {
+                    $resolved = realpath($inputDir . DIRECTORY_SEPARATOR . $m[2]);
+                    if ($resolved === false) {
+                        return $m[0];
+                    }
+                    return $m[1] . str_replace('\\', '/', $resolved) . $m[3];
+                },
+                $userCss
+            );
+            $userBody = trim((string) preg_replace('/^\s*@import\s+["\']tailwindcss["\'];\s*$/m', '', $userCss));
+            $themeCss = trim((string) file_get_contents($themeFile));
+            file_put_contents($tempEntry, "@import \"tailwindcss\";\n\n{$themeCss}\n\n{$userBody}\n");
+            $buildInput = $tempEntry;
+        }
+
+        $cmd = escapeshellarg($binary) . ' -i ' . escapeshellarg($buildInput) . ' -o ' . escapeshellarg($output)
             . ($this->hasFlag($args, 'watch') ? ' --watch' : ' --minify');
 
         $code = $this->execShell('cd ' . escapeshellarg(Config::$DIR_PROJECT) . ' && ' . $cmd);
+        if ($tempEntry !== null && !$this->hasFlag($args, 'watch')) {
+            @unlink($tempEntry);
+        }
         if ($code === 0 && !$this->hasFlag($args, 'watch')) {
             $this->success('public/css/app.css (' . round(filesize($output) / 1024, 1) . ' KB)');
         }

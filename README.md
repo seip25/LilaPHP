@@ -69,11 +69,12 @@ La primera vez `dev` crea `.env`, `APP_KEY`, la base SQLite y las tablas. Abrí 
 | **Páginas y UI** | `app/pages/**.php` (`[id]`, `[...slug]`), `page()`/`action()` + `app/ui/{layouts,components,assets}` (compatible con `app/{layouts,components,assets}`) |
 | **Rutas y APIs** | `app/routes/**.php` mapeado 1:1 (`routes/api/v1/products.php` → `/api/v1/products`, `routes/webhooks/`), 405 automático |
 | **SPA sin JS + React** | `bluebird-client.js` (prefetch, toasts Top Layer, drawer auto) + soporte opcional **React + Vite** (`<x-react>`, `react:init`) |
-| **Componentes `<x-*>`** | `<x-form>`, `<x-input>`, `<x-select>`, `<x-button>`, `<x-card>`, `<x-modal>`, `<x-datatable>`... precompilados y cacheados |
+| **Componentes `<x-*>` y temas** | `<x-form>`, `<x-input>`, `<x-select>`, `<x-button>`, `<x-card>`, `<x-modal>`, `<x-datatable>`... con tema **Material Design** por defecto o **Shadcn** (`UI_THEME`) y clases semánticas (`.btn`, `.card`, `.input`) |
 | **Base de datos y CSV** | SQLite (WAL), MySQL/PgSQL, `migrate --plan`, `LILA_AUTO_MIGRATE`, `TableQuery` y `Export::csv` seguro |
 | **Seguridad, 2FA y Admin** | CSRF, throttle, **2FA TOTP en `/profile` y `/login`**, panel `/admin` (`admin:init`, `admin:create`, métricas y caché), **SMTP (`Core\Mail`)**, JWT |
 | **Deploy VPS** | `deploy:init` + `deploy:push` desde Windows/Mac/Linux (**FrankenPHP** o **PHP-FPM `ondemand`**), `--ssh-key`, `--no-certbot`, rollback |
 | **Escritorio v2** | `desktop:init` + `desktop:dev` + `desktop:build`: `desktop/.secrets` (nunca `.env`), `routes.php`, `desktop/pages/`, `desktop/database/`, `manual.md` y `about.md` |
+| **Soporte IA nativo** | `AGENTS.md` + 4 skills en `.agents/skills/` (`lilaphp-app`, `lilaphp-auth-admin`, `lilaphp-desktop`, `lilaphp-deploy`), copiados automáticamente por `lila init` |
 | **Binario** | `php cli.php build:binary`: FrankenPHP embed (runtime + app en un archivo) |
 
 ## Estructura (proyecto creado con `lila init`)
@@ -94,7 +95,7 @@ cli.php             php cli.php help (o vendor/bin/lila)
 ## Comandos
 
 ```bash
-vendor/bin/lila init                              # scaffold minimalista (--auth=none|login|full --react)
+vendor/bin/lila init                              # scaffold minimalista (--auth=none|login|full --theme=material|shadcn --react [--no-ai])
 php cli.php admin:init                            # agrega panel /admin (métricas, purge caché, modelos)
 php cli.php admin:create                          # crea usuario admin y verifica 2FA TOTP en consola
 php cli.php dev                                   # desarrollo con hot reload
