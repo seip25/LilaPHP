@@ -69,9 +69,12 @@ class Desktop
 
         $file = Config::$DIR_PROJECT . '/desktop/desktop.json';
         if (is_file($file)) {
-            $parsed = json_decode((string) file_get_contents($file), true);
+            // Strip a UTF-8 BOM (PowerShell 5.1 / some editors add it): json_decode() fails on it.
+            $parsed = json_decode((string) preg_replace('/^\xEF\xBB\xBF/', '', (string) file_get_contents($file)), true);
             if (is_array($parsed)) {
                 $defaults = array_merge($defaults, $parsed);
+            } else {
+                Logger::error('desktop/desktop.json is not valid JSON: ' . json_last_error_msg());
             }
         }
 
@@ -493,7 +496,7 @@ class Desktop
     }
 
     /**
-     * Runs `desktop/seed.php` once per DATA_DIR after migrations.
+     * Runs `desktop/seed.php` once per database (flag stored in `lila_desktop_meta`) after migrations.
      */
     public static function autoSeedOnce(): bool
     {
@@ -504,17 +507,26 @@ class Desktop
         if (!is_file($seedFile)) {
             return false;
         }
-        $marker = Config::storage('.desktop_seeded');
-        if (is_file($marker)) {
-            return false;
-        }
         try {
-            (static function (string $__file): void {
-                require $__file;
-            })($seedFile);
-            @mkdir(dirname($marker), 0775, true);
-            @file_put_contents($marker, date('c'));
-            return true;
+            // The "seeded" flag lives inside the database itself, so deleting desktop/database/desktop.sqlite
+            // (or the AppData DB) to start over seeds again, while an existing database is never seeded twice.
+            Database::query('CREATE TABLE IF NOT EXISTS lila_desktop_meta (meta_key VARCHAR(64) PRIMARY KEY, meta_value TEXT)');
+            if (Database::fetchColumn('SELECT meta_value FROM lila_desktop_meta WHERE meta_key = ?', ['seeded']) !== false) {
+                return false;
+            }
+            $legacyMarker = Config::storage('.desktop_seeded');
+            $seeded = !is_file($legacyMarker); // pre-2.3.3 installs: already seeded, only record it in the DB
+            // One transaction: a seed that fails halfway leaves no partial rows and is retried on next start.
+            Database::transaction(static function () use ($seeded, $seedFile): void {
+                if ($seeded) {
+                    (static function (string $__file): void {
+                        require $__file;
+                    })($seedFile);
+                }
+                Database::insert('lila_desktop_meta', ['meta_key' => 'seeded', 'meta_value' => date('c')]);
+            });
+            @unlink($legacyMarker);
+            return $seeded;
         } catch (\Throwable $e) {
             Logger::error('Desktop seed failed: ' . $e->getMessage());
             return false;

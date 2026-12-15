@@ -48,11 +48,30 @@ class DesktopInit extends Command
         $slug = strtolower(trim((string) preg_replace('/[^a-z0-9]+/i', '-', $name), '-')) ?: 'lilaapp';
 
         $this->banner('desktop:init (app)');
-        if (is_file($root . '/desktop.json') && !$force && !$this->confirm(
-            $this->t('desktop/ ya existe. ¿Sobrescribir archivos de escritorio?', 'desktop/ already exists. Overwrite desktop files?'),
-            false
-        )) {
-            $this->info($this->t('Sin cambios.', 'No changes.'));
+        // desktop:dev keeps the browser profile, logs, sessions and a .secrets copy in desktop/.data/: never commit it.
+        $gitignore = Config::$DIR_PROJECT . '/.gitignore';
+        if (is_file($gitignore) && !preg_match('#^/?desktop/\.data/?$#m', (string) file_get_contents($gitignore))) {
+            file_put_contents($gitignore, rtrim((string) file_get_contents($gitignore)) . "\ndesktop/.data/\n");
+            $this->success('.gitignore (desktop/.data/)');
+        }
+        $exists = is_file($root . '/desktop.json');
+        if ($exists && !$force) {
+            // Re-running on an existing project only refreshes framework-owned files (launcher.php, README.md),
+            // so upgrading LilaPHP never overwrites desktop.json, .secrets, seed.php, routes.php, manual.md...
+            if (!$this->confirm($this->t(
+                'desktop/ ya existe. ¿Actualizar launcher.php y README.md a esta versión de LilaPHP? (tu configuración no se toca; usá --force para regenerar todo)',
+                'desktop/ already exists. Refresh launcher.php and README.md to this LilaPHP version? (your config is kept; use --force to regenerate everything)'
+            ), true)) {
+                $this->info($this->t('Sin cambios.', 'No changes.'));
+                return 0;
+            }
+            $cfg = Desktop::config();
+            $name = (string) ($cfg['name'] ?? $name);
+            $slug = (string) ($cfg['slug'] ?? $slug);
+            foreach (['launcher.php' => $this->launcherScript(), 'README.md' => $this->appReadme($name, $slug)] as $rel => $content) {
+                file_put_contents("{$root}/{$rel}", str_replace("\r\n", "\n", $content));
+                $this->success("desktop/{$rel}");
+            }
             return 0;
         }
 
@@ -60,11 +79,19 @@ class DesktopInit extends Command
             ? true
             : $this->confirm($this->t('¿Activar auto-login local en 127.0.0.1 (ideal para apps offline)?', 'Enable local auto-login on 127.0.0.1 (ideal for offline apps)?'), false);
 
-        $startDefault = (string) ($this->option($args, 'start') ?: ($autoLogin ? '/dashboard' : '/'));
-        $startUrl = $this->ask($this->t('Ruta inicial al abrir la ventana', 'Start URL when opening window'), $startDefault);
-        if (!str_starts_with($startUrl, '/')) {
-            $startUrl = '/' . $startUrl;
+        $startOpt = $this->option($args, 'start');
+        $startUrl = is_string($startOpt) && $startOpt !== ''
+            ? $startOpt
+            : $this->ask($this->t('Ruta inicial al abrir la ventana', 'Start URL when opening window'), $autoLogin ? '/dashboard' : '/');
+        // Git Bash (MSYS) rewrites `--start=/x` into `C:/Program Files/Git/x`: undo it.
+        if (preg_match('#^/?[A-Za-z]:[/\\\\].*?/Git(/.*)?$#i', $startUrl, $m)) {
+            $this->warning($this->t(
+                "Git Bash convirtió la ruta en \"{$startUrl}\". Usá --start=//x o MSYS_NO_PATHCONV=1; se usa \"" . ($m[1] ?? '/') . '".',
+                "Git Bash rewrote the path to \"{$startUrl}\". Use --start=//x or MSYS_NO_PATHCONV=1; using \"" . ($m[1] ?? '/') . '".'
+            ));
+            $startUrl = $m[1] ?? '/';
         }
+        $startUrl = '/' . ltrim($startUrl, '/');
 
         $updateUrl = (string) ($this->option($args, 'update-url') ?: $this->ask(
             $this->t('URL de manifest latest.json para updates (opcional)', 'Optional latest.json update manifest URL'),
@@ -219,7 +246,16 @@ class DesktopInit extends Command
 
         // Write sanitized desktop/.secrets (NEVER copy web .env or server credentials)
         $secretsSource = is_file($project . '/desktop/.secrets') ? $project . '/desktop/.secrets' : Config::envFile();
-        $secrets = Desktop::buildSafeSecrets($secretsSource, ['APP_MODE' => 'desktop', 'APP_ENV' => 'production', 'APP_DEBUG' => 'false']);
+        $overrides = ['APP_MODE' => 'desktop', 'APP_ENV' => 'production', 'APP_DEBUG' => 'false'];
+        // Keep the APP_KEY of desktop/.secrets stable across builds: a new key per release would break
+        // Security::encrypt() data, JWTs and OTP recovery codes already stored on users' PCs after an update.
+        if ($secretsSource !== Config::envFile()) {
+            $desktopKey = (string) (Config::parseEnvFile($secretsSource)['APP_KEY'] ?? '');
+            if ($desktopKey !== '') {
+                $overrides['APP_KEY'] = $desktopKey;
+            }
+        }
+        $secrets = Desktop::buildSafeSecrets($secretsSource, $overrides);
         @mkdir($appOut . '/desktop', 0775, true);
         file_put_contents($appOut . '/desktop/.secrets', str_replace("\r\n", "\n", $secrets));
         @unlink($appOut . '/.env');
@@ -325,7 +361,15 @@ $publicDir = $appDir . DIRECTORY_SEPARATOR . 'public';
 $isDev = in_array('--dev', $argv ?? [], true);
 
 $cfgFile = __DIR__ . DIRECTORY_SEPARATOR . 'desktop.json';
-$cfg = is_file($cfgFile) ? (json_decode((string) file_get_contents($cfgFile), true) ?: []) : [];
+$cfg = [];
+if (is_file($cfgFile)) {
+    // Strip a UTF-8 BOM; an unreadable desktop.json must never silently switch to another data folder.
+    $cfg = json_decode((string) preg_replace('/^\xEF\xBB\xBF/', '', (string) file_get_contents($cfgFile)), true);
+    if (!is_array($cfg)) {
+        fwrite(STDERR, "Invalid desktop/desktop.json: " . json_last_error_msg() . "\n");
+        exit(1);
+    }
+}
 
 $name = (string) ($cfg['name'] ?? 'LilaApp');
 $slug = (string) ($cfg['slug'] ?? (strtolower(trim((string) preg_replace('/[^a-z0-9]+/i', '-', $name), '-')) ?: 'lilaapp'));
@@ -358,20 +402,111 @@ foreach (['database', 'backups', 'logs', 'sessions', 'cache', 'uploads', 'browse
     }
 }
 
-$ctx = stream_context_create(['http' => ['timeout' => 1, 'ignore_errors' => true]]);
+// Every request (ping included) must carry the desktop token: Security::guardDesktop() answers 401 otherwise.
+$ping = static function (int $port, string $token): bool {
+    $ctx = stream_context_create(['http' => [
+        'timeout' => 1,
+        'ignore_errors' => true,
+        'header' => "X-Desktop-Token: {$token}\r\n",
+    ]]);
+    $pong = @file_get_contents("http://127.0.0.1:{$port}/_lila/ping", false, $ctx);
+    return is_string($pong) && str_contains($pong, '"ok"');
+};
 
-// Single-instance reuse: if a running server responds on desktop.lock, focus/open it instead of spawning another
+// Locate Edge / Chrome / Chromium
+$candidates = [];
+if (PHP_OS_FAMILY === 'Windows') {
+    $pf = getenv('ProgramFiles') ?: 'C:\\Program Files';
+    $pf86 = getenv('ProgramFiles(x86)') ?: 'C:\\Program Files (x86)';
+    $local = getenv('LOCALAPPDATA') ?: '';
+    $edge = [
+        "{$pf86}\\Microsoft\\Edge\\Application\\msedge.exe",
+        "{$pf}\\Microsoft\\Edge\\Application\\msedge.exe",
+        "{$local}\\Microsoft\\Edge\\Application\\msedge.exe",
+    ];
+    $chrome = [
+        "{$pf}\\Google\\Chrome\\Application\\chrome.exe",
+        "{$pf86}\\Google\\Chrome\\Application\\chrome.exe",
+        "{$local}\\Google\\Chrome\\Application\\chrome.exe",
+        "{$pf}\\BraveSoftware\\Brave-Browser\\Application\\brave.exe",
+    ];
+    $candidates = $preferredBrowser === 'chrome' ? array_merge($chrome, $edge) : array_merge($edge, $chrome);
+} elseif (PHP_OS_FAMILY === 'Darwin') {
+    $candidates = [
+        '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
+        '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+        '/Applications/Chromium.app/Contents/MacOS/Chromium',
+    ];
+} else {
+    foreach (['microsoft-edge', 'google-chrome', 'chromium', 'chromium-browser'] as $bin) {
+        $found = trim((string) @shell_exec('command -v ' . escapeshellarg($bin) . ' 2>/dev/null'));
+        if ($found !== '') {
+            $candidates[] = $found;
+        }
+    }
+}
+
+$browser = null;
+foreach ($candidates as $path) {
+    if ($path !== '' && is_file($path)) {
+        $browser = $path;
+        break;
+    }
+}
+
+$profileDir = $dataDir . DIRECTORY_SEPARATOR . 'browser-profile';
+$null = PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null';
+$openWindow = static function (string $url) use ($browser, $profileDir, $width, $height, $appDir, $null) {
+    return proc_open(
+        [
+            $browser,
+            "--app={$url}",
+            "--user-data-dir={$profileDir}",
+            "--window-size={$width},{$height}",
+            '--new-window',
+            '--no-first-run',
+            '--no-default-browser-check',
+        ],
+        [0 => ['file', $null, 'r'], 1 => ['file', $null, 'w'], 2 => ['file', $null, 'w']],
+        $bPipes,
+        $appDir
+    );
+};
+
+// True while a Chromium process still owns the isolated profile (window open).
+$profileInUse = static function () use ($profileDir): bool {
+    if (PHP_OS_FAMILY === 'Windows') {
+        $lock = $profileDir . DIRECTORY_SEPARATOR . 'lockfile';
+        if (!is_file($lock)) {
+            return false;
+        }
+        // Chromium holds `lockfile` with FILE_SHARE_READ + DELETE_ON_CLOSE: a write open fails while it runs.
+        $h = @fopen($lock, 'a');
+        if ($h === false) {
+            return true;
+        }
+        fclose($h);
+        return false;
+    }
+    return is_link($profileDir . '/SingletonLock') || is_file($profileDir . '/SingletonLock');
+};
+
+// Single-instance reuse: if a running server responds on desktop.lock, open a window on it instead of spawning another
 $lockFile = $dataDir . DIRECTORY_SEPARATOR . 'desktop.lock';
 if (is_file($lockFile)) {
     $lock = json_decode((string) @file_get_contents($lockFile), true);
-    if (is_array($lock) && !empty($lock['port']) && !empty($lock['token'])) {
-        $existingPong = @file_get_contents('http://127.0.0.1:' . (int) $lock['port'] . '/_lila/ping', false, $ctx);
-        if (is_string($existingPong) && str_contains($existingPong, '"ok"')) {
-            $sep = str_contains($startUrl, '?') ? '&' : '?';
-            $reuseUrl = 'http://127.0.0.1:' . (int) $lock['port'] . "{$startUrl}{$sep}_desktop_token=" . $lock['token'];
+    if (is_array($lock) && !empty($lock['port']) && !empty($lock['token']) && $ping((int) $lock['port'], (string) $lock['token'])) {
+        $sep = str_contains($startUrl, '?') ? '&' : '?';
+        $reuseUrl = 'http://127.0.0.1:' . (int) $lock['port'] . "{$startUrl}{$sep}_desktop_token=" . $lock['token'];
+        if ($browser !== null) {
+            $proc = $openWindow($reuseUrl);
+            if (is_resource($proc)) {
+                proc_close($proc);
+            }
+        } else {
             fwrite(STDOUT, "Existing desktop instance active: {$reuseUrl}\n");
-            exit(0);
         }
+        exit(0);
     }
     @unlink($lockFile);
 }
@@ -475,8 +610,7 @@ register_shutdown_function($shutdown);
 // Wait for server /_lila/ping
 $ready = false;
 for ($i = 0; $i < 80; $i++) {
-    $pong = @file_get_contents("http://127.0.0.1:{$port}/_lila/ping", false, $ctx);
-    if (is_string($pong) && str_contains($pong, '"ok"')) {
+    if ($ping($port, $token)) {
         $ready = true;
         break;
     }
@@ -496,47 +630,6 @@ if (!$ready) {
 $sep = str_contains($startUrl, '?') ? '&' : '?';
 $launchUrl = "http://127.0.0.1:{$port}{$startUrl}{$sep}_desktop_token={$token}";
 
-// Locate Edge / Chrome / Chromium
-$candidates = [];
-if (PHP_OS_FAMILY === 'Windows') {
-    $pf = getenv('ProgramFiles') ?: 'C:\\Program Files';
-    $pf86 = getenv('ProgramFiles(x86)') ?: 'C:\\Program Files (x86)';
-    $local = getenv('LOCALAPPDATA') ?: '';
-    $edge = [
-        "{$pf86}\\Microsoft\\Edge\\Application\\msedge.exe",
-        "{$pf}\\Microsoft\\Edge\\Application\\msedge.exe",
-        "{$local}\\Microsoft\\Edge\\Application\\msedge.exe",
-    ];
-    $chrome = [
-        "{$pf}\\Google\\Chrome\\Application\\chrome.exe",
-        "{$pf86}\\Google\\Chrome\\Application\\chrome.exe",
-        "{$local}\\Google\\Chrome\\Application\\chrome.exe",
-        "{$pf}\\BraveSoftware\\Brave-Browser\\Application\\brave.exe",
-    ];
-    $candidates = $preferredBrowser === 'chrome' ? array_merge($chrome, $edge) : array_merge($edge, $chrome);
-} elseif (PHP_OS_FAMILY === 'Darwin') {
-    $candidates = [
-        '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
-        '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-        '/Applications/Chromium.app/Contents/MacOS/Chromium',
-    ];
-} else {
-    foreach (['microsoft-edge', 'google-chrome', 'chromium', 'chromium-browser'] as $bin) {
-        $found = trim((string) @shell_exec('command -v ' . escapeshellarg($bin) . ' 2>/dev/null'));
-        if ($found !== '') {
-            $candidates[] = $found;
-        }
-    }
-}
-
-$browser = null;
-foreach ($candidates as $path) {
-    if ($path !== '' && is_file($path)) {
-        $browser = $path;
-        break;
-    }
-}
-
 if ($browser === null) {
     fwrite(STDOUT, "Open in browser: {$launchUrl}\nPress Ctrl+C to quit.\n");
     while (true) {
@@ -550,28 +643,20 @@ if ($browser === null) {
     exit(0);
 }
 
-$profileDir = $dataDir . DIRECTORY_SEPARATOR . 'browser-profile';
-$browserProc = proc_open(
-    [
-        $browser,
-        "--app={$launchUrl}",
-        "--user-data-dir={$profileDir}",
-        "--window-size={$width},{$height}",
-        '--new-window',
-        '--no-first-run',
-        '--no-default-browser-check',
-    ],
-    [
-        0 => ['file', PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null', 'r'],
-        1 => ['file', PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null', 'w'],
-        2 => ['file', PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null', 'w'],
-    ],
-    $bPipes,
-    $appDir
-);
-
+$browserProc = $openWindow($launchUrl);
 if (is_resource($browserProc)) {
     proc_close($browserProc);
+}
+
+// Chromium may hand the window to an already-running process of the same profile and exit at once:
+// keep the PHP server alive until the profile is released (all app windows closed).
+sleep(1);
+while ($profileInUse()) {
+    $st = proc_get_status($serverProc);
+    if (empty($st['running'])) {
+        break;
+    }
+    sleep(1);
 }
 
 $shutdown();
@@ -774,14 +859,16 @@ MD . "\n";
 
     private function copyAppForDesktop(string $from, string $to): void
     {
-        $excludeTop = ['.git', '.github', 'node_modules', 'deploy', 'build', 'dist', '.idea', '.vscode'];
+        // Dev-only folders/files never ship inside the installed desktop app.
+        $excludeTop = ['.git', '.github', 'node_modules', 'deploy', 'build', 'dist', '.idea', '.vscode', '.agents', '.claude', '.cursor', 'tests'];
+        $excludeFiles = ['AGENTS.md', 'CLAUDE.md', 'GEMINI.md', '.env_example', '.gitignore', '.gitattributes', 'desktop/README.md', 'desktop/installer.iss'];
         $it = new \RecursiveIteratorIterator(
             new \RecursiveCallbackFilterIterator(
                 new \RecursiveDirectoryIterator($from, \FilesystemIterator::SKIP_DOTS),
-                static function (\SplFileInfo $f) use ($from, $excludeTop): bool {
+                static function (\SplFileInfo $f) use ($from, $excludeTop, $excludeFiles): bool {
                     $rel = str_replace('\\', '/', substr($f->getPathname(), strlen($from) + 1));
                     $top = explode('/', $rel)[0];
-                    if (in_array($top, $excludeTop, true)) {
+                    if (in_array($top, $excludeTop, true) || in_array($rel, $excludeFiles, true)) {
                         return false;
                     }
                     if (in_array($rel, ['.env', '.env.bak', 'public/hot', 'desktop/php', 'desktop/.data', 'desktop/database'], true)) {

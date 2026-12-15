@@ -19,6 +19,8 @@ php cli.php desktop:dev      # runs offline against desktop/database/desktop.sql
 php cli.php desktop:build    # packages dist/desktop/ (+ start.vbs, installer.iss, latest.json)
 ```
 Optional Tauri v2 mode: `php cli.php desktop:init --mode=tauri --id=com.company.app`.
+Re-running `desktop:init` on an existing project only refreshes `desktop/launcher.php` and `desktop/README.md` (after upgrading LilaPHP); `--force` regenerates everything. In Git Bash use `--start=//dashboard` (MSYS rewrites `/dashboard`).
+For apps without login (`init --auth=none`), `make:crud`/`make:page --auth` generate pages without `Middleware\Auth` (it does not exist there).
 
 ## 2. Architecture & Strict Security Rules
 ```text
@@ -55,7 +57,9 @@ desktop/
 ## 4. Storage, Auto-Seed, Backups & Built-in Endpoints
 - **Dev isolation**: `desktop:dev` stores SQLite in `desktop/database/desktop.sqlite` and runtime data in `desktop/.data/` so it never overwrites the web `storage/` database.
 - **Installed app data**: Windows `%APPDATA%\<slug>`, macOS `~/Library/Application Support/<slug>`, Linux `~/.local/share/<slug>`. Inno Setup (`installer.iss`) installs binaries into `{localappdata}\Programs\<slug>` and never touches `%APPDATA%`.
-- **Auto-seed**: place idempotent seed inserts in `desktop/seed.php`. With `LILA_AUTO_MIGRATE=true`, `Desktop::autoSeedOnce()` runs it once per database.
+- **Auto-seed**: put seed inserts in `desktop/seed.php` (prefer models: `(new Nota([...]))->save()` so timestamps use `APP_TIMEZONE`). With `LILA_AUTO_MIGRATE=true`, `Desktop::autoSeedOnce()` runs it once per database inside a transaction; the flag lives in the DB table `lila_desktop_meta`, so deleting `desktop/database/desktop.sqlite` re-seeds in dev.
+- **Soft deletes**: `Core\Model::delete()` sets `deleted_at` by default. Raw `DB::fetchAll()` queries must add `WHERE deleted_at IS NULL`.
+- **Stable APP_KEY**: `desktop:build` keeps the `APP_KEY` of `desktop/.secrets` across releases (encrypted data, JWTs and OTP recovery codes survive updates). Do not regenerate it after shipping.
 - **Auto-backup before upgrade**: bumping `version` in `desktop/desktop.json` triggers `Desktop::backupBeforeMigration()` (`VACUUM INTO`) into `DATA_DIR/backups/`.
 - **Loopback endpoints** (403 from non-loopback):
   - `GET /_lila/desktop/info`

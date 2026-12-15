@@ -146,6 +146,10 @@ abstract class Command
 
     protected function interactive(): bool
     {
+        // stream_isatty() also works on Windows (posix_* does not exist there), so piped/CI runs never block on prompts.
+        if (function_exists('stream_isatty')) {
+            return @stream_isatty(STDIN);
+        }
         return function_exists('posix_isatty') ? @posix_isatty(STDIN) : true;
     }
 

@@ -11,7 +11,7 @@ if (defined('LILAPHP_BOOTSTRAPPED')) {
     return;
 }
 define('LILAPHP_BOOTSTRAPPED', true);
-define('LILAPHP_VERSION', '2.2.0');
+define('LILAPHP_VERSION', '2.3.3');
 
 if (PHP_VERSION_ID < 80300) {
     error_log('LilaPHP requires PHP 8.3 or newer.');

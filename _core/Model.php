@@ -232,6 +232,14 @@ abstract class Model implements JsonSerializable
             return $updated >= 0;
         }
 
+        // Stamp timestamps in PHP (APP_TIMEZONE) like updates/soft-deletes do: SQLite's DEFAULT CURRENT_TIMESTAMP
+        // is always UTC, which mixed UTC created_at with local updated_at/deleted_at in the same row.
+        if (in_array('created_at', $columns, true)) {
+            $now = date('Y-m-d H:i:s');
+            $data['created_at'] ??= $now;
+            $data['updated_at'] ??= $now;
+        }
+
         $insertedId = Database::insert($this->table, $data);
         if ($insertedId !== false && $insertedId !== '0') {
             $this->$pk = $insertedId;

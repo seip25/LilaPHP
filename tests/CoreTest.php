@@ -304,6 +304,61 @@ return [
         }
     },
 
+    'Desktop launcher pings with token, seed runs once per database, build skips dev files, Model stamps local created_at' => function (): void {
+        $cmd = new \Cli\DesktopInit();
+        $launcher = (new ReflectionMethod($cmd, 'launcherScript'))->invoke($cmd);
+        // Security::guardDesktop() answers 401 to /_lila/ping without the token: the launcher must send it.
+        assert_contains('X-Desktop-Token: {$token}', $launcher);
+        assert_contains("xEF\\xBB\\xBF", $launcher, 'launcher must strip a UTF-8 BOM from desktop.json');
+
+        $src = sys_get_temp_dir() . '/lila-desk-src-' . bin2hex(random_bytes(4));
+        $dst = sys_get_temp_dir() . '/lila-desk-dst-' . bin2hex(random_bytes(4));
+        @mkdir($src . '/.agents/skills', 0775, true);
+        @mkdir($src . '/desktop', 0775, true);
+        file_put_contents($src . '/AGENTS.md', '#');
+        file_put_contents($src . '/.agents/skills/x.md', '#');
+        file_put_contents($src . '/desktop/launcher.php', '<?php');
+        file_put_contents($src . '/desktop/seed.php', "<?php\nDB::insert('things', ['name' => 'seeded']);\n");
+
+        $prev = [Config::$DB_TYPE, Config::$DB_FILE, Config::$APP_MODE, Config::$DIR_PROJECT, Config::$DIR_STORAGE];
+        try {
+            (new ReflectionMethod($cmd, 'copyAppForDesktop'))->invoke($cmd, $src, $dst);
+            assert_true(is_file($dst . '/desktop/launcher.php'));
+            assert_true(!is_file($dst . '/AGENTS.md'));
+            assert_true(!is_dir($dst . '/.agents'));
+
+            Config::$DB_TYPE = 'sqlite';
+            Config::$DB_FILE = ':memory:';
+            Config::$APP_MODE = 'desktop';
+            Config::$DIR_PROJECT = $src;
+            Config::$DIR_STORAGE = $src . '/storage';
+            Database::disconnect();
+            $db = new Database('sqlite', dbFile: ':memory:');
+            (new ReflectionProperty(Database::class, 'instance'))->setValue(null, $db->getConnection());
+            DB::query('CREATE TABLE things (id INTEGER PRIMARY KEY, name TEXT, created_at TEXT, updated_at TEXT, deleted_at TEXT)');
+
+            assert_true(Desktop::autoSeedOnce(), 'first boot seeds');
+            assert_true(!Desktop::autoSeedOnce(), 'second boot must not seed again');
+            assert_eq(1, (int) DB::fetchColumn('SELECT COUNT(*) FROM things'));
+
+            $model = new class (['name' => 'm']) extends \Core\Model {
+                protected string $table = 'things';
+                public static function getSchema(): array
+                {
+                    return ['id' => ['type' => 'int', 'primaryKey' => true], 'name' => ['type' => 'string']];
+                }
+            };
+            assert_true($model->save());
+            $created = (string) DB::fetchColumn("SELECT created_at FROM things WHERE name = 'm'");
+            assert_eq(date('Y-m-d H'), substr($created, 0, 13), 'created_at must use APP_TIMEZONE, not SQLite UTC');
+        } finally {
+            Database::disconnect();
+            [Config::$DB_TYPE, Config::$DB_FILE, Config::$APP_MODE, Config::$DIR_PROJECT, Config::$DIR_STORAGE] = $prev;
+            \Cli\BuildBinary::removeTree($src);
+            \Cli\BuildBinary::removeTree($dst);
+        }
+    },
+
     'AI skills exist under .agents/skills with valid YAML frontmatter and Init copies them' => function (): void {
         $pkg = dirname(__DIR__);
         $root = $pkg . '/.agents/skills';

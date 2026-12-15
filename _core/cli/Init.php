@@ -274,7 +274,7 @@ PHP . "\n";
         }
 
         $existing = (string) file_get_contents($file);
-        $required = ['vendor/', '.env', '.env.bak', 'storage/*/*', '!storage/*/.gitkeep', '*.sqlite*', 'desktop/php/*', '!desktop/php/.gitkeep'];
+        $required = ['vendor/', '.env', '.env.bak', 'storage/*/*', '!storage/*/.gitkeep', '*.sqlite*', 'desktop/php/*', '!desktop/php/.gitkeep', 'desktop/.data/'];
         $toAdd = [];
         foreach ($required as $entry) {
             if (!preg_match('/^' . preg_quote($entry, '/') . '$/m', $existing)) {
@@ -309,6 +309,7 @@ build/
 dist/
 desktop/php/*
 !desktop/php/.gitkeep
+desktop/.data/
 public/build/
 public/hot
 .DS_Store

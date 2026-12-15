@@ -84,7 +84,7 @@ class Make extends Command
             $meta .= "    'layout' => " . var_export($layout, true) . ",\n";
         }
         if ($auth) {
-            $meta .= "    'middleware' => [Middleware\\Auth::class],\n";
+            $meta .= $this->authMiddlewareLine();
         }
         $params = '';
         if (preg_match_all('/\[(\w+)\]/', $path, $m)) {
@@ -305,6 +305,8 @@ PHP;
             $boolFix .= "    \$data['{$b}'] = input('{$b}') ? 1 : 0;\n";
         }
         $title = ucfirst(str_replace('_', ' ', $plural));
+        $authLine = $this->authMiddlewareLine();
+        $authInline = $this->hasAuthMiddleware() ? ", 'middleware' => [Middleware\\Auth::class]" : '';
 
         $index = <<<PHP
 <?php
@@ -314,8 +316,7 @@ use Models\\{$class};
 page([
     'title' => '{$title}',
     'layout' => 'admin',
-    'middleware' => [Middleware\\Auth::class],
-]);
+{$authLine}]);
 
 \$rules = [{$rulesStr}];
 
@@ -363,7 +364,7 @@ use Models\\{$class};
 
 /** @var string \$id */
 
-page(['title' => 'Editar', 'layout' => 'admin', 'middleware' => [Middleware\\Auth::class]]);
+page(['title' => 'Editar', 'layout' => 'admin'{$authInline}]);
 
 \$item = {$class}::find((int) \$id) ?? abort(404);
 \$rules = [{$rulesStr}];
@@ -392,6 +393,34 @@ PHP;
         $layoutHint = is_dir(Config::$DIR_APP . '/ui/layouts') ? 'app/ui/layouts/admin.php' : 'app/layouts/admin.php';
         $this->info($this->t("Siguiente: php cli.php migrate y agregá /panel/{$plural} al menú en {$layoutHint}", "Next: php cli.php migrate and add /panel/{$plural} to the menu in {$layoutHint}"));
         return 0;
+    }
+
+    /**
+     * True when the project has `app/middleware/Auth.php` (created by `init --auth=login|full`).
+     */
+    private function hasAuthMiddleware(): bool
+    {
+        return is_file(Config::$DIR_APP . '/middleware/Auth.php');
+    }
+
+    /**
+     * `'middleware' => [Middleware\\Auth::class],` line for generated pages, or a commented hint
+     * when the project was initialized without auth (`init --auth=none`, desktop apps).
+     */
+    private function authMiddlewareLine(): string
+    {
+        if ($this->hasAuthMiddleware()) {
+            return "    'middleware' => [Middleware\\Auth::class],\n";
+        }
+        static $warned = false;
+        if (!$warned) {
+            $warned = true;
+            $this->warning($this->t(
+                'No existe app/middleware/Auth.php (proyecto sin auth): las páginas se generan sin middleware Auth.',
+                'app/middleware/Auth.php not found (project without auth): pages are generated without the Auth middleware.'
+            ));
+        }
+        return "    // 'middleware' => [Middleware\\Auth::class], // requiere `init --auth=login`\n";
     }
 
     private function componentStub(string $name): string
