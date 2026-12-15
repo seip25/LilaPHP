@@ -30,7 +30,7 @@
     <main class="d-main">
       <article class="d-content">
         <section class="hero">
-          <span class="badge">v2.4 · PHP 8.3+ · sin build · sin Docker</span>
+          <span class="badge">v2.5 · PHP 8.3+ · sin build · sin Docker</span>
           <h1>Apps web en PHP que se sienten <span class="grad">como una SPA</span></h1>
           <p class="lead">LilaPHP es un framework chico y directo para paneles, landings, logins y formularios: escribís
             el 90% en PHP, y la navegación sin recarga, los formularios, toasts, tablas y modales salen solos.</p>
@@ -104,7 +104,7 @@ $clientes = DB::fetchAll('SELECT id, nombre, email FROM clientes ORDER BY id DES
             <div class="ico">🧩</div>
             <h3>Componentes &lt;x-*&gt;</h3>
             <p><code>&lt;x-form&gt;</code>, <code>&lt;x-datatable&gt;</code>, <code>&lt;x-modal&gt;</code>,
-              <code>&lt;x-card&gt;</code> cacheados (o <code>UI::*</code> en PHP plano).</p>
+              <code>&lt;x-card&gt;</code> cacheados (o <code>UI::*</code> en PHP plano), con tema Material Design o shadcn.</p>
           </a>
           <a class="card" href="database.html">
             <div class="ico">🗄️</div>
@@ -220,7 +220,7 @@ mi-app/
           </tr>
           <tr>
             <td><code>vendor/bin/lila init</code></td>
-            <td>Crea una app minimalista (<code>--auth=none|login|full --react</code>)</td>
+            <td>Crea una app minimalista (<code>--auth=none|login|full --theme=material|shadcn --react</code>)</td>
           </tr>
           <tr>
             <td><code>php cli.php admin:init</code> · <code>admin:create</code></td>

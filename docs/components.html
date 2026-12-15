@@ -31,8 +31,9 @@
             <article class="d-content">
                 <h1>Componentes &lt;x-*&gt;</h1>
                 <p class="lead">LilaPHP incluye un precompilador nativo (<code>Core\Template</code>) que transforma
-                    etiquetas declarativas <code>&lt;x-*&gt;</code> en componentes UI listos para producción, con
-                    estética minimalista y cableados automáticamente a <a href="frontend.html">Bluebird</a>.</p>
+                    etiquetas declarativas <code>&lt;x-*&gt;</code> en componentes UI listos para producción, con estilo
+                    <a href="#temas-clases">Material Design (por defecto) o shadcn</a> y cableados automáticamente a
+                    <a href="frontend.html">Bluebird</a>.</p>
 
                 <h2 id="como-funciona">Cómo funciona el compilador</h2>
                 <p>Antes de ejecutar una vista o componente, <code>Core\Template::compileFile()</code> inspecciona el
@@ -156,14 +157,15 @@
                         <td><code>&lt;x-input&gt;</code></td>
                         <td><code>name</code>, <code>label</code>, <code>type</code>, <code>value</code>,
                             <code>placeholder</code>, <code>required</code>, <code>autocomplete</code>,
-                            <code>hint</code>, <code>class</code> + cualquier atributo HTML (<code>min</code>,
-                            <code>max</code>, <code>step</code>, <code>pattern</code>)</td>
+                            <code>hint</code>, <code>id</code>, <code>class</code>, <code>float</code>
+                            (<code>float="false"</code> desactiva la etiqueta flotante) + cualquier atributo HTML
+                            (<code>min</code>, <code>max</code>, <code>step</code>, <code>pattern</code>)</td>
                     </tr>
                     <tr>
                         <td><code>&lt;x-textarea&gt;</code></td>
                         <td><code>name</code>, <code>label</code>, <code>value</code>, <code>rows</code>,
                             <code>placeholder</code>, <code>required</code>, <code>hint</code>,
-                            <code>:autoResize="false"</code></td>
+                            <code>:autoResize="false"</code>, <code>float</code></td>
                     </tr>
                     <tr>
                         <td><code>&lt;x-select&gt;</code></td>
@@ -176,6 +178,43 @@
                         </td>
                     </tr>
                 </table>
+
+                <h3 id="etiqueta-flotante">Etiqueta flotante (tema material)</h3>
+                <p>Con <code>UI_THEME=material</code> los campos son subrayados, como en Material Design Lite. Sin foco y
+                    vacío, la etiqueta se ve dentro del campo. Al hacer click o tocar, la etiqueta sube en gris y la línea
+                    de abajo se rellena desde el centro con el color de acento (rosa en la paleta clásica). Si el campo
+                    queda con texto, la etiqueta se mantiene arriba. Con errores de validación, etiqueta y línea pasan a
+                    rojo.</p>
+                <table>
+                    <tr>
+                        <th>Caso</th>
+                        <th>Etiqueta</th>
+                    </tr>
+                    <tr>
+                        <td><code>&lt;x-input&gt;</code> de texto (<code>text</code>, <code>email</code>,
+                            <code>password</code>, <code>search</code>, <code>tel</code>, <code>url</code>,
+                            <code>number</code>) o <code>&lt;x-textarea&gt;</code>, con <code>label</code> y sin
+                            <code>placeholder</code></td>
+                        <td>Flotante</td>
+                    </tr>
+                    <tr>
+                        <td>Con <code>placeholder</code>, con <code>float="false"</code>, <code>&lt;x-select&gt;</code>
+                            o tipos como <code>date</code>, <code>time</code>, <code>file</code></td>
+                        <td>Fija arriba, en chico y gris</td>
+                    </tr>
+                    <tr>
+                        <td>Tema <code>shadcn</code></td>
+                        <td>Siempre fija arriba (el marcado es el mismo; el CSS de shadcn la ignora)</td>
+                    </tr>
+                </table>
+                <div class="code" data-lang="php"><textarea>
+<x-input name="email" label="Correo electrónico" type="email" required />   <!-- flotante -->
+<x-input name="q" label="Buscar" placeholder="Nombre o email..." />        <!-- fija arriba -->
+<x-input name="codigo" label="Código" float="false" />                     <!-- fija arriba -->
+</textarea></div>
+                <p style="font-size:13px;color:var(--text-faint)">En HTML plano, la etiqueta flotante es
+                    <code>&lt;div class="field field-float"&gt;&lt;label class="label"&gt;…&lt;/label&gt;&lt;input class="input" placeholder=" "&gt;&lt;/div&gt;</code>:
+                    el <code>placeholder=" "</code> es necesario para que el CSS sepa si el campo está vacío.</p>
 
                 <h2 id="botones">Botones y acciones</h2>
                 <p><code>&lt;x-button&gt;</code> soporta navegación SPA (<code>href</code>), acciones de servidor sin
@@ -203,11 +242,104 @@
 
 <!-- Disparo declarativo de toast -->
 <x-button variant="ghost" data-toast="Enlace copiado" data-toast-type="info">Copiar</x-button>
+
+<!-- Variantes Material: flat (acciones de diálogos y cards) y acento -->
+<x-button variant="flat">Cancelar</x-button>
+<x-button variant="flat-primary">Aceptar</x-button>
+<x-button variant="accent">Destacado</x-button>
+
+<!-- FAB e icono: clases extra sobre cualquier variante -->
+<x-button variant="accent" class="btn-fab" label="+" aria-label="Agregar" />
+<x-button class="btn-fab btn-fab-mini" label="✎" aria-label="Editar" />
+<x-button variant="flat" class="btn-icon" label="⋮" aria-label="Más opciones" />
 </textarea></div>
-                <p>Variantes disponibles: <code>primary</code> (por defecto, color primario de la paleta), <code>flat</code>, <code>flat-primary</code>, <code>flat-accent</code> (botones planos de Material),
-                    <code>accent</code> (negro fijo), <code>secondary</code>, <code>outline</code>, <code>danger</code>,
-                    <code>soft-danger</code> (alias <code>subtle-danger</code>), <code>success</code> y
-                    <code>ghost</code>. Tamaños: <code>sm</code>, <code>md</code>, <code>lg</code>.</p>
+                <table>
+                    <tr>
+                        <th><code>variant</code></th>
+                        <th>Material (default)</th>
+                        <th>shadcn</th>
+                    </tr>
+                    <tr>
+                        <td><code>primary</code> (por defecto)</td>
+                        <td>Raised con el color primario de la paleta (índigo)</td>
+                        <td>Color de <code>UI_ACCENT</code> (negro por defecto)</td>
+                    </tr>
+                    <tr>
+                        <td><code>accent</code></td>
+                        <td>Raised con el acento de la paleta (rosa)</td>
+                        <td>Azul fijo</td>
+                    </tr>
+                    <tr>
+                        <td><code>secondary</code></td>
+                        <td>Raised gris claro</td>
+                        <td>Gris con borde</td>
+                    </tr>
+                    <tr>
+                        <td><code>outline</code></td>
+                        <td>Contorno fino, texto primario</td>
+                        <td>Contorno, fondo de superficie</td>
+                    </tr>
+                    <tr>
+                        <td><code>ghost</code> · <code>flat</code></td>
+                        <td>Plano, texto neutro (para «Cancelar»)</td>
+                        <td>Transparente, texto neutro</td>
+                    </tr>
+                    <tr>
+                        <td><code>flat-primary</code> · <code>flat-accent</code></td>
+                        <td>Plano con texto primario / acento (para «Aceptar»)</td>
+                        <td>Transparente, texto del acento</td>
+                    </tr>
+                    <tr>
+                        <td><code>success</code> · <code>danger</code></td>
+                        <td>Raised verde / rojo</td>
+                        <td>Verde / rojo</td>
+                    </tr>
+                    <tr>
+                        <td><code>soft-danger</code> (alias <code>subtle-danger</code>)</td>
+                        <td>Rojo suave sin sombra</td>
+                        <td>Rojo suave con borde</td>
+                    </tr>
+                </table>
+                <p>Tamaños (<code>size</code>): <code>sm</code>, <code>md</code> (por defecto), <code>lg</code>. En
+                    material los botones van en mayúsculas y muestran el efecto ripple al hacer click. Con
+                    <code>class</code> se suman <code>btn-fab</code>, <code>btn-fab-mini</code> o <code>btn-icon</code>
+                    para botones circulares.</p>
+                <table>
+                    <tr>
+                        <th>Prop de <code>&lt;x-button&gt;</code></th>
+                        <th>Para qué</th>
+                    </tr>
+                    <tr>
+                        <td><code>label</code> o el contenido</td>
+                        <td>Texto del botón</td>
+                    </tr>
+                    <tr>
+                        <td><code>variant</code>, <code>size</code>, <code>class</code>, <code>icon</code></td>
+                        <td>Estilo; <code>icon</code> es HTML que va antes del texto (por ejemplo un SVG)</td>
+                    </tr>
+                    <tr>
+                        <td><code>href</code>, <code>external</code></td>
+                        <td>Lo convierte en enlace (navegación SPA); <code>external</code> abre en otra pestaña</td>
+                    </tr>
+                    <tr>
+                        <td><code>type</code>, <code>disabled</code></td>
+                        <td><code>button</code> por defecto; <code>submit</code> dentro de formularios</td>
+                    </tr>
+                    <tr>
+                        <td><code>action</code>, <code>url</code>, <code>method</code>, <code>:payload</code></td>
+                        <td>Ejecuta una acción de servidor o una ruta sin formulario</td>
+                    </tr>
+                    <tr>
+                        <td><code>confirm</code>, <code>loading</code>, <code>toast</code>, <code>redirect</code>,
+                            <code>partial</code>, <code>spinner</code></td>
+                        <td>Confirmación previa, texto mientras carga, toast de éxito (<code>:toast="false"</code> lo
+                            oculta), redirección o reemplazo parcial al terminar</td>
+                    </tr>
+                    <tr>
+                        <td><code>modal</code>, <code>drawer</code></td>
+                        <td>Abre el modal o drawer con ese <code>id</code></td>
+                    </tr>
+                </table>
 
                 <h2 id="datatable">DataTable responsive</h2>
                 <p><code>&lt;x-datatable&gt;</code> renderiza primero una tabla HTML semántica en el servidor y luego
@@ -263,6 +395,16 @@ action('eliminar', function (array $input) {
     </x-form>
 </x-modal>
 
+<!-- Card y modal con pie (prop footer: HTML) -->
+<?php $acciones = \Core\UI::button('Cancelar', ['variant' => 'flat', 'attrs' => ['data-close-modal' => true]])
+    . \Core\UI::button('Aceptar', ['variant' => 'flat-primary', 'action' => 'aceptar']); ?>
+<x-modal id="confirmar" title="¿Usar este estilo?" :footer="$acciones">
+    Las acciones del pie van alineadas a la derecha; en material lucen mejor como botones flat.
+</x-modal>
+<x-card title="Bienvenido" :footer="\Core\UI::button('Empezar', ['variant' => 'flat-primary', 'href' => '/inicio'])">
+    <p>Texto de la card.</p>
+</x-card>
+
 <!-- Drawer lateral (left | right | top | bottom) -->
 <x-drawer id="filtros-drawer" title="Filtros" side="right">
     <p>Contenido del panel lateral...</p>
@@ -279,9 +421,37 @@ action('eliminar', function (array $input) {
                     quedan visibles incluso por encima de un <code>&lt;x-modal&gt;</code> abierto.</p>
 
                 <h2 id="feedback">Cards, Stats, Alerts, Badges y Paginación</h2>
-                <p><code>&lt;x-alert&gt;</code> y <code>&lt;x-badge&gt;</code> usan la paleta neutra del tema actual
-                    (light/dark) con un punto indicador de color según el tipo (<code>success</code>, <code>info</code>,
-                    <code>warning</code>, <code>error</code> / <code>danger</code>).</p>
+                <p><code>&lt;x-alert&gt;</code> acepta <code>type</code> = <code>info</code> (por defecto),
+                    <code>success</code>, <code>warning</code>, <code>error</code> / <code>danger</code>, con
+                    <code>title</code> opcional y el mensaje como contenido o en <code>message</code>.
+                    <code>&lt;x-badge&gt;</code> acepta los mismos tipos más <code>neutral</code> (por defecto),
+                    <code>primary</code> y <code>accent</code>, con el texto como contenido o en <code>text</code>.</p>
+                <table>
+                    <tr>
+                        <th></th>
+                        <th>Material (default)</th>
+                        <th>shadcn</th>
+                    </tr>
+                    <tr>
+                        <td><code>&lt;x-alert&gt;</code></td>
+                        <td>Fondo tintado del color del tipo, borde izquierdo de 4px y sombra 2dp (<code>info</code> usa
+                            el primario de la paleta)</td>
+                        <td>Superficie neutra con un punto de color</td>
+                    </tr>
+                    <tr>
+                        <td><code>&lt;x-badge&gt;</code></td>
+                        <td>Rectángulo sólido del color del tipo (<code>neutral</code> gris; <code>info</code> y
+                            <code>primary</code> el primario; <code>accent</code> rosa)</td>
+                        <td>Píldora neutra con un punto de color (<code>primary</code> y <code>accent</code> se ven
+                            como <code>neutral</code>)</td>
+                    </tr>
+                    <tr>
+                        <td><code>&lt;x-card&gt;</code>, <code>&lt;x-stat&gt;</code></td>
+                        <td>Papel con sombra 2dp, esquinas de 2px; el pie de la card ocupa todo el ancho con borde
+                            superior</td>
+                        <td>Borde de 1px, esquinas redondeadas</td>
+                    </tr>
+                </table>
 
                 <div class="code" data-lang="php"><textarea>
 <x-card title="Resumen mensual">
@@ -301,6 +471,7 @@ action('eliminar', function (array $input) {
 <x-badge type="info">En revisión</x-badge>
 <x-badge type="warning">Pendiente</x-badge>
 <x-badge type="danger">Vencido</x-badge>
+<x-badge type="accent">Destacado</x-badge>
 
 <x-empty message="No hay registros todavía.">
     <x-button modal="crear-item">Crear el primero</x-button>
@@ -308,6 +479,15 @@ action('eliminar', function (array $input) {
 
 <!-- Paginación server-side combinada con Modelo::paginate() o TableQuery -->
 <x-pagination :meta="$result['meta']" />
+</textarea></div>
+
+                <h3 id="chips">Chips</h3>
+                <p>No hay etiqueta <code>&lt;x-chip&gt;</code>: se arman con clases, que funcionan en los dos temas
+                    (en material son píldoras grises de 32px, como en Material Design Lite).</p>
+                <div class="code" data-lang="html"><textarea>
+<span class="chip">Básico</span>
+<span class="chip"><span class="chip-contact">A</span>Con contacto</span>
+<span class="chip">Filtro <button type="button" class="chip-delete" aria-label="Quitar">✕</button></span>
 </textarea></div>
 
                 <h2 id="componentes-propios">Componentes propios y composición avanzada</h2>
@@ -319,11 +499,11 @@ action('eliminar', function (array $input) {
 <?php // app/ui/components/ui/section-header.php
 /** @var string $title @var string $subtitle @var string $slot */
 ?>
-<div class="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-zinc-200 pb-4 dark:border-zinc-800">
+<div class="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-(--lila-border) pb-4">
     <div>
-        <h1 class="text-2xl font-semibold tracking-tight text-zinc-950 dark:text-zinc-50"><?= e($title ?? '') ?></h1>
+        <h1 class="page-title"><?= e($title ?? '') ?></h1>
         <?php if (!empty($subtitle)): ?>
-            <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400"><?= e($subtitle) ?></p>
+            <p class="page-subtitle"><?= e($subtitle) ?></p>
         <?php endif; ?>
     </div>
     <?php if ($slot !== ''): ?>
@@ -412,14 +592,107 @@ $productos = DB::fetchAll('SELECT id, nombre, precio FROM productos ORDER BY id 
                         <code>black</code> (por defecto), <code>blue</code>, <code>indigo</code>, <code>teal</code>,
                         <code>pink</code>, <code>violet</code>, <code>orange</code>.</li>
                 </ul>
+                <div class="code" data-lang="ini" data-title=".env"><textarea>
+UI_THEME=material      # material (por defecto) | shadcn
+UI_ACCENT=indigo       # paleta del tema elegido
+# UI_FONT_CDN=false    # material: no cargar Roboto desde Google Fonts
+</textarea></div>
+
+                <h3 id="paletas-material">Paletas de material</h3>
+                <p>Las mismas del selector de <a href="https://seip25.github.io/bootstrap-material/components.html">bootstrap-material</a>.
+                    El primario pinta el AppBar, los botones <code>primary</code>, las pestañas activas, el menú activo y
+                    la página activa de la paginación; el acento pinta la línea de los inputs al enfocar, los botones
+                    <code>accent</code> y los badges <code>accent</code>.</p>
+                <table>
+                    <tr>
+                        <th><code>UI_ACCENT</code></th>
+                        <th>Descripción</th>
+                        <th>Primario</th>
+                        <th>Acento</th>
+                    </tr>
+                    <tr>
+                        <td><code>indigo</code></td>
+                        <td>Clásico de MDL (por defecto)</td>
+                        <td><span style="display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:4px;background:#3f51b5"></span><code>#3f51b5</code></td>
+                        <td><span style="display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:4px;background:#ff4081"></span><code>#ff4081</code></td>
+                    </tr>
+                    <tr>
+                        <td><code>soft</code></td>
+                        <td>Indigo 400 + Pink 300</td>
+                        <td><span style="display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:4px;background:#5c6bc0"></span><code>#5c6bc0</code></td>
+                        <td><span style="display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:4px;background:#f06292"></span><code>#f06292</code></td>
+                    </tr>
+                    <tr>
+                        <td><code>pastel</code></td>
+                        <td>Indigo 300 + rosa pastel</td>
+                        <td><span style="display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:4px;background:#6675c8"></span><code>#6675c8</code></td>
+                        <td><span style="display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:4px;background:#f48fb1"></span><code>#f48fb1</code></td>
+                    </tr>
+                    <tr>
+                        <td><code>deep-purple</code></td>
+                        <td>Deep Purple + Pink A200</td>
+                        <td><span style="display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:4px;background:#673ab7"></span><code>#673ab7</code></td>
+                        <td><span style="display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:4px;background:#ff4081"></span><code>#ff4081</code></td>
+                    </tr>
+                    <tr>
+                        <td><code>teal</code></td>
+                        <td>Teal + Pink A200</td>
+                        <td><span style="display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:4px;background:#009688"></span><code>#009688</code></td>
+                        <td><span style="display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:4px;background:#ff4081"></span><code>#ff4081</code></td>
+                    </tr>
+                </table>
+
+                <h3 id="paletas-shadcn">Acentos de shadcn</h3>
+                <p>En shadcn todo queda en zinc; el acento solo cambia el botón <code>primary</code>.</p>
+                <table>
+                    <tr>
+                        <th><code>UI_ACCENT</code></th>
+                        <th>Descripción</th>
+                        <th>Botón primario</th>
+                    </tr>
+                    <tr>
+                        <td><code>black</code></td>
+                        <td>Monocromo (por defecto; en oscuro se invierte a blanco)</td>
+                        <td><span style="display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:4px;background:#18181b"></span><code>#18181b</code></td>
+                    </tr>
+                    <tr>
+                        <td><code>blue</code></td>
+                        <td>Azul</td>
+                        <td><span style="display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:4px;background:#3b82f6"></span><code>#3b82f6</code></td>
+                    </tr>
+                    <tr>
+                        <td><code>indigo</code></td>
+                        <td>Índigo</td>
+                        <td><span style="display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:4px;background:#4f46e5"></span><code>#4f46e5</code></td>
+                    </tr>
+                    <tr>
+                        <td><code>teal</code></td>
+                        <td>Verde azulado</td>
+                        <td><span style="display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:4px;background:#0d9488"></span><code>#0d9488</code></td>
+                    </tr>
+                    <tr>
+                        <td><code>pink</code></td>
+                        <td>Rosa</td>
+                        <td><span style="display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:4px;background:#db2777"></span><code>#db2777</code></td>
+                    </tr>
+                    <tr>
+                        <td><code>violet</code></td>
+                        <td>Violeta</td>
+                        <td><span style="display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:4px;background:#7c3aed"></span><code>#7c3aed</code></td>
+                    </tr>
+                    <tr>
+                        <td><code>orange</code></td>
+                        <td>Naranja</td>
+                        <td><span style="display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:4px;background:#ea580c"></span><code>#ea580c</code></td>
+                    </tr>
+                </table>
+
                 <p>El CSS incluye todas las paletas del tema: cambiar <code>UI_ACCENT</code> no requiere
                     <code>css:build</code>; cambiar <code>UI_THEME</code> sí (si usás CSS compilado). Un <code>.env</code> de la
                     2.4 que solo tiene <code>UI_ACCENT</code> sigue en shadcn. Colores propios en <code>app.css</code>:
                     <code>[data-accent] { --mdl-primary: #009688; --mdl-primary-rgb: 0, 150, 136; --mdl-accent: #ff5722; }</code>
                     (material) o <code>[data-accent] { --lila-accent: #0ea5e9; }</code> (shadcn).</p>
-                <p>Etiqueta flotante: <code>&lt;x-input&gt;</code> / <code>UI::input()</code> la activan solos en campos de texto
-                    con <code>label</code> y sin <code>placeholder</code>. Con placeholder, o con <code>float="false"</code>, la
-                    etiqueta queda fija arriba. En shadcn la etiqueta siempre va arriba.</p>
+                <p>Detalle de la etiqueta flotante en <a href="#etiqueta-flotante">Formularios e inputs</a>.</p>
                 <p>Las clases viven en <code>@layer components</code>, así que también podés usarlas en HTML plano y
                     sobreescribir cualquier detalle con utilidades de Tailwind:</p>
                 <div class="code" data-lang="html"><textarea>

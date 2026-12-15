@@ -60,7 +60,7 @@
     header.className = "d-header";
     header.innerHTML = `
       <button class="d-icon-btn d-menu-btn" id="d-menu" aria-label="Menú">${icons.menu}</button>
-      <a class="d-brand" href="index.html"><img src="assets/lila.png" alt=""> LilaPHP <small>v2.4</small></a>
+      <a class="d-brand" href="index.html"><img src="assets/lila.png" alt=""> LilaPHP <small>v2.5</small></a>
       <nav>
         <a href="pages.html">Guía</a>
         <a href="components.html">Componentes</a>
