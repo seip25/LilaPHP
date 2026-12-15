@@ -108,7 +108,7 @@ action('guardar', function (array \$input) {
     return ['message' => 'Guardado'];
 });
 ?>
-<h1 class="text-2xl font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">{$title}</h1>
+<h1 class="page-title">{$title}</h1>
 
 PHP;
         return $this->write("app/pages/{$path}.php", $stub);
@@ -338,7 +338,7 @@ action('eliminar', function (array \$input) {
 \$items = array_map(static fn ({$class} \$m) => \$m->toArray(), {$class}::all('1=1 ORDER BY id DESC'));
 ?>
 <div class="mb-6 flex items-center justify-between gap-3">
-    <h1 class="text-2xl font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">{$title}</h1>
+    <h1 class="page-title">{$title}</h1>
     <x-button modal="nuevo-{$plural}">+ Nuevo</x-button>
 </div>
 
@@ -375,8 +375,8 @@ action('guardar', function () use (\$item, \$rules) {
     redirect('/panel/{$plural}', 'Cambios guardados');
 });
 ?>
-<a href="/panel/{$plural}" class="text-sm text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100">← Volver</a>
-<h1 class="mt-2 mb-6 text-2xl font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">Editar #<?= e(\$item->id) ?></h1>
+<a href="/panel/{$plural}" class="text-sm link">← Volver</a>
+<h1 class="page-title mt-2 mb-6">Editar #<?= e(\$item->id) ?></h1>
 
 <div class="max-w-2xl">
     <x-card>

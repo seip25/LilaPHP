@@ -291,16 +291,31 @@ class View
         return self::$assetVersions[$clean] = $url;
     }
 
-    /** The only UI style since 2.4 (the material theme was removed). */
+    /** Active UI theme (`UI_THEME`): material (default) or shadcn. */
     public static function themeName(): string
     {
-        return 'shadcn';
+        return in_array(Config::$UI_THEME, Config::UI_THEMES, true) ? Config::$UI_THEME : 'material';
     }
 
-    /** Primary button accent (`UI_ACCENT`): applied with `data-accent` on <body>, styles for all accents ship in the CSS. */
+    /** Palette of the active theme (`UI_ACCENT`), applied as `data-accent` on <body>; every palette ships in the CSS. */
     public static function accent(): string
     {
-        return in_array(Config::$UI_ACCENT, Config::UI_ACCENTS, true) ? Config::$UI_ACCENT : 'black';
+        $accents = Config::UI_THEME_ACCENTS[self::themeName()];
+        return in_array(Config::$UI_ACCENT, $accents, true) ? Config::$UI_ACCENT : $accents[0];
+    }
+
+    /**
+     * Roboto for the material theme (Google Fonts, with system fallback). Skipped in desktop mode (offline)
+     * and when `UI_FONT_CDN=false`.
+     */
+    public static function themeFonts(): string
+    {
+        if (self::themeName() !== 'material' || Config::isDesktop() || !filter_var(env('UI_FONT_CDN', true), FILTER_VALIDATE_BOOL)) {
+            return '';
+        }
+        return '<link rel="preconnect" href="https://fonts.googleapis.com">'
+            . '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
+            . '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&display=swap">';
     }
 
     public static function themeCssPath(?string $theme = null): ?string
@@ -318,9 +333,10 @@ class View
      */
     public static function tailwind(): string
     {
+        $fonts = self::themeFonts();
         $compiled = Config::$DIR_PUBLIC . '/css/app.css';
         if (!Config::isDev() && is_file($compiled)) {
-            return '<link rel="stylesheet" href="' . self::escape(self::asset('/css/app.css')) . '">';
+            return $fonts . '<link rel="stylesheet" href="' . self::escape(self::asset('/css/app.css')) . '">';
         }
 
         $theme = self::themeName();
@@ -339,7 +355,7 @@ class View
         }
 
         $inline = $inlineCache[$theme];
-        return '<script src="' . self::escape(self::asset('/js/tailwind.js')) . '" data-persist="true"></script>'
+        return $fonts . '<script src="' . self::escape(self::asset('/js/tailwind.js')) . '" data-persist="true"></script>'
             . ($inline !== '' ? "\n    <style type=\"text/tailwindcss\">{$inline}</style>" : '');
     }
 

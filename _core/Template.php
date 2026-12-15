@@ -251,7 +251,7 @@ class Template
         $name = (string) ($props['name'] ?? '');
         $label = (string) ($props['label'] ?? '');
         unset($props['name'], $props['label']);
-        $opts = self::splitAttrs($props, ['id', 'type', 'value', 'placeholder', 'required', 'autocomplete', 'hint', 'class', 'rows', 'autoResize', 'checked', 'attrs']);
+        $opts = self::splitAttrs($props, ['id', 'type', 'value', 'placeholder', 'required', 'autocomplete', 'hint', 'class', 'rows', 'autoResize', 'checked', 'attrs', 'float']);
 
         return match ($kind) {
             'textarea' => UI::textarea($name, $label, $opts),

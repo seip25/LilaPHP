@@ -7,7 +7,7 @@ namespace Cli;
 use Core\Config;
 
 /**
- * `lila init [--auth=none|login|full] [--accent=blue|black|indigo|teal|pink|violet|orange] [--react] [--no-ai] [--name=...] [--force] [--yes]`
+ * `lila init [--auth=none|login|full] [--theme=material|shadcn] [--accent=<palette>] [--react] [--no-ai] [--name=...] [--force] [--yes]`
  *
  * Scaffolds a minimal LilaPHP project with only the requested pieces.
  */
@@ -68,25 +68,44 @@ class Init extends Command
             ], 'none');
         }
 
-        // One UI style (shadcn); only the primary button color changes. `--theme` is the pre-2.4 flag.
-        $accentOpt = strtolower(trim((string) ($this->option($args, 'accent') ?: '')));
-        $legacyTheme = strtolower(trim((string) ($this->option($args, 'theme') ?: '')));
-        if ($accentOpt === '' && $legacyTheme !== '') {
-            $accentOpt = $legacyTheme === 'material' ? 'indigo' : 'black';
-            $this->warning($this->t('--theme ya no existe (solo hay estilo shadcn): usá --accent. Se usa --accent=', '--theme was removed (shadcn style only): use --accent. Using --accent=') . $accentOpt);
-        }
-        if (in_array($accentOpt, Config::UI_ACCENTS, true)) {
-            $uiAccent = $accentOpt;
+        $themeOpt = strtolower(trim((string) ($this->option($args, 'theme') ?: '')));
+        if (in_array($themeOpt, Config::UI_THEMES, true)) {
+            $uiTheme = $themeOpt;
         } else {
-            $uiAccent = $this->choice($this->t('Color del botón principal (estilo shadcn)', 'Primary button color (shadcn style)'), [
-                'blue' => $this->t('Azul suave [recomendado]', 'Soft blue [recommended]'),
-                'black' => $this->t('Negro (monocromo)', 'Black (monochrome)'),
-                'indigo' => 'Indigo',
-                'teal' => $this->t('Verde azulado (teal)', 'Teal'),
-                'pink' => $this->t('Rosa', 'Pink'),
-                'violet' => $this->t('Violeta', 'Violet'),
-                'orange' => $this->t('Naranja', 'Orange'),
-            ], 'blue');
+            $uiTheme = $this->choice($this->t('Tema visual', 'UI theme'), [
+                'material' => $this->t('Material Design (AppBar, sombras, ripple, inputs con etiqueta flotante) [recomendado]', 'Material Design (app bar, elevations, ripple, floating-label inputs) [recommended]'),
+                'shadcn' => $this->t('Shadcn (minimalista zinc)', 'Shadcn (minimal zinc)'),
+            ], 'material');
+        }
+
+        $accents = Config::UI_THEME_ACCENTS[$uiTheme];
+        $accentOpt = strtolower(trim((string) ($this->option($args, 'accent') ?: '')));
+        if (in_array($accentOpt, $accents, true)) {
+            $uiAccent = $accentOpt;
+        } elseif ($accentOpt !== '' || $this->assumeYes) {
+            if ($accentOpt !== '') {
+                $this->warning($this->t("--accent={$accentOpt} no existe en {$uiTheme}: se usa ", "--accent={$accentOpt} is not a {$uiTheme} palette: using ") . $accents[0]);
+            }
+            $uiAccent = $accents[0];
+        } else {
+            $labels = $uiTheme === 'material'
+                ? [
+                    'indigo' => $this->t('Indigo + Pink clásico [recomendado]', 'Classic Indigo + Pink [recommended]'),
+                    'soft' => $this->t('Indigo + Pink suave', 'Soft Indigo + Pink'),
+                    'pastel' => 'Pastel',
+                    'deep-purple' => 'Deep Purple + Pink',
+                    'teal' => 'Teal + Pink',
+                ]
+                : [
+                    'black' => $this->t('Negro (monocromo) [recomendado]', 'Black (monochrome) [recommended]'),
+                    'blue' => $this->t('Azul', 'Blue'),
+                    'indigo' => 'Indigo',
+                    'teal' => 'Teal',
+                    'pink' => $this->t('Rosa', 'Pink'),
+                    'violet' => $this->t('Violeta', 'Violet'),
+                    'orange' => $this->t('Naranja', 'Orange'),
+                ];
+            $uiAccent = $this->choice($this->t('Paleta de colores', 'Color palette'), $labels, $accents[0]);
         }
 
         $withReact = $this->hasFlag($args, 'react')
@@ -127,7 +146,7 @@ class Init extends Command
         $files = [
             'public/index.php' => $this->frontController(),
             'cli.php' => $this->cliWrapper(),
-            '.env_example' => $this->envTemplate($pkg, $appName, $slug, $uiAccent),
+            '.env_example' => $this->envTemplate($pkg, $appName, $slug, $uiTheme, $uiAccent),
             'app/ui/assets/app.css' => $this->appCssTemplate($root),
             'app/ui/components/.gitkeep' => '',
             'app/ui/layouts/app.php' => $this->layoutTemplate($appName, $auth),
@@ -168,11 +187,12 @@ class Init extends Command
         if (!is_file($envFile) || $force) {
             file_put_contents($envFile, $files['.env_example']);
             Config::reload();
-            $this->writeEnv(['APP_KEY' => KeyGen::newKey(), 'UI_ACCENT' => $uiAccent]);
-            $this->success(".env (APP_KEY, UI_ACCENT={$uiAccent})");
+            $this->writeEnv(['APP_KEY' => KeyGen::newKey(), 'UI_THEME' => $uiTheme, 'UI_ACCENT' => $uiAccent]);
+            $this->success(".env (APP_KEY, UI_THEME={$uiTheme}, UI_ACCENT={$uiAccent})");
         }
 
         Config::set('APP_NAME', $appName);
+        Config::set('UI_THEME', $uiTheme);
         Config::set('UI_ACCENT', $uiAccent);
 
         if ($withReact) {
@@ -289,21 +309,22 @@ exit(\Cli\Runner::run($argv));
 PHP . "\n";
     }
 
-    private function envTemplate(string $pkg, string $appName, string $slug, string $uiAccent = 'blue'): string
+    private function envTemplate(string $pkg, string $appName, string $slug, string $uiTheme = 'material', string $uiAccent = 'indigo'): string
     {
         $example = $pkg . '/.env_example';
         $raw = is_file($example)
             ? (string) file_get_contents($example)
-            : "APP_NAME=LilaPHP\nAPP_ENV=development\nAPP_DEBUG=true\nAPP_URL=http://localhost:8000\nAPP_LANG=es\nHOST=127.0.0.1\nPORT=8000\nSERVICE_NAME=lilaphp\nUI_ACCENT=blue\nAPP_KEY=\nDB_TYPE=sqlite\nDB_FILE=storage/database/app.sqlite\n";
+            : "APP_NAME=LilaPHP\nAPP_ENV=development\nAPP_DEBUG=true\nAPP_URL=http://localhost:8000\nAPP_LANG=es\nHOST=127.0.0.1\nPORT=8000\nSERVICE_NAME=lilaphp\nUI_THEME=material\nUI_ACCENT=indigo\nAPP_KEY=\nDB_TYPE=sqlite\nDB_FILE=storage/database/app.sqlite\n";
 
         $quotedName = preg_match('/[\s#"\']/', $appName) ? '"' . str_replace('"', '\"', $appName) . '"' : $appName;
         $raw = (string) preg_replace('/^APP_NAME=.*$/m', 'APP_NAME=' . $quotedName, $raw);
         $raw = (string) preg_replace('/^SERVICE_NAME=.*$/m', 'SERVICE_NAME=' . $slug, $raw);
-        $raw = (string) preg_replace('/^UI_THEME=.*\R?/m', '', $raw); // removed in 2.4
-        if (preg_match('/^UI_ACCENT=.*$/m', $raw)) {
-            $raw = (string) preg_replace('/^UI_ACCENT=.*$/m', 'UI_ACCENT=' . $uiAccent, $raw);
-        } else {
-            $raw .= "\nUI_ACCENT={$uiAccent}\n";
+        foreach (['UI_THEME' => $uiTheme, 'UI_ACCENT' => $uiAccent] as $key => $value) {
+            if (preg_match('/^' . $key . '=.*$/m', $raw)) {
+                $raw = (string) preg_replace('/^' . $key . '=.*$/m', $key . '=' . $value, $raw);
+            } else {
+                $raw .= "\n{$key}={$value}\n";
+            }
         }
         return $raw;
     }
@@ -370,9 +391,10 @@ GIT . "\n";
         return <<<CSS
 /*
  * Tailwind CSS v4 entry point.
- * The core shadcn theme loads before these rules. UI_ACCENT in .env picks the
- * primary button color; to use your own, override the tokens, e.g.
- *   [data-accent] { --lila-accent: #0ea5e9; --lila-accent-hover: #0284c7; --lila-accent-fg: #fff; }
+ * The core theme (UI_THEME=material|shadcn) loads before these rules and UI_ACCENT
+ * picks its palette. To use your own colors, override the tokens, e.g.
+ *   material: [data-accent] { --mdl-primary: #009688; --mdl-primary-rgb: 0, 150, 136; --mdl-accent: #ff5722; }
+ *   shadcn:   [data-accent] { --lila-accent: #0ea5e9; --lila-accent-hover: #0284c7; --lila-accent-fg: #fff; }
  * or add custom Tailwind rules right here.
  */
 @import "tailwindcss";
@@ -396,7 +418,7 @@ CSS . "\n";
 <?php
 /**
  * Admin layout: sidebar + topbar. Responsive drawer handled automatically by bluebird-client.js.
- * Shadcn style; the primary button color comes from UI_ACCENT in .env.
+ * Styled by the core theme (UI_THEME / UI_ACCENT in .env).
  */
 \$user = \\Core\\Auth::user();
 \$isDesktop = \\Core\\Config::isDesktop();
@@ -520,11 +542,11 @@ page([
 ]);
 ?>
 <section class="py-12 text-center">
-    <h1 class="text-4xl font-bold tracking-tight text-zinc-950 dark:text-zinc-50">
+    <h1 class="page-title text-4xl">
         <?= e(config('APP_NAME', '{$appName}')) ?>
     </h1>
-    <p class="mx-auto mt-4 max-w-xl text-base text-zinc-500 dark:text-zinc-400">
-        Proyecto minimalista listo. Editá <code class="font-mono text-zinc-900 dark:text-zinc-100">app/pages/index.php</code> para empezar.
+    <p class="mx-auto mt-4 max-w-xl text-base muted">
+        Proyecto minimalista listo. Editá <code class="font-mono">app/pages/index.php</code> para empezar.
     </p>
     <div class="mt-6 flex justify-center gap-3">
         {$cta}
@@ -533,7 +555,7 @@ page([
 
 <div class="mx-auto max-w-xl">
     <x-card title="Componentes x-* listos">
-        <p class="text-sm text-zinc-500 dark:text-zinc-400">
+        <p class="text-sm muted">
             Usá etiquetas declarativas como <code>&lt;x-card&gt;</code>, <code>&lt;x-form&gt;</code>, <code>&lt;x-input&gt;</code> y <code>&lt;x-button&gt;</code> directamente en tus páginas PHP.
         </p>
     </x-card>
@@ -616,7 +638,7 @@ PHP . "\n";
     private function loginPage(bool $fullAuth): string
     {
         $links = $fullAuth
-            ? "\n    <div class=\"mt-4 flex justify-between text-sm text-zinc-500 dark:text-zinc-400\">\n        <a href=\"/register\" class=\"font-medium text-zinc-900 underline underline-offset-4 dark:text-zinc-100\">Crear cuenta</a>\n        <a href=\"/forgot\" class=\"font-medium text-zinc-900 underline underline-offset-4 dark:text-zinc-100\">Olvidé mi contraseña</a>\n    </div>"
+            ? "\n    <div class=\"mt-4 flex justify-between text-sm muted\">\n        <a href=\"/register\" class=\"link\">Crear cuenta</a>\n        <a href=\"/forgot\" class=\"link\">Olvidé mi contraseña</a>\n    </div>"
             : '';
 
         return <<<PHP
@@ -686,7 +708,7 @@ action('verify2fa', function () {
 \$step2fa = input('step') === '2fa' && is_array(\$pending) && (int) (\$pending['exp'] ?? 0) >= time();
 ?>
 <div class="mx-auto max-w-sm">
-    <h1 class="mb-6 text-center text-2xl font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">
+    <h1 class="page-title mb-6 text-center">
         <?= \$step2fa ? 'Verificación 2FA' : 'Ingresar' ?>
     </h1>
     <x-card>
@@ -739,7 +761,7 @@ action('register', function () {
 });
 ?>
 <div class="mx-auto max-w-sm">
-    <h1 class="mb-6 text-center text-2xl font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">Crear cuenta</h1>
+    <h1 class="page-title mb-6 text-center">Crear cuenta</h1>
     <x-card>
         <x-form action="register" loading="Creando..." :toast="false">
             <x-input name="name" label="Nombre" autocomplete="name" required />
@@ -749,7 +771,7 @@ action('register', function () {
             <x-button type="submit" class="w-full">Crear cuenta</x-button>
         </x-form>
     </x-card>
-    <p class="mt-4 text-center text-sm text-zinc-500 dark:text-zinc-400">¿Ya tenés cuenta? <a href="/login" class="font-medium text-zinc-900 underline underline-offset-4 dark:text-zinc-100">Ingresá</a></p>
+    <p class="mt-4 text-center text-sm muted">¿Ya tenés cuenta? <a href="/login" class="link">Ingresá</a></p>
 </div>
 PHP . "\n";
     }
@@ -794,14 +816,14 @@ action('forgot', function () {
 });
 ?>
 <div class="mx-auto max-w-sm">
-    <h1 class="mb-6 text-center text-2xl font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">Recuperar contraseña</h1>
+    <h1 class="page-title mb-6 text-center">Recuperar contraseña</h1>
     <x-card>
         <x-form action="forgot" loading="Enviando..." reset>
             <x-input name="email" label="Email" type="email" autocomplete="email" required />
             <x-button type="submit" class="w-full">Enviar instrucciones</x-button>
         </x-form>
     </x-card>
-    <p class="mt-4 text-center text-sm text-zinc-500 dark:text-zinc-400"><a href="/login" class="font-medium text-zinc-900 underline underline-offset-4 dark:text-zinc-100">Volver a ingresar</a></p>
+    <p class="mt-4 text-center text-sm muted"><a href="/login" class="link">Volver a ingresar</a></p>
 </div>
 PHP . "\n";
     }
@@ -837,7 +859,7 @@ action('reset', function () {
 });
 ?>
 <div class="mx-auto max-w-sm">
-    <h1 class="mb-6 text-center text-2xl font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">Nueva contraseña</h1>
+    <h1 class="page-title mb-6 text-center">Nueva contraseña</h1>
     <x-card>
         <?php if (!$validToken): ?>
             <x-alert type="danger" title="Enlace inválido">Este enlace venció o no es válido. Solicitá uno nuevo.</x-alert>
@@ -905,8 +927,8 @@ action('logout', function () {
 ?>
 <div class="mb-6 flex flex-wrap items-center justify-between gap-4">
     <div>
-        <h1 class="text-2xl font-bold tracking-tight text-zinc-950 dark:text-zinc-50">Dashboard</h1>
-        <p class="text-sm text-zinc-500 dark:text-zinc-400">Sesión iniciada como <?= e(\$user['email'] ?? '') ?></p>
+        <h1 class="page-title">Dashboard</h1>
+        <p class="text-sm muted">Sesión iniciada como <?= e(\$user['email'] ?? '') ?></p>
     </div>
     <div class="flex gap-2">
         <x-button href="/profile" variant="outline" size="sm">Perfil &amp; 2FA</x-button>
@@ -992,7 +1014,7 @@ $uri = !$enabled ? Otp::provisioningUri($setupSecret, (string) ($dbUser['email']
 $recoveryShown = Session::pull('_last_recovery_codes', []);
 ?>
 
-<h1 class="mb-6 text-2xl font-bold tracking-tight text-zinc-950 dark:text-zinc-50">Mi Perfil y Seguridad</h1>
+<h1 class="page-title mb-6">Mi Perfil y Seguridad</h1>
 
 <?php if (!empty($recoveryShown) && is_array($recoveryShown)): ?>
     <div class="mb-6">
@@ -1012,12 +1034,12 @@ $recoveryShown = Session::pull('_last_recovery_codes', []);
     <x-card title="Autenticación en dos pasos (2FA)">
         <?php if ($enabled): ?>
             <div class="mb-4"><x-badge type="success" text="2FA Activo" /></div>
-            <p class="mb-4 text-sm text-zinc-500 dark:text-zinc-400">Tu cuenta solicita código TOTP al iniciar sesión.</p>
+            <p class="mb-4 text-sm muted">Tu cuenta solicita código TOTP al iniciar sesión.</p>
             <x-button action="disable2fa" variant="soft-danger" confirm="¿Desactivar 2FA en tu cuenta?">Desactivar 2FA</x-button>
         <?php else: ?>
             <div class="mb-4"><x-badge type="warning" text="2FA Inactivo" /></div>
-            <p class="mb-2 text-sm text-zinc-600 dark:text-zinc-400">Escaneá o copiá esta clave en tu app autenticadora (Google Authenticator / Authy):</p>
-            <div class="mb-4 space-y-2 rounded-lg border border-zinc-200 bg-zinc-50 p-3 text-xs dark:border-zinc-800 dark:bg-zinc-900">
+            <p class="mb-2 text-sm muted">Escaneá o copiá esta clave en tu app autenticadora (Google Authenticator / Authy):</p>
+            <div class="code-box mb-4 space-y-2">
                 <p><strong>Secreto:</strong> <code class="break-all font-mono"><?= e($setupSecret) ?></code></p>
                 <p><strong>URI:</strong> <code class="break-all font-mono"><?= e($uri) ?></code></p>
             </div>

@@ -204,7 +204,7 @@
 <!-- Disparo declarativo de toast -->
 <x-button variant="ghost" data-toast="Enlace copiado" data-toast-type="info">Copiar</x-button>
 </textarea></div>
-                <p>Variantes disponibles: <code>primary</code> (por defecto, con el color de <code>UI_ACCENT</code>),
+                <p>Variantes disponibles: <code>primary</code> (por defecto, color primario de la paleta), <code>flat</code>, <code>flat-primary</code>, <code>flat-accent</code> (botones planos de Material),
                     <code>accent</code> (negro fijo), <code>secondary</code>, <code>outline</code>, <code>danger</code>,
                     <code>soft-danger</code> (alias <code>subtle-danger</code>), <code>success</code> y
                     <code>ghost</code>. Tamaños: <code>sm</code>, <code>md</code>, <code>lg</code>.</p>
@@ -396,19 +396,30 @@ $productos = DB::fetchAll('SELECT id, nombre, precio FROM productos ORDER BY id 
 </x-modal>
 </textarea></div>
 
-                <h2 id="temas-clases">Estilo shadcn, color de acento y clases semánticas</h2>
-                <p>Desde la 2.4 hay un solo estilo visual: <strong>shadcn</strong> (zinc, bordes de 1px, sombras
-                    sutiles, claro y oscuro). Lo único que cambia es el color del <strong>botón primario</strong>, con
-                    <code>UI_ACCENT</code> en <code>.env</code> (o <code>--accent</code> en <code>lila init</code>):
-                    <code>blue</code> (azul suave, por defecto), <code>black</code> (el monocromo clásico de shadcn),
-                    <code>indigo</code>, <code>teal</code>, <code>pink</code>, <code>violet</code> u
-                    <code>orange</code>. Todo lo demás (inputs, cards, tablas, menús) queda igual. El CSS incluye todos
-                    los acentos: cambiar <code>UI_ACCENT</code> no requiere recompilar <code>css:build</code>.</p>
-                <p>Proyectos anteriores a 2.4: <code>UI_THEME=material</code> se muestra como shadcn con acento
-                    <code>indigo</code> y <code>UI_THEME=shadcn</code> con <code>black</code>, hasta que definas
-                    <code>UI_ACCENT</code>. Para un color propio, sobreescribí los tokens en <code>app.css</code>:
-                    <code>[data-accent] { --lila-accent: #0ea5e9; --lila-accent-hover: #0284c7; --lila-accent-fg: #fff; }</code>.
-                </p>
+                <h2 id="temas-clases">Temas: Material (default) y shadcn, paletas y clases semánticas</h2>
+                <p><code>UI_THEME</code> en <code>.env</code> (o <code>--theme</code> en <code>lila init</code>) elige el tema;
+                    <code>UI_ACCENT</code> elige la paleta de ese tema. Los dos usan las mismas clases, así que el HTML no cambia.</p>
+                <ul>
+                    <li><strong>material</strong> (por defecto): Material Design Lite, igual que
+                        <a href="https://seip25.github.io/bootstrap-material/">bootstrap-material</a>. AppBar con el color
+                        primario y sombra, cards de papel (2dp), botones en mayúsculas con ripple, inputs subrayados con
+                        <strong>etiqueta flotante</strong> (al enfocar, la línea se rellena desde el centro con el color de
+                        acento y la etiqueta sube en gris), snackbar en los toasts y modo oscuro <code>#121212</code>.
+                        Paletas: <code>indigo</code> (Indigo + Pink clásico), <code>soft</code>, <code>pastel</code>,
+                        <code>deep-purple</code>, <code>teal</code>. Carga Roboto desde Google Fonts (no en modo desktop;
+                        desactivable con <code>UI_FONT_CDN=false</code>).</li>
+                    <li><strong>shadcn</strong>: minimalista zinc; solo el botón primario toma el acento:
+                        <code>black</code> (por defecto), <code>blue</code>, <code>indigo</code>, <code>teal</code>,
+                        <code>pink</code>, <code>violet</code>, <code>orange</code>.</li>
+                </ul>
+                <p>El CSS incluye todas las paletas del tema: cambiar <code>UI_ACCENT</code> no requiere
+                    <code>css:build</code>; cambiar <code>UI_THEME</code> sí (si usás CSS compilado). Un <code>.env</code> de la
+                    2.4 que solo tiene <code>UI_ACCENT</code> sigue en shadcn. Colores propios en <code>app.css</code>:
+                    <code>[data-accent] { --mdl-primary: #009688; --mdl-primary-rgb: 0, 150, 136; --mdl-accent: #ff5722; }</code>
+                    (material) o <code>[data-accent] { --lila-accent: #0ea5e9; }</code> (shadcn).</p>
+                <p>Etiqueta flotante: <code>&lt;x-input&gt;</code> / <code>UI::input()</code> la activan solos en campos de texto
+                    con <code>label</code> y sin <code>placeholder</code>. Con placeholder, o con <code>float="false"</code>, la
+                    etiqueta queda fija arriba. En shadcn la etiqueta siempre va arriba.</p>
                 <p>Las clases viven en <code>@layer components</code>, así que también podés usarlas en HTML plano y
                     sobreescribir cualquier detalle con utilidades de Tailwind:</p>
                 <div class="code" data-lang="html"><textarea>
@@ -420,11 +431,13 @@ $productos = DB::fetchAll('SELECT id, nombre, precio FROM productos ORDER BY id 
 </article>
 </textarea></div>
                 <p style="font-size:13px;color:var(--text-faint)">Clases disponibles: <code>.btn</code>
-                    (<code>.btn-primary|accent|secondary|outline|danger|soft-danger|success|ghost</code>,
-                    <code>.btn-sm|md|lg</code>), <code>.input</code>, <code>.textarea</code>, <code>.select</code>,
+                    (<code>.btn-primary|accent|secondary|outline|danger|soft-danger|success|ghost|flat|flat-primary|flat-accent|fab|fab-mini|icon</code>,
+                    <code>.btn-sm|md|lg</code>), <code>.field-float</code>, <code>.input</code>, <code>.textarea</code>, <code>.select</code>,
                     <code>.checkbox</code>, <code>.card</code>, <code>.stat</code>, <code>.table-wrap</code>,
                     <code>.table</code>, <code>.alert</code>, <code>.badge</code>, <code>.pagination</code>,
-                    <code>.page-link</code>, <code>.empty-state</code>, <code>.modal</code>, <code>.drawer</code>.</p>
+                    <code>.page-link</code>, <code>.empty-state</code>, <code>.modal</code>, <code>.drawer</code>, <code>.chip</code>
+                    (<code>.chip-contact</code>, <code>.chip-delete</code>), <code>.page-title</code>, <code>.page-subtitle</code>,
+                    <code>.muted</code>, <code>.link</code>, <code>.code-box</code>.</p>
 
                 <h2 id="core-ui">Uso equivalente con Core\UI (PHP directo)</h2>
                 <p>Todas las etiquetas integradas delegan en <code>Core\UI</code>, por lo que podés usar llamadas PHP

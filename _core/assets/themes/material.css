@@ -1,0 +1,1274 @@
+/* ==========================================================================
+   LilaPHP Theme: Material Design Lite (default)
+   Port of bootstrap-material (seip25.github.io/bootstrap-material) onto
+   LilaPHP's semantic classes: classic Indigo #3F51B5 + Pink #FF4081, paper
+   elevations (2dp–16dp), indigo App Bar, underlined text fields with a
+   floating label and center-out accent bar, uppercase buttons + ripple,
+   snackbar toasts and #121212 dark surfaces.
+
+   Palettes (UI_ACCENT in .env → <body data-accent="...">):
+   indigo (default) · soft · pastel · deep-purple · teal
+   Light/dark: <html class="dark"> or [data-theme="dark"].
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   Palettes (primary + accent). Declared on <body data-accent> as well as
+   :root so the derived tokens below always resolve against the active one.
+   -------------------------------------------------------------------------- */
+:root,
+[data-accent="indigo"] {
+  --mdl-primary: #3f51b5;          /* Indigo 500 */
+  --mdl-primary-rgb: 63, 81, 181;
+  --mdl-primary-dark: #303f9f;     /* Indigo 700 */
+  --mdl-primary-light: #7986cb;    /* Indigo 300 */
+  --mdl-primary-subtle: #e8eaf6;   /* Indigo 50 */
+  --mdl-accent: #ff4081;           /* Pink A200 */
+  --mdl-accent-rgb: 255, 64, 129;
+  --mdl-accent-dark: #f50057;      /* Pink A400 */
+  --mdl-accent-light: #ff80ab;     /* Pink A100 */
+  --mdl-accent-subtle: #fce4ec;    /* Pink 50 */
+}
+
+[data-accent="soft"] {
+  --mdl-primary: #5c6bc0;
+  --mdl-primary-rgb: 92, 107, 192;
+  --mdl-primary-dark: #3f51b5;
+  --mdl-primary-light: #9fa8da;
+  --mdl-primary-subtle: #e8eaf6;
+  --mdl-accent: #f06292;
+  --mdl-accent-rgb: 240, 98, 146;
+  --mdl-accent-dark: #ec407a;
+  --mdl-accent-light: #f8bbd0;
+  --mdl-accent-subtle: #fce4ec;
+}
+
+[data-accent="pastel"] {
+  --mdl-primary: #6675c8;
+  --mdl-primary-rgb: 102, 117, 200;
+  --mdl-primary-dark: #4c5bb0;
+  --mdl-primary-light: #a6b0e5;
+  --mdl-primary-subtle: #eef0fa;
+  --mdl-accent: #f48fb1;
+  --mdl-accent-rgb: 244, 143, 177;
+  --mdl-accent-dark: #ec6b96;
+  --mdl-accent-light: #f8bbd0;
+  --mdl-accent-subtle: #fdf0f5;
+}
+
+[data-accent="deep-purple"] {
+  --mdl-primary: #673ab7;
+  --mdl-primary-rgb: 103, 58, 183;
+  --mdl-primary-dark: #512da8;
+  --mdl-primary-light: #9575cd;
+  --mdl-primary-subtle: #ede7f6;
+  --mdl-accent: #ff4081;
+  --mdl-accent-rgb: 255, 64, 129;
+  --mdl-accent-dark: #f50057;
+  --mdl-accent-light: #ff80ab;
+  --mdl-accent-subtle: #fce4ec;
+}
+
+[data-accent="teal"] {
+  --mdl-primary: #009688;
+  --mdl-primary-rgb: 0, 150, 136;
+  --mdl-primary-dark: #00796b;
+  --mdl-primary-light: #4db6ac;
+  --mdl-primary-subtle: #e0f2f1;
+  --mdl-accent: #ff4081;
+  --mdl-accent-rgb: 255, 64, 129;
+  --mdl-accent-dark: #f50057;
+  --mdl-accent-light: #ff80ab;
+  --mdl-accent-subtle: #fce4ec;
+}
+
+/* --------------------------------------------------------------------------
+   Surfaces, text & elevation (light)
+   -------------------------------------------------------------------------- */
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+
+  --mdl-bg: #fafafa;
+  --mdl-surface: #ffffff;
+  --mdl-surface-elevated: #ffffff;
+  --mdl-surface-muted: #f5f5f5;
+  --mdl-surface-hover: #eeeeee;
+  --mdl-code-bg: #ececec;
+  --mdl-code-color: #37474f;
+  --mdl-text-primary: rgba(0, 0, 0, 0.87);
+  --mdl-text-secondary: rgba(0, 0, 0, 0.54);
+  --mdl-text-disabled: rgba(0, 0, 0, 0.38);
+  --mdl-divider: rgba(0, 0, 0, 0.12);
+  --mdl-input-border: rgba(0, 0, 0, 0.24);
+  --mdl-control-border: rgba(0, 0, 0, 0.54);
+  --mdl-hover-overlay: rgba(158, 158, 158, 0.2);
+  --mdl-active-overlay: rgba(158, 158, 158, 0.35);
+  --mdl-disabled-bg: rgba(0, 0, 0, 0.12);
+  --mdl-disabled-color: rgba(0, 0, 0, 0.26);
+  --mdl-chip-bg: #dedede;
+  --mdl-fab-plain-bg: #eeeeee;
+  --mdl-fab-plain-hover: #e0e0e0;
+  --mdl-snackbar-bg: #323232;
+  --mdl-snackbar-color: #ffffff;
+
+  --mdl-danger: #f44336;
+  --mdl-danger-dark: #d32f2f;
+  --mdl-success: #4caf50;
+  --mdl-success-dark: #388e3c;
+  --mdl-warning: #ff9800;
+  --mdl-info: #00bcd4;
+
+  --mdl-shadow-2dp: 0 2px 2px 0 rgba(0, 0, 0, 0.14), 0 3px 1px -2px rgba(0, 0, 0, 0.2), 0 1px 5px 0 rgba(0, 0, 0, 0.12);
+  --mdl-shadow-3dp: 0 3px 4px 0 rgba(0, 0, 0, 0.14), 0 3px 3px -2px rgba(0, 0, 0, 0.2), 0 1px 8px 0 rgba(0, 0, 0, 0.12);
+  --mdl-shadow-4dp: 0 4px 5px 0 rgba(0, 0, 0, 0.14), 0 1px 10px 0 rgba(0, 0, 0, 0.12), 0 2px 4px -1px rgba(0, 0, 0, 0.2);
+  --mdl-shadow-6dp: 0 6px 10px 0 rgba(0, 0, 0, 0.14), 0 1px 18px 0 rgba(0, 0, 0, 0.12), 0 3px 5px -1px rgba(0, 0, 0, 0.2);
+  --mdl-shadow-8dp: 0 8px 10px 1px rgba(0, 0, 0, 0.14), 0 3px 14px 2px rgba(0, 0, 0, 0.12), 0 5px 5px -3px rgba(0, 0, 0, 0.2);
+  --mdl-shadow-16dp: 0 16px 24px 2px rgba(0, 0, 0, 0.14), 0 6px 30px 5px rgba(0, 0, 0, 0.12), 0 8px 10px -5px rgba(0, 0, 0, 0.2);
+
+  --mdl-ease: cubic-bezier(0.4, 0, 0.2, 1);
+  --mdl-duration: 0.2s;
+}
+
+/* Surfaces, text & elevation (dark) */
+.dark,
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --mdl-bg: #121212;
+  --mdl-surface: #1e1e1e;
+  --mdl-surface-elevated: #272727;
+  --mdl-surface-muted: #181818;
+  --mdl-surface-hover: #2c2c2c;
+  --mdl-code-bg: #16181d;
+  --mdl-code-color: #cfd8dc;
+  --mdl-text-primary: rgba(255, 255, 255, 0.87);
+  --mdl-text-secondary: rgba(255, 255, 255, 0.65);
+  --mdl-text-disabled: rgba(255, 255, 255, 0.38);
+  --mdl-divider: rgba(255, 255, 255, 0.12);
+  --mdl-input-border: rgba(255, 255, 255, 0.3);
+  --mdl-control-border: rgba(255, 255, 255, 0.58);
+  --mdl-hover-overlay: rgba(255, 255, 255, 0.1);
+  --mdl-active-overlay: rgba(255, 255, 255, 0.18);
+  --mdl-disabled-bg: rgba(255, 255, 255, 0.12);
+  --mdl-disabled-color: rgba(255, 255, 255, 0.32);
+  --mdl-chip-bg: #2f2f2f;
+  --mdl-fab-plain-bg: #2f2f2f;
+  --mdl-fab-plain-hover: #3c3c3c;
+  --mdl-snackbar-bg: #e6e6e6;
+  --mdl-snackbar-color: #121212;
+
+  --mdl-danger: #ef5350;
+  --mdl-danger-dark: #e53935;
+
+  --mdl-shadow-2dp: 0 2px 4px 0 rgba(0, 0, 0, 0.45), 0 1px 6px 0 rgba(0, 0, 0, 0.35);
+  --mdl-shadow-3dp: 0 3px 6px 0 rgba(0, 0, 0, 0.5), 0 1px 10px 0 rgba(0, 0, 0, 0.38);
+  --mdl-shadow-4dp: 0 4px 8px 0 rgba(0, 0, 0, 0.55), 0 2px 12px 0 rgba(0, 0, 0, 0.42);
+  --mdl-shadow-6dp: 0 6px 12px 0 rgba(0, 0, 0, 0.6), 0 2px 18px 0 rgba(0, 0, 0, 0.45);
+  --mdl-shadow-8dp: 0 8px 16px 1px rgba(0, 0, 0, 0.65), 0 3px 18px 2px rgba(0, 0, 0, 0.48);
+  --mdl-shadow-16dp: 0 16px 28px 2px rgba(0, 0, 0, 0.72), 0 6px 32px 5px rgba(0, 0, 0, 0.55);
+}
+
+/* --------------------------------------------------------------------------
+   Tokens derived from the palette (re-resolved on <body data-accent>)
+   + --lila-* aliases so app.css written for shadcn keeps working.
+   -------------------------------------------------------------------------- */
+:root,
+body {
+  --mdl-primary-text: var(--mdl-primary);
+  --mdl-accent-text: var(--mdl-accent);
+  --mdl-row-selected: var(--mdl-primary-subtle);
+  --mdl-drawer-active-bg: var(--mdl-primary-subtle);
+  --mdl-alert-primary-bg: var(--mdl-primary-subtle);
+  --mdl-alert-primary-color: var(--mdl-primary-dark);
+  --mdl-alert-accent-bg: var(--mdl-accent-subtle);
+  --mdl-alert-accent-color: #ad1457;
+  --mdl-snackbar-action-color: var(--mdl-accent-light);
+  --mdl-appbar-bg: var(--mdl-primary);
+  --mdl-appbar-tabs-bg: var(--mdl-primary-dark);
+
+  --lila-bg: var(--mdl-bg);
+  --lila-bg-subtle: var(--mdl-bg);
+  --lila-surface: var(--mdl-surface);
+  --lila-surface-muted: var(--mdl-surface-muted);
+  --lila-surface-hover: var(--mdl-surface-hover);
+  --lila-text: var(--mdl-text-primary);
+  --lila-text-muted: var(--mdl-text-secondary);
+  --lila-border: var(--mdl-divider);
+  --lila-primary: var(--mdl-primary);
+  --lila-primary-fg: #ffffff;
+  --lila-primary-hover: var(--mdl-primary-dark);
+  --lila-accent: var(--mdl-primary);
+  --lila-accent-fg: #ffffff;
+  --lila-accent-hover: var(--mdl-primary-dark);
+  --lila-ring: rgba(var(--mdl-accent-rgb), 0.4);
+}
+
+.dark,
+.dark body,
+[data-theme="dark"],
+[data-theme="dark"] body {
+  --mdl-primary-text: var(--mdl-primary-light);
+  --mdl-accent-text: var(--mdl-accent-light);
+  --mdl-row-selected: rgba(var(--mdl-primary-rgb), 0.26);
+  --mdl-drawer-active-bg: rgba(var(--mdl-primary-rgb), 0.24);
+  --mdl-alert-primary-bg: rgba(var(--mdl-primary-rgb), 0.2);
+  --mdl-alert-primary-color: var(--mdl-primary-light);
+  --mdl-alert-accent-bg: rgba(var(--mdl-accent-rgb), 0.18);
+  --mdl-alert-accent-color: #f8bbd0;
+  --mdl-snackbar-action-color: var(--mdl-primary-dark);
+  --mdl-appbar-bg: var(--mdl-primary-dark);
+  --mdl-appbar-tabs-bg: color-mix(in srgb, var(--mdl-primary-dark) 55%, #000);
+}
+
+/* --------------------------------------------------------------------------
+   Ripple (created by bluebird-client.js on pointerdown, material only)
+   -------------------------------------------------------------------------- */
+.mdl-ripple-wave {
+  position: absolute;
+  border-radius: 50%;
+  transform: scale(0);
+  background-color: currentColor;
+  opacity: 0.28;
+  pointer-events: none;
+  animation: mdl-ripple-expand 0.55s var(--mdl-ease) forwards;
+}
+
+@keyframes mdl-ripple-expand {
+  to {
+    transform: scale(2.6);
+    opacity: 0;
+  }
+}
+
+@layer base {
+  body {
+    font-family: "Roboto", "Helvetica Neue", "Segoe UI", Helvetica, Arial, sans-serif;
+    background-color: var(--mdl-bg);
+    color: var(--mdl-text-primary);
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    accent-color: var(--mdl-primary-text);
+  }
+
+  ::selection {
+    background-color: rgba(var(--mdl-accent-rgb), 0.3);
+  }
+
+  :where(a, button, input, select, textarea, [tabindex]):focus-visible {
+    outline: 2px solid var(--mdl-accent);
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  /* ------------------------------------------------------------------------
+     1. Shell: App Bar, sidebar (drawer list) & page helpers
+     ------------------------------------------------------------------------ */
+  .app-body {
+    min-height: 100vh;
+    background-color: var(--mdl-bg);
+    color: var(--mdl-text-primary);
+  }
+
+  .app-header {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    background-color: var(--mdl-appbar-bg);
+    color: #ffffff;
+    box-shadow: var(--mdl-shadow-4dp);
+  }
+
+  .app-brand {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 1.25rem;
+    font-weight: 500;
+    letter-spacing: 0.02em;
+    color: #ffffff;
+  }
+
+  .app-nav-btn {
+    position: relative;
+    overflow: hidden;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 36px;
+    min-width: 36px;
+    border-radius: 2px;
+    padding: 0.375rem 0.75rem;
+    color: rgba(255, 255, 255, 0.86);
+    font-size: 0.875rem;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    cursor: pointer;
+    transition: background-color var(--mdl-duration) var(--mdl-ease), color var(--mdl-duration) var(--mdl-ease);
+  }
+
+  .app-nav-btn:hover {
+    background-color: rgba(255, 255, 255, 0.16);
+    color: #ffffff;
+  }
+
+  .app-header-link {
+    position: relative;
+    font-size: 0.875rem;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: rgba(255, 255, 255, 0.82);
+    transition: color var(--mdl-duration) var(--mdl-ease);
+  }
+
+  .app-header-link:hover,
+  .app-header-link.is-active,
+  .app-header-link[aria-current="page"] {
+    color: #ffffff;
+  }
+
+  .app-sidebar {
+    background-color: var(--mdl-surface);
+    box-shadow: var(--mdl-shadow-2dp);
+  }
+
+  .app-nav-link {
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    border-radius: 2px;
+    padding: 0.75rem 1rem;
+    font-size: 0.9rem;
+    font-weight: 500;
+    color: var(--mdl-text-primary);
+    transition: background-color var(--mdl-duration) var(--mdl-ease), color var(--mdl-duration) var(--mdl-ease);
+  }
+
+  .app-nav-link:hover {
+    background-color: var(--mdl-hover-overlay);
+  }
+
+  .app-nav-link.is-active,
+  .app-nav-link[aria-current="page"] {
+    background-color: var(--mdl-drawer-active-bg);
+    color: var(--mdl-primary-text);
+  }
+
+  .page-title {
+    font-size: 2.125rem;
+    font-weight: 400;
+    line-height: 1.2;
+    letter-spacing: 0;
+    color: var(--mdl-text-primary);
+  }
+
+  .page-subtitle,
+  .muted {
+    color: var(--mdl-text-secondary);
+  }
+
+  .page-subtitle {
+    margin-top: 0.25rem;
+    font-size: 0.9375rem;
+  }
+
+  .link {
+    font-weight: 500;
+    color: var(--mdl-primary-text);
+    text-decoration: none;
+  }
+
+  .link:hover {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+
+  .code-box {
+    border-radius: 2px;
+    background-color: var(--mdl-code-bg);
+    color: var(--mdl-code-color);
+    padding: 0.75rem;
+    font-size: 0.75rem;
+  }
+
+  /* ------------------------------------------------------------------------
+     2. Buttons (raised, flat, FAB, icon)
+     ------------------------------------------------------------------------ */
+  .btn {
+    position: relative;
+    overflow: hidden;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    border: 0;
+    border-radius: 2px;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    line-height: 1.25;
+    white-space: nowrap;
+    cursor: pointer;
+    user-select: none;
+    transition:
+      box-shadow var(--mdl-duration) var(--mdl-ease),
+      background-color var(--mdl-duration) var(--mdl-ease),
+      color var(--mdl-duration) var(--mdl-ease);
+  }
+
+  .btn-sm { min-height: 32px; padding: 0.375rem 0.75rem; font-size: 0.8125rem; }
+  .btn-md { min-height: 36px; padding: 0.5rem 1rem; font-size: 0.875rem; }
+  .btn-lg { min-height: 44px; padding: 0.625rem 1.5rem; font-size: 0.9375rem; }
+
+  /* Raised */
+  .btn-primary,
+  .btn-accent,
+  .btn-secondary,
+  .btn-success,
+  .btn-danger {
+    box-shadow: var(--mdl-shadow-2dp);
+  }
+
+  .btn-primary { background-color: var(--mdl-primary); color: #ffffff; }
+  .btn-primary:hover { background-color: var(--mdl-primary-dark); }
+
+  .btn-accent { background-color: var(--mdl-accent); color: #ffffff; }
+  .btn-accent:hover { background-color: var(--mdl-accent-dark); }
+
+  .btn-secondary { background-color: var(--mdl-hover-overlay); color: var(--mdl-text-primary); }
+  .btn-secondary:hover { background-color: var(--mdl-active-overlay); }
+
+  .btn-success { background-color: var(--mdl-success); color: #ffffff; }
+  .btn-success:hover { background-color: var(--mdl-success-dark); }
+
+  .btn-danger { background-color: var(--mdl-danger); color: #ffffff; }
+  .btn-danger:hover { background-color: var(--mdl-danger-dark); }
+
+  :where(.btn-primary, .btn-accent, .btn-secondary, .btn-success, .btn-danger):hover:not(:disabled, .disabled) {
+    box-shadow: var(--mdl-shadow-4dp);
+  }
+
+  :where(.btn-primary, .btn-accent, .btn-secondary, .btn-success, .btn-danger):active:not(:disabled, .disabled) {
+    box-shadow: var(--mdl-shadow-6dp);
+  }
+
+  /* Outlined (Material 2 outlined button) */
+  .btn-outline {
+    background-color: transparent;
+    color: var(--mdl-primary-text);
+    box-shadow: inset 0 0 0 1px var(--mdl-divider);
+  }
+  .btn-outline:hover { background-color: rgba(var(--mdl-primary-rgb), 0.08); }
+
+  /* Flat */
+  .btn-ghost,
+  .btn-flat {
+    background-color: transparent;
+    color: var(--mdl-text-primary);
+    box-shadow: none;
+  }
+  .btn-ghost:hover,
+  .btn-flat:hover { background-color: var(--mdl-hover-overlay); }
+  .btn-ghost:active,
+  .btn-flat:active { background-color: var(--mdl-active-overlay); }
+
+  .btn-flat-primary { background-color: transparent; color: var(--mdl-primary-text); box-shadow: none; }
+  .btn-flat-primary:hover { background-color: rgba(var(--mdl-primary-rgb), 0.14); }
+
+  .btn-flat-accent { background-color: transparent; color: var(--mdl-accent-text); box-shadow: none; }
+  .btn-flat-accent:hover { background-color: rgba(var(--mdl-accent-rgb), 0.14); }
+
+  .btn-soft-danger,
+  .btn-subtle-danger {
+    background-color: rgba(244, 67, 54, 0.1);
+    color: var(--mdl-danger-dark);
+    box-shadow: none;
+  }
+  .btn-soft-danger:hover,
+  .btn-subtle-danger:hover { background-color: rgba(244, 67, 54, 0.18); }
+  .dark .btn-soft-danger,
+  .dark .btn-subtle-danger,
+  [data-theme="dark"] .btn-soft-danger,
+  [data-theme="dark"] .btn-subtle-danger { color: #ef9a9a; background-color: rgba(244, 67, 54, 0.16); }
+
+  .btn:disabled,
+  .btn.disabled {
+    box-shadow: none;
+    background-color: var(--mdl-disabled-bg);
+    color: var(--mdl-disabled-color);
+    pointer-events: none;
+  }
+
+  .btn-ghost:disabled,
+  .btn-flat:disabled,
+  .btn-flat-primary:disabled,
+  .btn-flat-accent:disabled,
+  .btn-outline:disabled {
+    background-color: transparent;
+  }
+
+  /* Floating Action Buttons */
+  .btn-fab {
+    border-radius: 50%;
+    width: 56px;
+    height: 56px;
+    min-height: 56px;
+    padding: 0;
+    font-size: 1.5rem;
+    box-shadow: var(--mdl-shadow-4dp);
+  }
+  .btn-fab:hover:not(:disabled, .disabled) { box-shadow: var(--mdl-shadow-6dp); }
+  .btn-fab:active:not(:disabled, .disabled) { box-shadow: var(--mdl-shadow-8dp); }
+  .btn-fab-mini { width: 40px; height: 40px; min-height: 40px; font-size: 1.25rem; }
+  .btn-fab-plain { background-color: var(--mdl-fab-plain-bg); color: var(--mdl-text-primary); }
+  .btn-fab-plain:hover { background-color: var(--mdl-fab-plain-hover); }
+
+  .btn-icon {
+    border-radius: 50%;
+    width: 36px;
+    height: 36px;
+    min-height: 36px;
+    padding: 0;
+    background-color: transparent;
+    color: inherit;
+    box-shadow: none;
+  }
+  .btn-icon:hover { background-color: var(--mdl-hover-overlay); }
+
+  /* ------------------------------------------------------------------------
+     3. Text fields: underlined, floating label, center-out accent bar.
+        Focus: the bar turns accent (pink), the floated label stays grey.
+     ------------------------------------------------------------------------ */
+  .field {
+    display: block;
+    position: relative;
+  }
+
+  .label {
+    display: block;
+    margin-bottom: 0.125rem;
+    font-size: 0.75rem;
+    font-weight: 400;
+    color: var(--mdl-text-secondary);
+    transition: color var(--mdl-duration) var(--mdl-ease);
+  }
+
+  .hint {
+    margin-top: 0.25rem;
+    font-size: 0.75rem;
+    color: var(--mdl-text-secondary);
+  }
+
+  .input {
+    display: block;
+    width: 100%;
+    min-height: 40px;
+    border: 0;
+    border-bottom: 1px solid var(--mdl-input-border);
+    border-radius: 0;
+    background-color: transparent;
+    background-image: linear-gradient(var(--mdl-accent), var(--mdl-accent));
+    background-repeat: no-repeat;
+    background-position: center bottom;
+    background-size: 0% 2px;
+    padding: 0.375rem 0;
+    font-size: 1rem;
+    color: var(--mdl-text-primary);
+    box-shadow: none;
+    transition:
+      background-size var(--mdl-duration) var(--mdl-ease),
+      border-color var(--mdl-duration) var(--mdl-ease),
+      background-color 600000s 0s;
+  }
+
+  .input::placeholder {
+    color: var(--mdl-text-disabled);
+  }
+
+  .input:focus {
+    outline: none;
+    background-size: 100% 2px;
+  }
+
+  .input:hover:not(:focus) {
+    border-bottom-color: var(--mdl-control-border);
+  }
+
+  .input:disabled {
+    color: var(--mdl-text-disabled);
+    border-bottom-style: dotted;
+  }
+
+  .input[aria-invalid="true"] {
+    border-bottom-color: var(--mdl-danger);
+    background-image: linear-gradient(var(--mdl-danger), var(--mdl-danger));
+    background-size: 100% 2px;
+  }
+
+  /* Chrome autofill: keep the transparent field and theme text color */
+  .input:-webkit-autofill {
+    -webkit-text-fill-color: var(--mdl-text-primary);
+    caret-color: var(--mdl-text-primary);
+  }
+
+  .textarea {
+    resize: vertical;
+    line-height: 1.5;
+  }
+
+  .select {
+    -webkit-appearance: none;
+    -moz-appearance: none;
+    appearance: none;
+    cursor: pointer;
+    padding-right: 1.75rem;
+    background-image:
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23757575'%3E%3Cpath d='M7 10l5 5 5-5z'/%3E%3C/svg%3E"),
+      linear-gradient(var(--mdl-accent), var(--mdl-accent));
+    background-position: right 0 center, center bottom;
+    background-size: 1.5rem 1.5rem, 0% 2px;
+  }
+
+  .select:focus {
+    background-size: 1.5rem 1.5rem, 100% 2px;
+  }
+
+  .select[aria-invalid="true"] {
+    background-image:
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23757575'%3E%3Cpath d='M7 10l5 5 5-5z'/%3E%3C/svg%3E"),
+      linear-gradient(var(--mdl-danger), var(--mdl-danger));
+    background-size: 1.5rem 1.5rem, 100% 2px;
+  }
+
+  .select::picker-icon {
+    display: none;
+  }
+
+  .select option {
+    background-color: var(--mdl-surface-elevated);
+    color: var(--mdl-text-primary);
+  }
+
+  /* Floating label (UI::input and x-input add .field-float when there is no placeholder) */
+  .field-float {
+    padding-top: 1.25rem;
+  }
+
+  .field-float > .label {
+    position: absolute;
+    top: 1.85rem;
+    left: 0;
+    margin: 0;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 1rem;
+    pointer-events: none;
+    transform-origin: left top;
+    transition:
+      transform var(--mdl-duration) var(--mdl-ease),
+      color var(--mdl-duration) var(--mdl-ease);
+  }
+
+  .field-float:has(> .input:focus) > .label,
+  .field-float:has(> .input:not(:placeholder-shown)) > .label {
+    transform: translateY(-1.4rem) scale(0.75);
+  }
+
+  .field-float:has(> .input:-webkit-autofill) > .label {
+    transform: translateY(-1.4rem) scale(0.75);
+  }
+
+  .field:has(> .input[aria-invalid="true"]) > .label {
+    color: var(--mdl-danger);
+  }
+
+  /* Checkboxes */
+  .checkbox-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.625rem;
+    font-size: 0.9375rem;
+    color: var(--mdl-text-primary);
+    cursor: pointer;
+  }
+
+  .checkbox {
+    width: 18px;
+    height: 18px;
+    cursor: pointer;
+    accent-color: var(--mdl-primary-text);
+  }
+
+  /* ------------------------------------------------------------------------
+     4. Cards (paper) & stats
+     ------------------------------------------------------------------------ */
+  .card {
+    border: 0;
+    border-radius: 2px;
+    background-color: var(--mdl-surface);
+    padding: 1.25rem;
+    color: var(--mdl-text-primary);
+    box-shadow: var(--mdl-shadow-2dp);
+    transition: box-shadow var(--mdl-duration) var(--mdl-ease);
+  }
+
+  .card-hover:hover {
+    box-shadow: var(--mdl-shadow-6dp);
+  }
+
+  .card-title {
+    margin-bottom: 0.75rem;
+    font-size: 1.375rem;
+    font-weight: 400;
+    line-height: 1.3;
+    color: var(--mdl-text-primary);
+  }
+
+  .card-body {
+    font-size: 0.875rem;
+    line-height: 1.55;
+    color: var(--mdl-text-secondary);
+  }
+
+  .card-footer {
+    margin: 1rem -1.25rem -1.25rem;
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    border-top: 1px solid var(--mdl-divider);
+    padding: 0.5rem;
+  }
+
+  .stat {
+    border-radius: 2px;
+    background-color: var(--mdl-surface);
+    padding: 1.25rem;
+    box-shadow: var(--mdl-shadow-2dp);
+  }
+
+  .stat-label {
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: var(--mdl-text-secondary);
+  }
+
+  .stat-value {
+    margin-top: 0.5rem;
+    font-size: 1.75rem;
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+    color: var(--mdl-text-primary);
+  }
+
+  .stat-hint {
+    margin-top: 0.25rem;
+    font-size: 0.75rem;
+    color: var(--mdl-text-secondary);
+  }
+
+  /* ------------------------------------------------------------------------
+     5. Data tables
+     ------------------------------------------------------------------------ */
+  .table-wrap {
+    overflow-x: auto;
+    border-radius: 2px;
+    background-color: var(--mdl-surface);
+    box-shadow: var(--mdl-shadow-2dp);
+  }
+
+  .table {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: left;
+    font-size: 0.875rem;
+  }
+
+  .table thead tr {
+    border-bottom: 1px solid var(--mdl-divider);
+    font-size: 0.75rem;
+    color: var(--mdl-text-secondary);
+  }
+
+  .table th {
+    padding: 0.875rem 1.25rem;
+    font-weight: 500;
+    vertical-align: middle;
+  }
+
+  .table tbody tr {
+    border-bottom: 1px solid var(--mdl-divider);
+    transition: background-color var(--mdl-duration) var(--mdl-ease);
+  }
+
+  .table tbody tr:last-child {
+    border-bottom: 0;
+  }
+
+  .table tbody tr:hover {
+    background-color: var(--mdl-surface-hover);
+  }
+
+  .table tbody tr:has(input[type="checkbox"]:checked) {
+    background-color: var(--mdl-row-selected);
+  }
+
+  .table td {
+    padding: 0.875rem 1.25rem;
+    color: var(--mdl-text-primary);
+    vertical-align: middle;
+  }
+
+  /* ------------------------------------------------------------------------
+     6. Tabs (bottom indicator)
+     ------------------------------------------------------------------------ */
+  .tab-list {
+    display: flex;
+    overflow-x: auto;
+    border-bottom: 1px solid var(--mdl-divider);
+    scrollbar-width: none;
+  }
+
+  .tab-trigger {
+    position: relative;
+    overflow: hidden;
+    cursor: pointer;
+    white-space: nowrap;
+    padding: 0.875rem 1.25rem;
+    font-size: 0.875rem;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--mdl-text-secondary);
+    transition: color var(--mdl-duration) var(--mdl-ease);
+  }
+
+  .tab-trigger::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    bottom: 0;
+    height: 2px;
+    background-color: var(--mdl-primary-text);
+    transform: scaleX(0);
+    transition: transform var(--mdl-duration) var(--mdl-ease);
+  }
+
+  .tab-trigger:hover {
+    color: var(--mdl-text-primary);
+  }
+
+  .tab-trigger.active,
+  .tab-trigger[aria-selected="true"] {
+    color: var(--mdl-primary-text);
+  }
+
+  .tab-trigger.active::after,
+  .tab-trigger[aria-selected="true"]::after {
+    transform: scaleX(1);
+  }
+
+  .tab-content {
+    padding-block: 1rem;
+    font-size: 0.875rem;
+    color: var(--mdl-text-secondary);
+  }
+
+  /* ------------------------------------------------------------------------
+     7. Dialogs & drawers
+     ------------------------------------------------------------------------ */
+  .modal {
+    margin: auto;
+    width: 100%;
+    border: 0;
+    border-radius: 2px;
+    background-color: var(--mdl-surface-elevated);
+    padding: 0;
+    color: var(--mdl-text-primary);
+    box-shadow: var(--mdl-shadow-16dp);
+  }
+
+  .modal::backdrop {
+    background-color: rgba(0, 0, 0, 0.45);
+  }
+
+  .modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 1.5rem 1.5rem 0.75rem;
+  }
+
+  .modal-title {
+    font-size: 1.25rem;
+    font-weight: 500;
+    color: inherit;
+  }
+
+  .modal-close {
+    display: inline-grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    color: var(--mdl-text-secondary);
+    cursor: pointer;
+    transition: background-color var(--mdl-duration) var(--mdl-ease);
+  }
+
+  .modal-close:hover {
+    background-color: var(--mdl-hover-overlay);
+    color: var(--mdl-text-primary);
+  }
+
+  .modal-body {
+    padding: 0.25rem 1.5rem 1.25rem;
+    font-size: 0.9375rem;
+    line-height: 1.6;
+    color: var(--mdl-text-secondary);
+  }
+
+  .modal-footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.25rem;
+    padding: 0.5rem 0.75rem 0.75rem;
+  }
+
+  .drawer {
+    position: fixed;
+    z-index: 50;
+    overflow-y: auto;
+    border: 0;
+    background-color: var(--mdl-surface-elevated);
+    padding: 0 0 1rem;
+    color: var(--mdl-text-primary);
+    box-shadow: var(--mdl-shadow-16dp);
+    transition: transform 0.3s var(--mdl-ease);
+  }
+
+  .drawer > :not(.drawer-header) {
+    margin-inline: 1rem;
+  }
+
+  .drawer-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 64px;
+    margin-bottom: 0.75rem;
+    padding: 0 0.75rem 0 1.25rem;
+    background-color: var(--mdl-appbar-bg);
+    color: #ffffff;
+  }
+
+  .drawer-header .modal-close {
+    color: rgba(255, 255, 255, 0.86);
+  }
+
+  .drawer-header .modal-close:hover {
+    background-color: rgba(255, 255, 255, 0.16);
+    color: #ffffff;
+  }
+
+  /* ------------------------------------------------------------------------
+     8. Alerts, badges & chips
+     ------------------------------------------------------------------------ */
+  .alert {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.75rem;
+    border: 0;
+    border-left: 4px solid currentColor;
+    border-radius: 2px;
+    background-color: var(--mdl-alert-primary-bg);
+    padding: 0.875rem 1rem;
+    font-size: 0.9375rem;
+    color: var(--mdl-alert-primary-color);
+    box-shadow: var(--mdl-shadow-2dp);
+  }
+
+  .alert .alert-dot {
+    display: none;
+  }
+
+  .alert-success { background-color: #e8f5e9; color: #2e7d32; }
+  .alert-warning { background-color: #fff3e0; color: #e65100; }
+  .alert-error,
+  .alert-danger { background-color: #ffebee; color: #c62828; }
+  .alert-accent { background-color: var(--mdl-alert-accent-bg); color: var(--mdl-alert-accent-color); }
+
+  .dark .alert-success, [data-theme="dark"] .alert-success { background-color: rgba(76, 175, 80, 0.16); color: #a5d6a7; }
+  .dark .alert-warning, [data-theme="dark"] .alert-warning { background-color: rgba(255, 152, 0, 0.16); color: #ffcc80; }
+  .dark .alert-error, .dark .alert-danger,
+  [data-theme="dark"] .alert-error, [data-theme="dark"] .alert-danger { background-color: rgba(244, 67, 54, 0.16); color: #ef9a9a; }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    border-radius: 2px;
+    background-color: var(--mdl-chip-bg);
+    padding: 0.125rem 0.5rem;
+    font-size: 0.75rem;
+    font-weight: 500;
+    line-height: 1.5;
+    color: var(--mdl-text-primary);
+  }
+
+  .badge > span[aria-hidden="true"] {
+    display: none;
+  }
+
+  .badge-primary,
+  .badge-info { background-color: var(--mdl-primary); color: #ffffff; }
+  .badge-accent { background-color: var(--mdl-accent); color: #ffffff; }
+  .badge-success { background-color: var(--mdl-success); color: #ffffff; }
+  .badge-warning { background-color: var(--mdl-warning); color: #ffffff; }
+  .badge-error,
+  .badge-danger { background-color: var(--mdl-danger); color: #ffffff; }
+
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    height: 32px;
+    padding-inline: 0.75rem;
+    border-radius: 16px;
+    background-color: var(--mdl-chip-bg);
+    color: var(--mdl-text-primary);
+    font-size: 0.8125rem;
+    line-height: 1;
+  }
+
+  .chip-contact {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    margin-inline-start: -0.75rem;
+    border-radius: 50%;
+    background-color: var(--mdl-primary);
+    color: #ffffff;
+    font-size: 0.875rem;
+    font-weight: 500;
+  }
+
+  .chip-delete {
+    display: inline-flex;
+    align-items: center;
+    margin-inline-end: -0.25rem;
+    color: var(--mdl-text-secondary);
+    cursor: pointer;
+  }
+
+  .chip-delete:hover {
+    color: var(--mdl-text-primary);
+  }
+
+  /* ------------------------------------------------------------------------
+     9. Pagination, empty state & carousel
+     ------------------------------------------------------------------------ */
+  .pagination {
+    margin-top: 1rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.25rem;
+  }
+
+  .page-link {
+    position: relative;
+    overflow: hidden;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 36px;
+    height: 36px;
+    border-radius: 2px;
+    padding: 0 0.625rem;
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: var(--mdl-text-primary);
+    cursor: pointer;
+    transition: background-color var(--mdl-duration) var(--mdl-ease);
+  }
+
+  .page-link:hover {
+    background-color: var(--mdl-hover-overlay);
+  }
+
+  .page-link.is-active {
+    background-color: var(--mdl-primary);
+    color: #ffffff;
+    box-shadow: var(--mdl-shadow-2dp);
+  }
+
+  .page-link.is-disabled,
+  .page-link:disabled {
+    opacity: 0.4;
+    pointer-events: none;
+  }
+
+  .empty-state {
+    border: 1px dashed var(--mdl-divider);
+    border-radius: 2px;
+    padding: 3rem 1.5rem;
+    text-align: center;
+    color: var(--mdl-text-secondary);
+  }
+
+  .carousel-nav {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 10;
+    display: grid;
+    width: 40px;
+    height: 40px;
+    place-items: center;
+    border-radius: 50%;
+    background-color: var(--mdl-surface-elevated);
+    color: var(--mdl-text-primary);
+    box-shadow: var(--mdl-shadow-4dp);
+    cursor: pointer;
+    transition: box-shadow var(--mdl-duration) var(--mdl-ease);
+  }
+
+  .carousel-nav:hover {
+    box-shadow: var(--mdl-shadow-6dp);
+  }
+}
+
+/* ==========================================================================
+   Bluebird client widgets (toasts, snackbar, confirm dialog). They ship with
+   zinc Tailwind utilities for shadcn; these rules are unlayered on purpose so
+   they win over those utilities without !important.
+   ========================================================================== */
+.toast {
+  border: 0;
+  border-radius: 2px;
+  background-color: var(--mdl-snackbar-bg);
+  color: var(--mdl-snackbar-color);
+  box-shadow: var(--mdl-shadow-6dp);
+  min-width: 288px;
+}
+
+.toast .toast-title {
+  color: var(--mdl-snackbar-color);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.toast .toast-description {
+  color: var(--mdl-snackbar-color);
+  opacity: 0.78;
+}
+
+.toast .toast-close {
+  border-radius: 50%;
+  color: var(--mdl-snackbar-action-color);
+}
+
+.toast .toast-close:hover {
+  background-color: rgba(127, 127, 127, 0.2);
+  color: var(--mdl-snackbar-action-color);
+}
+
+#snackbar {
+  border: 0;
+  border-radius: 2px;
+  background-color: var(--mdl-snackbar-bg);
+  color: var(--mdl-snackbar-color);
+  box-shadow: var(--mdl-shadow-6dp);
+  min-width: 288px;
+  padding: 0.875rem 1.25rem;
+  font-weight: 400;
+}
+
+#bb-confirm-dialog {
+  border: 0;
+  border-radius: 2px;
+  background-color: var(--mdl-surface-elevated);
+  color: var(--mdl-text-primary);
+  box-shadow: var(--mdl-shadow-16dp);
+}
+
+#bb-confirm-dialog::backdrop {
+  background-color: rgba(0, 0, 0, 0.45);
+  backdrop-filter: none;
+}
+
+#bb-confirm-dialog > div {
+  padding: 1.5rem 1.5rem 0.75rem;
+}
+
+#bb-confirm-dialog h3 {
+  color: var(--mdl-text-primary);
+  font-size: 1.25rem;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+#bb-confirm-dialog p {
+  color: var(--mdl-text-secondary);
+  font-size: 0.9375rem;
+}
+
+#bb-confirm-dialog p + div {
+  margin-inline-end: -0.75rem;
+  gap: 0.25rem;
+}
+
+#bb-confirm-dialog [data-bb-confirm-cancel],
+#bb-confirm-dialog [data-bb-confirm-ok] {
+  position: relative;
+  overflow: hidden;
+  min-height: 36px;
+  border: 0;
+  border-radius: 2px;
+  background-color: transparent;
+  box-shadow: none;
+  padding: 0.5rem 1rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+#bb-confirm-dialog [data-bb-confirm-cancel] {
+  color: var(--mdl-text-primary);
+}
+
+#bb-confirm-dialog [data-bb-confirm-ok] {
+  color: var(--mdl-primary-text);
+}
+
+#bb-confirm-dialog [data-bb-confirm-ok][class*="bg-rose"] {
+  color: var(--mdl-danger);
+}
+
+#bb-confirm-dialog [data-bb-confirm-cancel]:hover,
+#bb-confirm-dialog [data-bb-confirm-ok]:hover {
+  background-color: var(--mdl-hover-overlay);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mdl-ripple-wave {
+    animation: none;
+  }
+
+  .btn,
+  .card,
+  .input,
+  .field-float > .label,
+  .tab-trigger::after {
+    transition: none;
+  }
+}

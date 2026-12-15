@@ -624,6 +624,11 @@
             if (activeTokens.length) link.classList.remove(...activeTokens);
             if (inactiveTokens.length) link.classList.add(...inactiveTokens);
           }
+        } else if (link.matches(".app-nav-link, .app-header-link")) {
+          // Themed links: the core theme styles .is-active (material/shadcn).
+          link.classList.toggle("is-active", isActive);
+          if (isActive) link.setAttribute("aria-current", "page");
+          else link.removeAttribute("aria-current");
         } else if (link.closest("header, aside, nav")) {
           if (isActive) {
             link.setAttribute("aria-current", "page");
@@ -3427,7 +3432,7 @@ const DEFAULT_SPINNER_SVG =
       html.classList.toggle("dark", next === "dark");
       const themeMeta = document.querySelector('meta[name="theme-color"]');
       if (themeMeta) {
-        themeMeta.setAttribute("content", next === "dark" ? "#09090b" : "#ffffff");
+        themeMeta.setAttribute("content", themeColorFor(next));
       }
       try {
         localStorage.setItem("bluebird-theme", next);
@@ -4212,7 +4217,7 @@ function initAllDataTables(container = document) {
         document.documentElement.classList.toggle("dark", savedTheme === "dark");
         const themeMeta = document.querySelector('meta[name="theme-color"]');
         if (themeMeta) {
-          themeMeta.setAttribute("content", savedTheme === "dark" ? "#09090b" : "#ffffff");
+          themeMeta.setAttribute("content", themeColorFor(savedTheme));
         }
       }
     } catch (e) {}
@@ -4697,4 +4702,50 @@ if (typeof window !== "undefined") {
   window.lang = lang;
   window.Bluebird.showFieldErrors = showFieldErrors;
   window.Bluebird.clearFieldErrors = clearFieldErrors;
+}
+
+/**
+ * Browser UI color (<meta name="theme-color">): the material App Bar color, or the shadcn background.
+ */
+function themeColorFor(mode) {
+  if (typeof document === "undefined" || !document.body) return mode === "dark" ? "#09090b" : "#ffffff";
+  if (document.body.getAttribute("data-ui-theme") === "material") {
+    const appbar = getComputedStyle(document.body).getPropertyValue("--mdl-appbar-bg").trim();
+    if (appbar) return appbar;
+    return mode === "dark" ? "#303f9f" : "#3f51b5";
+  }
+  return mode === "dark" ? "#09090b" : "#ffffff";
+}
+
+// Material ripple (only with body[data-ui-theme="material"]): buttons, nav links, tabs, pagination.
+if (typeof document !== "undefined" && !window.__BLUEBIRD_RIPPLE_BOUND__) {
+  window.__BLUEBIRD_RIPPLE_BOUND__ = true;
+  const RIPPLE_TARGETS =
+    ".btn:not(.no-ripple), .app-nav-link, .app-nav-btn, .tab-trigger, .page-link, [data-mdl-ripple], #bb-confirm-dialog button";
+  document.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0) return;
+    if (document.body?.getAttribute("data-ui-theme") !== "material") return;
+    if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+    const target = event.target.closest && event.target.closest(RIPPLE_TARGETS);
+    if (!target || target.disabled || target.classList.contains("disabled")) return;
+
+    const rect = target.getBoundingClientRect();
+    const size = Math.max(rect.width, rect.height);
+    if (!size) return;
+    if (getComputedStyle(target).position === "static") target.style.position = "relative";
+    target.style.overflow = "hidden";
+
+    const wave = document.createElement("span");
+    wave.className = "mdl-ripple-wave";
+    wave.setAttribute("aria-hidden", "true");
+    wave.style.width = `${size}px`;
+    wave.style.height = `${size}px`;
+    wave.style.left = `${event.clientX - rect.left - size / 2}px`;
+    wave.style.top = `${event.clientY - rect.top - size / 2}px`;
+
+    target.appendChild(wave);
+    wave.addEventListener("animationend", () => wave.remove(), { once: true });
+    setTimeout(() => wave.remove(), 1000);
+  });
 }

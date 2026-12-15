@@ -104,6 +104,9 @@ class UI
             'success' => 'btn-success',
             'ghost' => 'btn-ghost',
             'outline' => 'btn-outline',
+            'flat' => 'btn-flat',
+            'flat-primary' => 'btn-flat-primary',
+            'flat-accent' => 'btn-flat-accent',
         ];
         return 'btn ' . ($validSizes[$size] ?? 'btn-md') . ' ' . ($validVariants[$variant] ?? 'btn-primary');
     }
@@ -162,7 +165,8 @@ class UI
     /**
      * Labeled input with old value and error slot.
      *
-     * Options: type, value, placeholder, required, autocomplete, hint, class, attrs, id.
+     * Options: type, value, placeholder, required, autocomplete, hint, class, attrs, id,
+     * float (default true: floating label in the material theme when there is no placeholder).
      *
      * @param array<string, mixed> $o
      */
@@ -171,6 +175,10 @@ class UI
         $type = (string) ($o['type'] ?? 'text');
         $id = (string) ($o['id'] ?? 'f_' . preg_replace('/[^A-Za-z0-9_]/', '_', $name));
         $value = $type === 'password' ? null : ($o['value'] ?? old($name, null));
+        $o['_float'] = self::floats($label, $o, in_array($type, ['text', 'email', 'password', 'search', 'tel', 'url', 'number'], true));
+        if ($o['_float']) {
+            $o['placeholder'] = ' '; // :placeholder-shown tells the CSS whether the field is empty
+        }
 
         $attrs = [
             'id' => $id,
@@ -193,6 +201,10 @@ class UI
     {
         $id = (string) ($o['id'] ?? 'f_' . preg_replace('/[^A-Za-z0-9_]/', '_', $name));
         $value = (string) ($o['value'] ?? old($name, ''));
+        $o['_float'] = self::floats($label, $o, true);
+        if ($o['_float']) {
+            $o['placeholder'] = ' ';
+        }
         $attrs = [
             'id' => $id,
             'name' => $name,
@@ -268,7 +280,22 @@ class UI
                 . (!empty($o['required']) ? ' <span class="text-rose-500">*</span>' : '') . '</label>'
             : '';
         $hint = isset($o['hint']) ? '<p class="hint">' . e($o['hint']) . '</p>' : '';
-        return '<div class="field" data-bb-field>' . $labelHtml . $control . $hint . field_error($name) . '</div>';
+        $class = !empty($o['_float']) ? 'field field-float' : 'field';
+        return '<div class="' . $class . '" data-bb-field>' . $labelHtml . $control . $hint . field_error($name) . '</div>';
+    }
+
+    /**
+     * Floating label (material theme): only for text-like fields with a label and no real placeholder.
+     *
+     * @param array<string, mixed> $o
+     */
+    private static function floats(string $label, array $o, bool $textLike): bool
+    {
+        $placeholder = $o['placeholder'] ?? null;
+        $float = $o['float'] ?? true;
+        $float = is_string($float) ? filter_var($float, FILTER_VALIDATE_BOOL) : (bool) $float;
+        return $textLike && $label !== '' && $float
+            && ($placeholder === null || $placeholder === '' || $placeholder === false);
     }
 
     // ------------------------------------------------------------------

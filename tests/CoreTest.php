@@ -34,7 +34,7 @@ return [
         assert_contains('Error', $badge);
     },
 
-    'UI emits semantic classes; single shadcn style with UI_ACCENT for the primary button' => function (): void {
+    'UI emits semantic classes; material (default) and shadcn themes with per-theme palettes' => function (): void {
         $ta = UI::textarea('body', 'Contenido');
         assert_contains('textarea', $ta);
         assert_contains('min-h-24', $ta);
@@ -42,7 +42,7 @@ return [
 
         $btn = UI::button('Guardar');
         assert_contains('btn btn-md btn-primary', $btn);
-        assert_true(!str_contains($btn, 'ripple'));
+        assert_contains('btn-flat-primary', UI::button('Aceptar', ['variant' => 'flat-primary']));
 
         $soft = UI::button('Eliminar', ['variant' => 'soft-danger']);
         assert_contains('btn-soft-danger', $soft);
@@ -52,36 +52,58 @@ return [
 
         $select = UI::select('rol', 'Rol', ['admin' => 'Admin']);
         assert_contains('class="input select"', $select);
+        assert_true(!str_contains($select, 'field-float'));
         assert_true(!str_contains($select, '<svg'));
 
-        $tags = View::tailwind();
-        assert_contains('--lila-bg:', $tags);
-        assert_contains('@layer components', $tags);
-        assert_contains('[data-accent="teal"]', $tags);
-        assert_contains('background-color: var(--lila-accent);', $tags);
-        assert_eq('shadcn', View::themeName());
+        // Floating label: text-like fields with a label and no real placeholder.
+        $email = UI::input('email', 'Email', ['type' => 'email']);
+        assert_contains('class="field field-float"', $email);
+        assert_contains('placeholder=" "', $email);
+        assert_true(!str_contains(UI::input('q', 'Buscar', ['placeholder' => 'Buscar...']), 'field-float'));
+        assert_true(!str_contains(UI::input('d', 'Fecha', ['type' => 'date']), 'field-float'));
+        assert_true(!str_contains(UI::input('n', 'Nombre', ['float' => false]), 'field-float'));
+        assert_true(!str_contains(Template::render('input', ['name' => 'n', 'label' => 'Nombre', 'float' => 'false']), 'field-float'));
 
         $prev = [Config::get('UI_THEME'), Config::get('UI_ACCENT')];
         try {
             $cases = [
-                [null, null, 'blue'],          // new default: soft blue
-                ['material', null, 'indigo'],  // pre-2.4 .env keeps a close look
-                ['shadcn', null, 'black'],     // pre-2.4 monochrome
-                ['material', 'teal', 'teal'],  // UI_ACCENT wins
-                [null, 'nope', 'blue'],        // unknown → default
+                [null, null, 'material', 'indigo'],         // new projects: material + classic Indigo/Pink
+                ['material', 'teal', 'material', 'teal'],
+                ['material', 'pink', 'material', 'indigo'], // shadcn-only accent → theme default
+                ['shadcn', null, 'shadcn', 'black'],
+                ['shadcn', 'blue', 'shadcn', 'blue'],
+                [null, 'blue', 'shadcn', 'blue'],           // 2.4 .env (only UI_ACCENT) stays on shadcn
+                ['nope', null, 'material', 'indigo'],
             ];
-            foreach ($cases as [$theme, $accent, $expected]) {
+            foreach ($cases as [$theme, $accent, $expTheme, $expAccent]) {
                 Config::set('UI_THEME', $theme ?? '');
                 Config::set('UI_ACCENT', $accent ?? '');
-                assert_eq($expected, View::accent(), "UI_THEME={$theme} UI_ACCENT={$accent}");
-                assert_eq('shadcn', Config::$UI_THEME);
+                $ctx = "UI_THEME={$theme} UI_ACCENT={$accent}";
+                assert_eq($expTheme, View::themeName(), $ctx);
+                assert_eq($expAccent, View::accent(), $ctx);
             }
+
+            Config::set('UI_THEME', 'material');
+            Config::set('UI_ACCENT', '');
+            $mat = View::tailwind();
+            assert_contains('--mdl-primary: #3f51b5', $mat);
+            assert_contains('[data-accent="deep-purple"]', $mat);
+            assert_contains('.field-float:has(> .input:focus) > .label', $mat);
+            assert_contains('background-image: linear-gradient(var(--mdl-accent), var(--mdl-accent))', $mat);
+            assert_contains('@layer components', $mat);
+
+            Config::set('UI_THEME', 'shadcn');
+            $sh = View::tailwind();
+            assert_contains('--lila-bg:', $sh);
+            assert_contains('background-color: var(--lila-accent);', $sh);
+            assert_true(!str_contains($sh, '--mdl-primary'));
+            assert_true(!str_contains($sh, 'fonts.googleapis.com'));
         } finally {
             Config::set('UI_THEME', $prev[0] ?? '');
             Config::set('UI_ACCENT', $prev[1] ?? '');
         }
 
-        assert_true(!is_file(dirname(__DIR__) . '/_core/assets/themes/material.css'));
+        assert_true(is_file(dirname(__DIR__) . '/_core/assets/themes/material.css'));
         assert_true(is_file(dirname(__DIR__) . '/_core/assets/themes/shadcn.css'));
     },
 

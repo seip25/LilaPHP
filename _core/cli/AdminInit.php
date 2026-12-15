@@ -154,8 +154,8 @@ foreach ($models as $modelClass => $meta) {
 
 <div class="mb-6 flex flex-wrap items-center justify-between gap-3">
     <div>
-        <h1 class="text-2xl font-bold tracking-tight text-zinc-950 dark:text-zinc-50">Panel Administrativo</h1>
-        <p class="text-sm text-zinc-500 dark:text-zinc-400">
+        <h1 class="page-title">Panel Administrativo</h1>
+        <p class="text-sm muted">
             PHP <?= e($metrics['php_version']) ?> (<?= e($metrics['sapi']) ?>) · Caché: <?= e($metrics['cache_driver']) ?> · DB: <?= e($metrics['db_type']) ?>
         </p>
     </div>

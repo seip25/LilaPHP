@@ -29,7 +29,7 @@
 <h2>Desarrollo</h2>
 <table>
   <tr><th>Comando</th><th>Descripción</th></tr>
-  <tr><td><code>init [--auth=none|login|full] [--accent=blue|black|indigo|teal|pink|violet|orange] [--react] [--no-ai] [--yes]</code></td><td>Crea una app minimalista eligiendo autenticación, color del botón primario (estilo shadcn; <code>blue</code> por defecto), React + Vite y guías de IA. <code>init --assets</code> solo actualiza <code>public/js</code></td></tr>
+  <tr><td><code>init [--auth=none|login|full] [--theme=material|shadcn] [--accent=&lt;paleta&gt;] [--react] [--no-ai] [--yes]</code></td><td>Crea una app minimalista eligiendo autenticación, tema (<code>material</code> por defecto o <code>shadcn</code>) y su paleta, React + Vite y guías de IA. <code>init --assets</code> solo actualiza <code>public/js</code></td></tr>
   <tr><td><code>admin:init [--force] [--yes]</code></td><td>Instala el panel <code>/admin</code> con métricas del sistema, purga de caché y 2FA obligatorio</td></tr>
   <tr><td><code>admin:create [--name=] [--email=] [--password=] [--no-2fa]</code></td><td>Crea (o promueve) un usuario administrador y configura/verifica su 2FA TOTP en consola</td></tr>
   <tr><td><code>react:init [--force]</code></td><td>Agrega React + Vite opcional (<code>&lt;x-react&gt;</code>) y registra <code>resources/react</code> en Tailwind</td></tr>

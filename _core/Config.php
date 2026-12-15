@@ -28,11 +28,19 @@ class Config
     public static string $APP_URL = 'http://localhost:8000';
     public static string $APP_LANG = 'es';
     public static string $APP_MODE = 'web';
-    /** Single UI style since 2.4 (shadcn). Kept for compatibility: `UI_THEME=material` maps to the indigo accent. */
-    public static string $UI_THEME = 'shadcn';
-    /** Primary button color: blue (default) · black · indigo · teal · pink · violet · orange (`UI_ACCENT` in .env). */
-    public static string $UI_ACCENT = 'black';
-    public const UI_ACCENTS = ['blue', 'black', 'indigo', 'teal', 'pink', 'violet', 'orange'];
+    /** UI theme (`UI_THEME` in .env): material (default, Material Design Lite look) or shadcn (zinc minimal). */
+    public static string $UI_THEME = 'material';
+    /** Palette of the active theme (`UI_ACCENT` in .env), see UI_THEME_ACCENTS. The first one is the default. */
+    public static string $UI_ACCENT = 'indigo';
+    public const UI_THEMES = ['material', 'shadcn'];
+    public const UI_THEME_ACCENTS = [
+        // Primary + Pink accent, like bootstrap-material's palette switcher.
+        'material' => ['indigo', 'soft', 'pastel', 'deep-purple', 'teal'],
+        // Only the primary button changes; everything else stays zinc.
+        'shadcn' => ['black', 'blue', 'indigo', 'teal', 'pink', 'violet', 'orange'],
+    ];
+    /** @deprecated 2.5: shadcn accents, use UI_THEME_ACCENTS. */
+    public const UI_ACCENTS = ['black', 'blue', 'indigo', 'teal', 'pink', 'violet', 'orange'];
     public static string $HOST = '127.0.0.1';
     public static int $PORT = 8000;
 
@@ -266,18 +274,15 @@ class Config
         self::$APP_URL = rtrim($str('APP_URL', 'http://localhost:8000'), '/');
         self::$APP_LANG = $str('APP_LANG', $str('LANG_DEFAULT', 'es'));
         self::$APP_MODE = strtolower($str('APP_MODE', 'web'));
-        // 2.4: the material theme was removed. Old .env files keep a close look: material → indigo, shadcn → black.
-        $legacyTheme = strtolower(trim($str('UI_THEME', '')));
+        $theme = strtolower(trim($str('UI_THEME', '')));
         $accent = strtolower(trim($str('UI_ACCENT', '')));
-        if (!in_array($accent, self::UI_ACCENTS, true)) {
-            $accent = match ($legacyTheme) {
-                'material' => 'indigo',
-                'shadcn' => 'black',
-                default => 'blue',
-            };
+        if (!in_array($theme, self::UI_THEMES, true)) {
+            // 2.4 projects only wrote UI_ACCENT (shadcn was the only style): keep them on shadcn.
+            $theme = $theme === '' && $accent !== '' ? 'shadcn' : 'material';
         }
-        self::$UI_THEME = 'shadcn';
-        self::$UI_ACCENT = $accent;
+        $accents = self::UI_THEME_ACCENTS[$theme];
+        self::$UI_THEME = $theme;
+        self::$UI_ACCENT = in_array($accent, $accents, true) ? $accent : $accents[0];
         self::$HOST = $str('HOST', '127.0.0.1');
         self::$PORT = (int) ($e['PORT'] ?? $e['HTTP_PORT'] ?? 8000);
 
