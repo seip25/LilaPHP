@@ -25,7 +25,7 @@ class Runner
 
         $commands = [
             // Project setup
-            'init' => [Init::class, 'Inicializa un proyecto minimalista [--auth=none|login|full] [--react] [--yes]', 'Scaffold a minimal project [--auth=none|login|full] [--react] [--yes]'],
+            'init' => [Init::class, 'Inicializa un proyecto minimalista [--auth=none|login|full] [--theme=material|shadcn] [--react] [--yes] · --assets: solo actualiza public/js tras composer update', 'Scaffold a minimal project [--auth=none|login|full] [--theme=material|shadcn] [--react] [--yes] · --assets: only refresh public/js after composer update'],
             'admin:init' => [AdminInit::class, 'Genera el panel /admin con métricas, caché y 2FA [--force] [--yes]', 'Scaffold the /admin panel with metrics, cache purge and 2FA [--force] [--yes]'],
             'admin:create' => [AdminCreate::class, 'Crea un usuario administrador con 2FA TOTP en CLI', 'Create an admin user with TOTP 2FA in CLI'],
             'react:init' => [ReactInit::class, 'Agrega soporte opcional de React + Vite (islas o /dashboard)', 'Add optional React + Vite support (islands or /dashboard)'],
@@ -91,6 +91,12 @@ class Runner
         $command = $aliases[$command] ?? $command;
 
         if (isset($commands[$command])) {
+            // `<command> --help` must describe the command, never run it (`init --help` used to scaffold files).
+            if (in_array('--help', $args, true) || in_array('-h', $args, true)) {
+                [, $es, $enText] = $commands[$command];
+                echo "\n\033[1;35m🌸 {$command}\033[0m\n\n  " . (Config::$APP_LANG === 'en' ? $enText : $es) . "\n\n";
+                return 0;
+            }
             $class = $commands[$command][0];
             return (new $class())->run($args);
         }

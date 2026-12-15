@@ -61,10 +61,12 @@ desktop/
 - **Soft deletes**: `Core\Model::delete()` sets `deleted_at` by default. Raw `DB::fetchAll()` queries must add `WHERE deleted_at IS NULL`.
 - **Stable APP_KEY**: `desktop:build` keeps the `APP_KEY` of `desktop/.secrets` across releases (encrypted data, JWTs and OTP recovery codes survive updates). Do not regenerate it after shipping.
 - **Auto-backup before upgrade**: bumping `version` in `desktop/desktop.json` triggers `Desktop::backupBeforeMigration()` (`VACUUM INTO`) into `DATA_DIR/backups/`.
+- **Live updates**: `desktop:build [--notes="..."]` always writes `dist/desktop/<slug>-<version>.zip` (the `app/` folder) + `latest.json` (`version`, `url` next to `updateUrl`, `sha256`, `notes`; points to the `.exe` when Inno Setup compiled one). Upload both to the `updateUrl` folder. `Desktop::downloadUpdate()` / `POST /_lila/desktop/update` (CSRF) downloads over HTTPS (HTTP only to loopback), verifies SHA-256 and stages `DATA_DIR/updates/pending.json`; `Desktop::pendingUpdate()` reports it. When the window closes, the launcher runs the `.exe` silently, or a detached `DATA_DIR/updates/apply-update.php` swaps `app/` atomically (keeps the old version on failure, 3 attempts, `logs/desktop-update.log`) and reopens the app. Never apply updates from code inside `app/`: on Windows PHP keeps its running script open, so `app/` cannot be renamed.
+- **Route separation**: `desktop:init` excludes `admin`/`admin/*` when the panel exists, plus `login`, `register`, `forgot`, `reset`, `reset/*`, `logout` with auto-login. Hide menu links with `route_enabled('/admin')` (always `true` on the web).
 - **Loopback endpoints** (403 from non-loopback):
   - `GET /_lila/desktop/info`
   - `GET /_lila/desktop/check-update`
-  - `POST /_lila/desktop/update`
+  - `GET /_lila/desktop/update` (status) · `POST /_lila/desktop/update` (download + verify, requires CSRF)
   - `POST /_lila/desktop/backup` (requires `X-CSRF-Token` from browser)
   - `GET /_lila/desktop/manual` (JSON with `markdown` + sanitized `html`)
   - `GET /_lila/desktop/about` (JSON with `name`, `version`, `php`, `dataDir`, `html`)

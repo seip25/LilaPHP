@@ -80,6 +80,16 @@ class Doctor extends Command
 
         $this->check(is_dir(Config::$DIR_APP . '/pages') || is_dir(Config::$DIR_APP . '/routes'), 'app/pages', 'app/pages ' . $this->t('no existe', 'not found'));
         $this->soft(is_file(Config::$DIR_PUBLIC . '/js/bluebird-client.js'), 'bluebird-client.js', 'public/js/bluebird-client.js ' . $this->t('no existe', 'missing'));
+        // Composer installs: `composer update` refreshes vendor/ but not the copy in public/js/.
+        $pkgClient = Config::$DIR_PACKAGE . '/public/js/bluebird-client.js';
+        $appClient = Config::$DIR_PUBLIC . '/js/bluebird-client.js';
+        if (Config::$DIR_PACKAGE !== '' && realpath($pkgClient) !== realpath($appClient) && is_file($pkgClient) && is_file($appClient)) {
+            $this->soft(
+                hash_file('sha256', $pkgClient) === hash_file('sha256', $appClient),
+                'bluebird-client.js ' . $this->t('al día con LilaPHP ', 'matches LilaPHP ') . LILAPHP_VERSION,
+                $this->t('public/js/bluebird-client.js desactualizado: php cli.php init --assets', 'public/js/bluebird-client.js is outdated: php cli.php init --assets')
+            );
+        }
         if (is_file(Config::$DIR_PUBLIC . '/css/app.css')) {
             $this->soft(true, 'Tailwind ' . $this->t('compilado', 'compiled') . ' (public/css/app.css)', '');
         } elseif (Config::isDev()) {

@@ -25,6 +25,14 @@ class DeployManage extends Command
         $command = (string) ($_SERVER['argv'][1] ?? 'deploy:status');
         $this->assumeYes = $this->hasFlag($args, 'yes', 'y');
         $this->deleteCert = $this->hasFlag($args, 'delete-cert');
+
+        // Deployed with deploy:init/push from another machine (Windows/macOS/Linux): run the same command
+        // on the VPS over SSH, with the release's own CLI and the server .env.
+        $remote = $this->remoteConfig();
+        if ($remote !== null) {
+            return $this->runRemote($remote, $command, $args);
+        }
+
         $service = (string) Config::get('SERVICE_NAME', '');
 
         if ($service === '' || $service === 'lilaphp' && !is_file('/etc/systemd/system/lilaphp.service')) {
@@ -33,6 +41,11 @@ class DeployManage extends Command
         }
 
         $units = $this->units($service);
+        // PHP-FPM deployments (deploy:init --runtime=php-fpm) have a pool, not a systemd service of their own.
+        $pool = $units === [] ? $this->fpmPool($service) : null;
+        if ($pool !== null) {
+            return $this->fpm($command, $service, $pool, $args);
+        }
         if ($units === [] && $command !== 'deploy:remove') {
             $this->error($this->t("No existe /etc/systemd/system/{$service}.service", "/etc/systemd/system/{$service}.service does not exist"));
             return 1;
@@ -42,10 +55,157 @@ class DeployManage extends Command
             'deploy:restart' => $this->systemctl('restart', $units),
             'deploy:stop' => $this->systemctl('stop', $units),
             'deploy:start' => $this->systemctl('start', $units),
-            'deploy:logs' => $this->execShell('journalctl -u ' . escapeshellarg("{$service}.service") . ' -n ' . (int) ($this->option($args, 'lines') ?: 100) . ' -f'),
+            'deploy:logs' => $this->execShell('journalctl -u ' . escapeshellarg("{$service}.service") . ' -n ' . (int) ($this->option($args, 'lines') ?: 100) . ($this->interactive() ? ' -f' : ' --no-pager')),
             'deploy:remove' => $this->remove($service, $units),
             default => $this->status($service, $units),
         };
+    }
+
+    /**
+     * The PHP-FPM pool file of this app, if any.
+     *
+     * @return array{file: string, version: string}|null
+     */
+    private function fpmPool(string $service): ?array
+    {
+        foreach (glob("/etc/php/*/fpm/pool.d/{$service}.conf") ?: [] as $file) {
+            return ['file' => $file, 'version' => basename(dirname($file, 3))];
+        }
+        return null;
+    }
+
+    /**
+     * deploy:* for a PHP-FPM pool (shared php<ver>-fpm service, one pool per app).
+     *
+     * @param array{file: string, version: string} $pool
+     * @param array<int, string> $args
+     */
+    private function fpm(string $command, string $service, array $pool, array $args): int
+    {
+        $fpmUnit = "php{$pool['version']}-fpm";
+        $domain = $this->domain();
+        if (in_array($command, ['deploy:stop', 'deploy:start'], true)) {
+            $this->warning($this->t(
+                "PHP-FPM comparte {$fpmUnit} entre apps: no se detiene un pool solo. Usá deploy:restart (reload sin cortes) o deploy:remove.",
+                "PHP-FPM shares {$fpmUnit} between apps: a single pool cannot be stopped. Use deploy:restart (graceful reload) or deploy:remove."
+            ));
+            return 1;
+        }
+        if ($command === 'deploy:logs') {
+            $log = Config::storage('logs/' . date('Y-m-d')) . '/error.log';
+            return $this->execShell('tail -n ' . (int) ($this->option($args, 'lines') ?: 100) . ($this->interactive() ? ' -f ' : ' ') . escapeshellarg($log) . ' 2>/dev/null; journalctl -u ' . escapeshellarg($fpmUnit) . ' -n 20 --no-pager');
+        }
+        if ($command === 'deploy:restart') {
+            if (!$this->isRoot()) {
+                $this->error($this->t('Necesita root: sudo php cli.php deploy:restart', 'Needs root: sudo php cli.php deploy:restart'));
+                return 1;
+            }
+            $code = $this->execShell('systemctl reload ' . escapeshellarg($fpmUnit));
+            return $code === 0 && $this->pingNginx($domain) ? 0 : 1;
+        }
+        if ($command === 'deploy:remove') {
+            if (!$this->isRoot()) {
+                $this->error($this->t('Necesita root: sudo php cli.php deploy:remove', 'Needs root: sudo php cli.php deploy:remove'));
+                return 1;
+            }
+            $sites = $this->nginxFiles($domain);
+            $this->banner($this->t("Quitar el deploy de {$service}", "Remove the {$service} deployment"));
+            $this->line('  PHP-FPM: ' . $pool['file']);
+            $this->line('  Nginx:   ' . ($sites !== [] ? implode(', ', $sites) : '-'));
+            if (!$this->assumeYes && !$this->confirm($this->t('¿Quitar el pool y el sitio? (los demás no se tocan)', 'Remove the pool and the site? (others are not touched)'), false)) {
+                return 1;
+            }
+            $this->execShell('rm -f ' . escapeshellarg($pool['file']) . ' && systemctl reload ' . escapeshellarg($fpmUnit));
+            foreach ($sites as $file) {
+                $this->execShell('rm -f ' . escapeshellarg($file));
+            }
+            if ($sites !== [] && $this->execShell('nginx -t') === 0) {
+                $this->execShell('systemctl reload nginx');
+            }
+            $this->success($this->t('Deploy quitado (archivos, .env y base se conservan).', 'Deployment removed (files, .env and database are kept).'));
+            return 0;
+        }
+
+        $this->banner("{$service} · " . Config::$APP_URL . ' · PHP-FPM ' . $pool['version']);
+        $active = trim((string) @shell_exec('systemctl is-active ' . escapeshellarg($fpmUnit) . ' 2>/dev/null'));
+        $active === 'active' ? $this->success("{$fpmUnit}: active") : $this->warning("{$fpmUnit}: {$active}");
+        // pm = ondemand: 0 workers while idle is expected.
+        $rss = trim((string) @shell_exec('ps -eo rss=,args= 2>/dev/null | grep -E ' . escapeshellarg("php-fpm: pool {$service}\$")
+            . " | awk '{s+=\$1; n++} END {print n+0, s+0}'"));
+        [$n, $kb] = array_map('intval', explode(' ', $rss . ' 0 0'));
+        $this->info($this->t('Workers del pool: ', 'Pool workers: ') . "{$n} · " . round($kb / 1024, 1) . ' MB' . ($n === 0 ? $this->t(' (ondemand: 0 en reposo)', ' (ondemand: 0 while idle)') : ''));
+        $this->info('Pool: ' . $pool['file']);
+        $this->pingNginx($domain);
+        $site = $this->nginxFiles($domain);
+        $this->info('Nginx: ' . ($site !== [] ? implode(', ', $site) : $this->t('sin sitio', 'no site')));
+        $this->info('Logs: ' . Config::storage('logs/' . date('Y-m-d')) . '/error.log');
+        return 0;
+    }
+
+    /**
+     * FPM apps have no port of their own: ping through Nginx with the app's Host header.
+     */
+    private function pingNginx(string $domain): bool
+    {
+        $ctx = stream_context_create(['http' => ['timeout' => 3, 'header' => "Host: {$domain}\r\n", 'ignore_errors' => true]]);
+        $res = @file_get_contents('http://127.0.0.1/_lila/ping', false, $ctx);
+        if (is_string($res) && str_contains($res, '"ok"')) {
+            $this->success($this->t("La app responde vía Nginx ({$domain})", "The app answers through Nginx ({$domain})"));
+            return true;
+        }
+        $this->error($this->t("La app no responde vía Nginx ({$domain})", "The app is not answering through Nginx ({$domain})"));
+        return false;
+    }
+
+    /**
+     * deploy/config.json of a remote (deploy:push) deployment whose service is not installed on this machine.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function remoteConfig(): ?array
+    {
+        $file = Config::$DIR_PROJECT . '/deploy/config.json';
+        if (!is_file($file)) {
+            return null;
+        }
+        $cfg = json_decode((string) file_get_contents($file), true);
+        if (!is_array($cfg) || empty($cfg['ssh']) || empty($cfg['remote_dir'])) {
+            return null;
+        }
+        $service = (string) ($cfg['service'] ?? '');
+        return ($service !== '' && is_file("/etc/systemd/system/{$service}.service")) ? null : $cfg;
+    }
+
+    /**
+     * @param array<string, mixed> $cfg
+     * @param array<int, string> $args
+     */
+    private function runRemote(array $cfg, string $command, array $args): int
+    {
+        $ssh = (string) $cfg['ssh'];
+        $port = (int) ($cfg['ssh_port'] ?? 22);
+        $key = (string) ($cfg['ssh_key'] ?? '');
+        $dir = rtrim((string) $cfg['remote_dir'], '/') . '/current';
+        // Forward only known flags (single-quoted on the remote side; values are restricted to safe chars).
+        $fwd = [];
+        foreach ($args as $arg) {
+            if (preg_match('/^--(yes|y|delete-cert|lines=\d+)$/', $arg) === 1) {
+                $fwd[] = $arg;
+            }
+        }
+        if ($command === 'deploy:remove' && $this->assumeYes && !in_array('--yes', $fwd, true)) {
+            $fwd[] = '--yes';
+        }
+        // No double quotes: Windows escapeshellarg() would blank them. sudo only when the SSH user is not root.
+        $remoteCmd = "S=''; [ \$(id -u) -ne 0 ] && S='sudo'; cd '{$dir}' || exit 1; "
+            . "if command -v php >/dev/null 2>&1; then \$S php cli.php {$command} " . implode(' ', $fwd) . '; '
+            . "else \$S frankenphp php-cli cli.php {$command} " . implode(' ', $fwd) . '; fi';
+        $tty = ($command === 'deploy:logs' || ($command === 'deploy:remove' && !$this->assumeYes)) && $this->interactive();
+        $cmd = 'ssh -o StrictHostKeyChecking=accept-new ' . ($tty ? '-t ' : '') . '-p ' . $port . ' '
+            . ($key !== '' ? '-i ' . escapeshellarg($key) . ' ' : '')
+            . escapeshellarg($ssh) . ' ' . escapeshellarg($remoteCmd);
+        $this->info($this->t("En el VPS ({$ssh}):", "On the VPS ({$ssh}):") . " {$command}");
+        return $this->execShell($cmd, false);
     }
 
     /**

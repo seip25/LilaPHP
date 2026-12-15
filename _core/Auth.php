@@ -68,9 +68,24 @@ class Auth
      *
      * @param array<string, mixed> $user
      */
+    /**
+     * Columns never kept in the session nor exposed by Auth::user() (and so never in window.__LILA__.user).
+     * Read them from the database when needed (login 2FA step, profile).
+     */
+    public const SENSITIVE = ['password', 'totp_secret', 'recovery_codes', 'remember_token', 'reset_token', 'api_token', 'token'];
+
+    /**
+     * @param array<string, mixed> $user
+     * @return array<string, mixed>
+     */
+    private static function withoutSecrets(array $user): array
+    {
+        return array_diff_key($user, array_flip(self::SENSITIVE));
+    }
+
     public static function login(array $user): void
     {
-        unset($user['password']);
+        $user = self::withoutSecrets($user);
         Session::regenerate();
         Session::set('_auth_id', $user['id'] ?? null);
         Session::set('_auth_user', $user);
@@ -100,7 +115,7 @@ class Auth
             self::$loaded = true;
             if (Session::hasCookie()) {
                 $user = Session::get('_auth_user');
-                self::$user = is_array($user) ? $user : null;
+                self::$user = is_array($user) ? self::withoutSecrets($user) : null; // also cleans pre-2.3.4 sessions
             }
         }
         return self::$user;
@@ -123,8 +138,7 @@ class Auth
      */
     public static function refresh(array $fields): void
     {
-        $user = array_merge(self::user() ?? [], $fields);
-        unset($user['password']);
+        $user = self::withoutSecrets(array_merge(self::user() ?? [], $fields));
         Session::set('_auth_user', $user);
         self::$user = $user;
     }

@@ -146,6 +146,10 @@ mkdir mi-app && cd mi-app
 composer require seip25/lila-php
 vendor/bin/lila init   # elegí auth (none/login/full) y React opcional
 php cli.php dev
+
+# Al actualizar LilaPHP más adelante:
+composer update seip25/lila-php
+php cli.php init --assets   # copia el bluebird-client.js / tailwind.js nuevos a public/js (doctor avisa si quedaron viejos)
 </textarea></div>
 
         <p>O clonando el repositorio completo (la primera vez <code>dev</code> crea el <code>.env</code>, genera

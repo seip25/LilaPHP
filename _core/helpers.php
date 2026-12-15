@@ -434,3 +434,25 @@ if (!function_exists('desktop_include')) {
         })($file, $vars);
     }
 }
+
+if (!function_exists('route_enabled')) {
+    /**
+     * False when the current build hides `$path`: in APP_MODE=desktop, paths excluded by
+     * `desktop/routes.php` (and not overridden in desktop/pages or desktop/routes) answer 404.
+     * Use it to hide menu links: `<?php if (route_enabled('/admin')): ?>`.
+     */
+    function route_enabled(string $path): bool
+    {
+        if (!Config::isDesktop()) {
+            return true;
+        }
+        $clean = trim($path, '/');
+        $dir = Config::$DIR_PROJECT . '/desktop';
+        foreach (['pages', 'routes'] as $sub) {
+            if (is_file("{$dir}/{$sub}/{$clean}.php") || is_file("{$dir}/{$sub}/{$clean}/index.php")) {
+                return true;
+            }
+        }
+        return \Core\Desktop::allowsRoute($clean);
+    }
+}

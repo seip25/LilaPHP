@@ -86,6 +86,15 @@ class Migrate extends Command
             return;
         }
 
+        // php -S and PHP-FPM do not keep statics between requests: without this stamp every request would
+        // re-inspect every table. Re-run only when models, seed, versions, the DB file or the desktop
+        // session (DESKTOP_TOKEN changes on each launch) change.
+        $stampFile = Config::storage('cache/auto-migrate.stamp');
+        $fingerprint = self::autoMigrateFingerprint();
+        if ($fingerprint !== null && is_file($stampFile) && trim((string) @file_get_contents($stampFile)) === $fingerprint) {
+            return;
+        }
+
         try {
             if (Config::isDesktop()) {
                 \Core\Desktop::backupBeforeMigration();
@@ -101,9 +110,40 @@ class Migrate extends Command
             if (Config::isDesktop()) {
                 \Core\Desktop::autoSeedOnce();
             }
+            if ($fingerprint !== null) {
+                @mkdir(dirname($stampFile), 0775, true);
+                @file_put_contents($stampFile, $fingerprint, LOCK_EX);
+            }
         } catch (\Throwable $e) {
             Logger::error('LILA_AUTO_MIGRATE failed: ' . $e->getMessage());
         }
+    }
+
+    /**
+     * Hash of everything that decides whether LILA_AUTO_MIGRATE has work to do (null: always run).
+     */
+    private static function autoMigrateFingerprint(): ?string
+    {
+        $dbFile = Config::$DB_TYPE === 'sqlite' ? Config::$DB_FILE : '';
+        if ($dbFile === ':memory:') {
+            return null;
+        }
+        $parts = [
+            LILAPHP_VERSION,
+            Config::$DB_TYPE, Config::$DB_HOST, Config::$DB_NAME, $dbFile,
+            // Deleting/replacing the SQLite file must migrate again (ctime = creation time on Windows).
+            $dbFile !== '' && is_file($dbFile) ? @fileinode($dbFile) . ':' . (PHP_OS_FAMILY === 'Windows' ? @filectime($dbFile) : '') : 'no-file',
+        ];
+        $files = glob(Config::$DIR_APP . '/models/*.php') ?: [];
+        if (Config::isDesktop()) {
+            $files[] = Config::$DIR_PROJECT . '/desktop/seed.php';
+            $files[] = Config::$DIR_PROJECT . '/desktop/desktop.json';
+            $parts[] = Config::$DESKTOP_TOKEN;
+        }
+        foreach ($files as $file) {
+            $parts[] = $file . '@' . (is_file($file) ? filemtime($file) . ':' . filesize($file) : '-');
+        }
+        return hash('sha256', implode('|', $parts));
     }
 
     /**

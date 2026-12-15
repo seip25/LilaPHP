@@ -359,6 +359,89 @@ return [
         }
     },
 
+    'Auth never keeps 2FA secrets in session/user() and DB::insert stamps local created_at' => function (): void {
+        $user = ['id' => 7, 'email' => 'a@b.test', 'password' => 'h', 'totp_secret' => 'S', 'recovery_codes' => '[]', 'totp_enabled' => 1];
+        $strip = new ReflectionMethod(\Core\Auth::class, 'withoutSecrets');
+        $clean = $strip->invoke(null, $user);
+        assert_eq(['id' => 7, 'email' => 'a@b.test', 'totp_enabled' => 1], $clean);
+
+        $prev = [Config::$DB_TYPE, Config::$DB_FILE];
+        try {
+            Config::$DB_TYPE = 'sqlite';
+            Config::$DB_FILE = ':memory:';
+            Database::disconnect();
+            $db = new Database('sqlite', dbFile: ':memory:');
+            (new ReflectionProperty(Database::class, 'instance'))->setValue(null, $db->getConnection());
+            DB::query('CREATE TABLE stamped (id INTEGER PRIMARY KEY, name TEXT, created_at TEXT, updated_at TEXT)');
+            DB::query('CREATE TABLE plain (id INTEGER PRIMARY KEY, name TEXT)');
+            DB::insert('stamped', ['name' => 'x']);
+            DB::insert('stamped', ['name' => 'y', 'created_at' => '2000-01-01 00:00:00']);
+            DB::insert('plain', ['name' => 'z']);
+            assert_eq(date('Y-m-d H'), substr((string) DB::fetchColumn("SELECT created_at FROM stamped WHERE name = 'x'"), 0, 13));
+            assert_eq('2000-01-01 00:00:00', DB::fetchColumn("SELECT created_at FROM stamped WHERE name = 'y'"));
+            assert_eq('z', DB::fetchColumn('SELECT name FROM plain'));
+        } finally {
+            Database::disconnect();
+            [Config::$DB_TYPE, Config::$DB_FILE] = $prev;
+        }
+    },
+
+    'Desktop update packages need HTTPS + SHA-256, routes stub hides admin/auth, launcher updates from outside app/' => function (): void {
+        $sha = str_repeat('ab', 32);
+        assert_eq(null, \Core\Desktop::updatePackageProblem('https://example.test/app-1.0.zip', $sha));
+        assert_eq(null, \Core\Desktop::updatePackageProblem('http://127.0.0.1:8790/app-1.0.exe', $sha));
+        assert_eq('insecure_url', \Core\Desktop::updatePackageProblem('http://example.test/app-1.0.zip', $sha));
+        assert_eq('insecure_url', \Core\Desktop::updatePackageProblem('file:///C:/app-1.0.zip', $sha));
+        assert_eq('missing_sha256', \Core\Desktop::updatePackageProblem('https://example.test/app-1.0.zip', ''));
+        assert_eq('unsupported_package', \Core\Desktop::updatePackageProblem('https://example.test/app-1.0.sh', $sha));
+        assert_eq('up_to_date', \Core\Desktop::downloadUpdate('', '0.1.0')['status']); // no update URL
+
+        $init = new \Cli\DesktopInit();
+        $stub = (new ReflectionMethod($init, 'routesPolicyStub'))->invoke($init, true, true);
+        $policy = eval('?>' . $stub);
+        assert_true(in_array('admin/*', $policy['exclude'], true));
+        assert_true(in_array('reset', $policy['exclude'], true));
+        assert_true(in_array('logout', $policy['exclude'], true));
+        $web = eval('?>' . (new ReflectionMethod($init, 'routesPolicyStub'))->invoke($init, false, false));
+        assert_eq([], $web['exclude']);
+        assert_true(route_enabled('/admin')); // web build: everything enabled
+
+        $launcher = (new ReflectionMethod($init, 'launcherScript'))->invoke($init);
+        assert_true(str_contains($launcher, 'apply-update.php'), 'zip updates are applied by a helper outside app/');
+        assert_true(!str_contains($launcher, "\$bPipes,\n        \$appDir"), 'browser must not run with app/ as cwd');
+    },
+
+    'Deploy release excludes dev files only at the root and deploy:* runs remotely after deploy:push' => function (): void {
+        $tmp = sys_get_temp_dir() . '/lila_rel_' . bin2hex(random_bytes(4));
+        foreach (['app/pages/desktop/index.php', 'app/pages/build/x.php', 'desktop/launcher.php', 'tests/T.php', 'AGENTS.md', '.agents/s.md', 'public/index.php', 'deploy/config.json'] as $rel) {
+            @mkdir(dirname("{$tmp}/{$rel}"), 0775, true);
+            file_put_contents("{$tmp}/{$rel}", '<?php');
+        }
+        file_put_contents("{$tmp}/deploy/config.json", json_encode(['ssh' => 'root@203.0.113.9', 'remote_dir' => '/opt/x', 'service' => 'lila-test-svc']));
+        $remote = new \Cli\DeployRemote();
+        $gz = "{$tmp}/release.tar.gz";
+        (new ReflectionMethod($remote, 'createReleaseTarball'))->invoke($remote, $tmp, $gz);
+        $names = [];
+        foreach (new RecursiveIteratorIterator(new PharData(str_replace('.gz', '', $gz))) as $f) {
+            $names[] = substr(str_replace('\\', '/', $f->getPathname()), strpos(str_replace('\\', '/', $f->getPathname()), '.tar/') + 5);
+        }
+        sort($names);
+        assert_eq(['app/pages/build/x.php', 'app/pages/desktop/index.php', 'public/index.php'], $names);
+
+        $prev = Config::$DIR_PROJECT;
+        try {
+            Config::$DIR_PROJECT = $tmp;
+            $manage = new \Cli\DeployManage();
+            $cfg = (new ReflectionMethod($manage, 'remoteConfig'))->invoke($manage);
+            assert_eq('root@203.0.113.9', $cfg['ssh'] ?? null);
+        } finally {
+            Config::$DIR_PROJECT = $prev;
+        }
+        // Multi-line scripts must go through stdin: cmd.exe cuts arguments at the first newline.
+        $src = (string) file_get_contents(dirname(__DIR__) . '/_core/cli/DeployRemote.php');
+        assert_true(!str_contains($src, 'escapeshellarg($probeScript)'));
+    },
+
     'AI skills exist under .agents/skills with valid YAML frontmatter and Init copies them' => function (): void {
         $pkg = dirname(__DIR__);
         $root = $pkg . '/.agents/skills';

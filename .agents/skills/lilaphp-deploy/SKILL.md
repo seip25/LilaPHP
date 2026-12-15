@@ -24,6 +24,10 @@ Useful `deploy:init` flags:
 - `--ssh-key=/path/to/id_ed25519` — explicit SSH identity file (recommended on Windows/WSL)
 - `--no-certbot` — skip Let's Encrypt (useful for staging, private networks, or behind a reverse proxy/tunnel)
 - `--no-nginx` — generate app runtime only without touching Nginx
+- `--no-probe` — do not SSH into the VPS during `deploy:init` (by default it detects FrankenPHP and the PHP-FPM version, also with `--yes`)
+
+After a remote deploy, `deploy:status|restart|stop|start|logs|remove` run on the VPS over SSH (they read `deploy/config.json` when the service is not installed locally). `deploy:push --setup` regenerates `deploy/setup.sh` from `config.json` (framework logic); `nginx.conf`, `Caddyfile`, units and `.env.production` are kept as you edited them. Releases skip `tests/`, `.agents/`, `AGENTS.md`, `desktop/`, `deploy/`, `build/`, `dist/` only at the project root.
+If port 80 is held by the stock `frankenphp.service` of the apt package (unmodified, no `Caddyfile.d` sites), `setup.sh` disables it; any other custom service on :80 stops the setup with a clear message.
 
 ### B) Local Linux VPS Deploy (run directly on the server as root)
 ```bash

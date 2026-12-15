@@ -68,7 +68,7 @@ CSRF applies to unsafe verbs when the request carries the session cookie and no 
 
 ## Security, Auth, Otp, Admin & Mail
 
-- `Core\Auth`: session login/logout/throttle + `role()`, `hasRole()`, `definePermissions()`, `can()` (`*` and `prefix.*`), `requireRole()`, `requirePermission()`.
+- `Core\Auth`: session login/logout/throttle (never stores `password`, `totp_secret`, `recovery_codes` or tokens in the session: `Auth::SENSITIVE`; read them from the DB) + `role()`, `hasRole()`, `definePermissions()`, `can()` (`*` and `prefix.*`), `requireRole()`, `requirePermission()`.
 - `Core\Otp`: pure PHP RFC 6238 TOTP (`generateSecret`, `code`, `verify`, `provisioningUri`) + HMAC-hashed single-use recovery codes (`generateRecoveryCodes`, `hashRecoveryCodes`, `consumeRecoveryCode`).
 - `Core\Admin`: built-in `/admin` backend (`register(['models', 'links', 'actions', 'require2fa'])`, `guard()` enforcing role + optional mandatory 2FA, `metrics()` CPU/RAM/disk/OPcache/queue, `purgeCache()`, `modelRows()`). Scaffolded via `admin:init`; admin user + CLI 2FA verification via `admin:create`.
 - `Core\Mail`: `send()` and `template()` with `log`, `memory`, and `smtp` (`starttls`/`ssl`/`none`) drivers.
@@ -78,17 +78,18 @@ CSRF applies to unsafe verbs when the request carries the session cookie and no 
 - `DB::fetchAll/fetch/fetchColumn/insert/update/upsert/delete/count/exists/transaction`. Always bind parameters.
   Identifiers in insert/update are validated by `Database::ident()`.
 - `Database::tableExists()`, `getColumns()`, `planTable()` support non-destructive inspection.
-- Models (`app/models`) extend `Core\Model` (or `Models\BaseModel` alias) and declare `getSchema()`; `migrate` creates tables and adds missing columns (never drops); `migrate --plan` previews changes; `LILA_AUTO_MIGRATE=true` runs additive sync once per process in `App::handle()`.
+- Models (`app/models`) extend `Core\Model` (or `Models\BaseModel` alias) and declare `getSchema()`; `migrate` creates tables and adds missing columns (never drops); `migrate --plan` previews changes; `LILA_AUTO_MIGRATE=true` runs additive sync in `App::handle()` only when `storage/cache/auto-migrate.stamp` is stale (models, seed, versions, DB file or desktop session changed). `DB::insert` stamps missing `created_at`/`updated_at` in `APP_TIMEZONE`.
 - `Core\TableQuery::fromRequest()` handles whitelisted search, filters, sorting, pagination (`paginate()`) and exports (`all()`).
 - `Core\Export::csv()` / `csvString()` outputs UTF-8 BOM CSV with spreadsheet formula-injection neutralization.
 - SQLite is the default (WAL, busy_timeout). `DB_FILE=storage/...` resolves inside `DATA_DIR`.
 
 ## CLI (`php cli.php help` or `vendor/bin/lila help`)
 
-init · admin:init · admin:create · react:init · dev · serve · routes · make:{page,route,api,model,crud,component,middleware,job} · migrate [--plan] · seed · db:switch ·
+init [--assets] · admin:init · admin:create · react:init · dev · serve · routes · make:{page,route,api,model,crud,component,middleware,job} · migrate [--plan] · seed · db:switch ·
 db:backup · deploy:init · deploy:push · deploy:rollback · deploy:setup · deploy:update · deploy:{status,restart,stop,start,logs,remove} · optimize · cache:clear · key:generate · css:build · sitemap · robots ·
 doctor · build:binary · desktop:init · desktop:dev · desktop:build · task:work · task:run · ws:serve · benchmark.
 
+`<command> --help` prints the command description without running it. After `composer update`, `init --assets` refreshes `public/js/{bluebird-client,tailwind}.js` (doctor warns when outdated).
 Commands live in `_core/cli/` (dispatched by `Cli\Runner`) and extend `Cli\Command` (`ask`, `confirm`, `choice`, `option`, `writeEnv`, `phpCommand`).
 `Runner` re-runs itself with `frankenphp php-cli` when the system `php` lacks pdo/driver/mbstring (env `LILA_PHP_CMD`);
 use `phpCommand()`/`phpExec()` (not `PHP_BINARY`) when a command spawns PHP.
@@ -98,10 +99,12 @@ use `phpCommand()`/`phpExec()` (not `PHP_BINARY`) when a command spawns PHP.
 No Docker. Two workflows:
 1. **Remote SSH (`deploy:init`, `deploy:push`, `deploy:rollback`):** packages release tarballs from Windows/macOS/Linux via `PharData`, deploys to `/opt/<app>/{releases,shared,current}` behind Nginx + Certbot, choosing either **FrankenPHP** (dedicated systemd service on `127.0.0.1:<port>`) or **PHP-FPM** (`pm = ondemand` pool). Detects existing `.env`, backs up existing Nginx conf before testing, and skips existing Certbot certificates.
 2. **Local VPS (`deploy:setup`, `deploy:update`):** runs directly on the Linux server as root.
+- `deploy:{status,restart,stop,start,logs,remove}` work locally on the server, or over SSH from the dev machine when `deploy/config.json` exists (remote workflow); PHP-FPM apps are managed as pools (`restart` = graceful reload).
 
 ## Desktop mode
 
 `APP_MODE=desktop` + `DESKTOP_TOKEN` + `DATA_DIR`: uses isolated `desktop/.secrets` (never `.env`), `desktop/routes.php` (`include`/`exclude` with `*`), `desktop/pages/` & `desktop/routes/` (overrides), `page(['desktop' => false|'only'])`, `desktop/database/` in dev, `desktop/seed.php` (`autoSeedOnce()`), `desktop/manual.md` & `about.md`, and `desktop_include()` helper. `Security::guardDesktop()` requires the token cookie and a loopback Host; `Core\Desktop::boot()` handles loopback `autoAuth()`, `backupBeforeMigration()`, `checkUpdate()`, `verifyFileHash()`, `preferences()`, and native `pickFolder()`/`pickFile()`.
+- **Live updates:** `desktop:build` writes `<slug>-<version>.zip` + `latest.json`; `Desktop::downloadUpdate()` (HTTPS + SHA-256) stages `DATA_DIR/updates/pending.json` and the launcher applies it on window close (silent `.exe`, or a detached `apply-update.php` that swaps `app/`). Hide excluded routes in menus with `route_enabled()`.
 - **Lightweight default (`desktop:init --mode=app`, `desktop:dev`, `desktop:build`):** keeps `desktop/` separate from `app/`, launches `php -S` on a free loopback port + Edge/Chrome `--app` with persistent AppData (`%APPDATA%\<slug>`), excludes `public/hot` automatically so React + Vite bundles load `public/build/` offline, and generates `start.vbs` + Inno Setup `installer.iss` (no Rust/Go needed).
 - **Tauri (`desktop:init --mode=tauri`):** optional Tauri v2 + PHP sidecar bundle.
 

@@ -108,7 +108,7 @@ use Core\Admin;
 use Core\UI;
 
 page([
-    'title' => 'Admin · LilaPHP',
+    'title' => 'Admin · ' . config('APP_NAME', 'LilaPHP'),
     'layout' => 'admin',
     'robots' => 'noindex',
     'middleware' => [Middleware\Admin::class],

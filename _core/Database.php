@@ -20,6 +20,9 @@ use PDOStatement;
 class Database
 {
     private static ?PDO $instance = null;
+
+    /** @var array<string, array<int, string>> Per-table created_at/updated_at columns (DB::insert stamping). */
+    private static array $timestampCols = [];
     private ?PDO $db = null;
 
     private string $driver;
@@ -208,6 +211,7 @@ class Database
         if (!$this->db) {
             return false;
         }
+        unset(self::$timestampCols[$table]);
 
         try {
             $safeTable = preg_replace('/[^a-zA-Z0-9_]/', '', $table);
@@ -452,6 +456,31 @@ class Database
     public static function disconnect(): void
     {
         self::$instance = null;
+        self::$timestampCols = [];
+    }
+
+    /**
+     * Which of created_at/updated_at exist in `$table` (cached per process, cleared by createTable()/disconnect()).
+     *
+     * @return array<int, string>
+     */
+    private static function timestampColumns(PDO $pdo, string $table): array
+    {
+        if (!isset(self::$timestampCols[$table])) {
+            $safe = (string) preg_replace('/[^a-zA-Z0-9_]/', '', $table);
+            try {
+                $cols = match ((string) $pdo->getAttribute(PDO::ATTR_DRIVER_NAME)) {
+                    'sqlite' => array_column($pdo->query('PRAGMA table_info(' . $pdo->quote($safe) . ')')->fetchAll(PDO::FETCH_ASSOC), 'name'),
+                    'pgsql' => $pdo->query('SELECT column_name FROM information_schema.columns WHERE table_name = ' . $pdo->quote($safe))->fetchAll(PDO::FETCH_COLUMN),
+                    default => array_column($pdo->query("SHOW COLUMNS FROM `{$safe}`")->fetchAll(PDO::FETCH_ASSOC), 'Field'),
+                };
+                $cols = array_map(static fn ($c): string => strtolower((string) $c), $cols);
+            } catch (\Throwable) {
+                $cols = [];
+            }
+            self::$timestampCols[$table] = array_values(array_intersect(['created_at', 'updated_at'], $cols));
+        }
+        return self::$timestampCols[$table];
     }
 
     // --------------------------------------------------------------------------
@@ -531,6 +560,16 @@ class Database
 
         if ($data === []) {
             throw new \InvalidArgumentException('DB::insert() requires at least one column.');
+        }
+        // Stamp created_at/updated_at in APP_TIMEZONE when the table has them: the column default
+        // (SQLite CURRENT_TIMESTAMP) is UTC and mixed with local updated_at/deleted_at in the same row.
+        if (!array_key_exists('created_at', $data) || !array_key_exists('updated_at', $data)) {
+            $now = null;
+            foreach (self::timestampColumns($pdo, $table) as $col) {
+                if (!array_key_exists($col, $data)) {
+                    $data[$col] = $now ??= date('Y-m-d H:i:s');
+                }
+            }
         }
         $keys = array_map('strval', array_keys($data));
         $fields = implode(', ', array_map([self::class, 'ident'], $keys));

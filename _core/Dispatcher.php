@@ -258,8 +258,19 @@ class Dispatcher
                     'updateUrl' => $cfg['updateUrl'] ?? '',
                 ], 200, ['Cache-Control' => 'no-store']);
             }
-            if ($path === '/_lila/desktop/check-update' || $path === '/_lila/desktop/update') {
-                Response::json(Desktop::checkUpdate(), 200, ['Cache-Control' => 'no-store']);
+            if ($path === '/_lila/desktop/check-update') {
+                Response::json(Desktop::checkUpdate() + ['pending' => Desktop::pendingUpdate()], 200, ['Cache-Control' => 'no-store']);
+            }
+            if ($path === '/_lila/desktop/update') {
+                // GET: status. POST (CSRF): download + verify; the launcher installs it when the window closes.
+                if (Request::getMethod() !== 'POST') {
+                    Response::json(Desktop::checkUpdate() + ['pending' => Desktop::pendingUpdate()], 200, ['Cache-Control' => 'no-store']);
+                }
+                if (!Security::validateCsrfToken()) {
+                    Response::error('Invalid CSRF token', 419);
+                }
+                $result = Desktop::downloadUpdate();
+                Response::json($result, ($result['status'] ?? '') === 'error' ? 422 : 200, ['Cache-Control' => 'no-store']);
             }
             if ($path === '/_lila/desktop/manual') {
                 $md = Desktop::manualMarkdown();

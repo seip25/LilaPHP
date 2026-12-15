@@ -11,7 +11,7 @@ namespace Core;
  *   - `isLoopback()`: strict check (`127.0.0.1`/`::1`, no `X-Forwarded-For`)
  *   - `autoAuth()`: offline single-user auto-login on loopback only
  *   - `backupDatabase()` / `backupBeforeMigration()`: automatic SQLite VACUUM INTO backups
- *   - `checkUpdate()` / `verifyFileHash()`: manifest-based update verification
+ *   - `checkUpdate()` / `downloadUpdate()` / `pendingUpdate()`: verified updates applied by the launcher
  *   - `preferences()` / `setPreference()`: persistent JSON preferences in DATA_DIR
  *   - `pickFolder()` / `pickFile()`: native OS file/folder dialogs without CGO/Rust
  */
@@ -168,6 +168,12 @@ class Desktop
                     $insertCols[] = 'role';
                     $insertVals[] = 'admin';
                 }
+                foreach (['created_at', 'updated_at'] as $ts) {
+                    if (in_array($ts, $cols, true)) {
+                        $insertCols[] = $ts;
+                        $insertVals[] = date('Y-m-d H:i:s');
+                    }
+                }
                 $placeholders = implode(', ', array_fill(0, count($insertCols), '?'));
                 $colList = implode(', ', array_map(static fn (string $c): string => "`{$c}`", $insertCols));
                 $ins = $pdo->prepare("INSERT INTO `users` ({$colList}) VALUES ({$placeholders})");
@@ -289,6 +295,99 @@ class Desktop
         } catch (\Throwable) {
             return ['available' => false, 'current' => $current, 'offline' => true];
         }
+    }
+
+    /**
+     * Downloads the update announced by `latest.json`, verifies its SHA-256 and stages it in
+     * `DATA_DIR/updates/` with a `pending.json` marker. The desktop launcher applies it when the
+     * window closes (installer `.exe`/`.msi` silently, or a portable `.zip` replacing `app/`) and
+     * reopens the app. Requires HTTPS (plain HTTP only for loopback test servers) and a checksum.
+     *
+     * @return array<string, mixed> `status`: ready | up_to_date | error (+ `reason`)
+     */
+    public static function downloadUpdate(?string $updateUrl = null, ?string $currentVersion = null): array
+    {
+        $info = self::checkUpdate($updateUrl, $currentVersion);
+        if (empty($info['available'])) {
+            return ['status' => 'up_to_date'] + $info;
+        }
+
+        $url = trim((string) ($info['url'] ?? ''));
+        $sha = strtolower(trim((string) ($info['sha256'] ?? '')));
+        $reason = self::updatePackageProblem($url, $sha);
+        if ($reason !== null) {
+            return ['status' => 'error', 'reason' => $reason] + $info;
+        }
+        $ext = strtolower(pathinfo((string) parse_url($url, PHP_URL_PATH), PATHINFO_EXTENSION));
+
+        $dir = Config::storage('updates');
+        @mkdir($dir, 0775, true);
+        $version = preg_replace('/[^0-9A-Za-z._-]/', '', (string) ($info['latest'] ?? 'next')) ?: 'next';
+        $file = $dir . '/update-' . $version . '.' . $ext;
+        $tmp = $file . '.part';
+
+        // Streams (no curl needed) follow redirects, e.g. GitHub release assets.
+        $ctx = stream_context_create(['http' => ['timeout' => 30, 'follow_location' => 1, 'max_redirects' => 5]]);
+        $in = @fopen($url, 'rb', false, $ctx);
+        $out = $in !== false ? @fopen($tmp, 'wb') : false;
+        if ($in === false || $out === false) {
+            if (is_resource($in)) {
+                fclose($in);
+            }
+            return ['status' => 'error', 'reason' => 'download_failed'] + $info;
+        }
+        stream_copy_to_stream($in, $out);
+        fclose($in);
+        fclose($out);
+
+        if (!self::verifyFileHash($tmp, $sha)) {
+            @unlink($tmp);
+            Logger::error("Desktop update {$version}: SHA-256 mismatch, discarded.");
+            return ['status' => 'error', 'reason' => 'checksum_mismatch'] + $info;
+        }
+        @unlink($file);
+        rename($tmp, $file);
+        file_put_contents($dir . '/pending.json', json_encode([
+            'version' => (string) ($info['latest'] ?? ''),
+            'from' => (string) ($info['current'] ?? ''),
+            'file' => $file,
+            'type' => $ext,
+            'sha256' => $sha,
+            'notes' => (string) ($info['notes'] ?? ''),
+            'downloadedAt' => date('c'),
+        ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
+
+        return ['status' => 'ready', 'version' => (string) ($info['latest'] ?? ''), 'type' => $ext] + $info;
+    }
+
+    /**
+     * Why a manifest's package must not be downloaded (null when acceptable): HTTPS only (plain HTTP
+     * just for loopback test servers), a SHA-256 is mandatory and only .exe/.msi/.zip are applied.
+     */
+    public static function updatePackageProblem(string $url, string $sha256): ?string
+    {
+        $scheme = strtolower((string) parse_url($url, PHP_URL_SCHEME));
+        $host = strtolower((string) parse_url($url, PHP_URL_HOST));
+        if ($scheme !== 'https' && !($scheme === 'http' && in_array($host, ['127.0.0.1', 'localhost', '::1', '[::1]'], true))) {
+            return 'insecure_url';
+        }
+        if (preg_match('/^[a-f0-9]{64}$/', strtolower(trim($sha256))) !== 1) {
+            return 'missing_sha256';
+        }
+        $ext = strtolower(pathinfo((string) parse_url($url, PHP_URL_PATH), PATHINFO_EXTENSION));
+        return in_array($ext, ['exe', 'msi', 'zip'], true) ? null : 'unsupported_package';
+    }
+
+    /**
+     * Update staged by downloadUpdate() and waiting for the window to close, or null.
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function pendingUpdate(): ?array
+    {
+        $file = Config::storage('updates/pending.json');
+        $data = is_file($file) ? json_decode((string) file_get_contents($file), true) : null;
+        return is_array($data) ? $data : null;
     }
 
     /**

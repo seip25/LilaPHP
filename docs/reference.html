@@ -41,6 +41,7 @@
   <tr><td><code>abort(404, 'Mensaje')</code></td><td>Página de error o JSON</td></tr>
   <tr><td><code>old('campo')</code>, <code>errors('campo')</code>, <code>field_error('campo')</code></td><td>Formularios sin JS</td></tr>
   <tr><td><code>component('nombre', $props, $slot)</code></td><td>Renderiza <code>app/ui/components/nombre.php</code> (o <code>app/components/nombre.php</code>)</td></tr>
+  <tr><td><code>route_enabled('/admin')</code></td><td><code>false</code> si el build de escritorio excluye esa ruta en <code>desktop/routes.php</code> (para ocultar links del menú); siempre <code>true</code> en la web</td></tr>
   <tr><td><code>desktop_include('app/pages/x.php', $vars)</code></td><td>Reutiliza e incluye una página o bloque web dentro de <code>desktop/pages/</code></td></tr>
   <tr><td><code>view('nombre', $data, $options)</code></td><td>Renderiza una plantilla con layout y termina</td></tr>
   <tr><td><code>vite($entry)</code>, <code>react_island($name, $props)</code></td><td>Tags de Vite y punto de montaje React (opcional)</td></tr>

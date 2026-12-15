@@ -13,12 +13,43 @@ use Core\Config;
  */
 class Init extends Command
 {
+    /**
+     * Browser runtime files copied from the package into the project's public/js/.
+     *
+     * @return array<int, string>
+     */
+    public static function runtimeAssets(): array
+    {
+        return ['bluebird-client.js', 'tailwind.js'];
+    }
+
     public function run(array $args): int
     {
         $this->assumeYes = $this->hasFlag($args, 'yes', 'y');
         $force = $this->hasFlag($args, 'force');
         $root = Config::$DIR_PROJECT;
         $pkg = Config::$DIR_PACKAGE ?: dirname(__DIR__, 2);
+
+        // `init --assets`: after `composer update`, refresh only the browser runtime copied into public/js/
+        // (bluebird-client.js, tailwind.js). Nothing else in the project is touched.
+        if ($this->hasFlag($args, 'assets')) {
+            $this->banner($this->t('Actualizar assets del runtime', 'Refresh runtime assets'));
+            foreach (self::runtimeAssets() as $asset) {
+                $src = "{$pkg}/public/js/{$asset}";
+                $dst = "{$root}/public/js/{$asset}";
+                if (!is_file($src)) {
+                    continue;
+                }
+                if (is_file($dst) && hash_file('sha256', $src) === hash_file('sha256', $dst)) {
+                    $this->info("public/js/{$asset} " . $this->t('ya está al día', 'is up to date'));
+                    continue;
+                }
+                @mkdir(dirname($dst), 0775, true);
+                copy($src, $dst);
+                $this->success("public/js/{$asset}");
+            }
+            return 0;
+        }
 
         $this->banner($this->t('Inicializar proyecto LilaPHP', 'Initialize LilaPHP project'));
 
@@ -72,7 +103,7 @@ class Init extends Command
         }
 
         // Copy browser runtime assets from package
-        foreach (['bluebird-client.js', 'tailwind.js'] as $asset) {
+        foreach (self::runtimeAssets() as $asset) {
             $src = "{$pkg}/public/js/{$asset}";
             $dst = "{$root}/public/js/{$asset}";
             if (is_file($src) && (!is_file($dst) || $force)) {
@@ -360,9 +391,11 @@ CSS . "\n";
     '/dashboard' => 'Dashboard',
     '/profile' => 'Perfil & 2FA',
 ];
-if (is_file(\\Core\\Config::\$DIR_APP . '/pages/admin/index.php')) {
+if (is_file(\\Core\\Config::\$DIR_APP . '/pages/admin/index.php') && \\Core\\Auth::hasRole('admin')) {
     \$links['/admin'] = 'Admin Sistema';
 }
+// Hide links the desktop build excludes (desktop/routes.php); always true on the web.
+\$links = array_filter(\$links, static fn (string \$label, string \$href): bool => route_enabled(\$href), ARRAY_FILTER_USE_BOTH);
 ?>
 <!DOCTYPE html>
 <html lang="<?= e(config('APP_LANG', 'es')) ?>" class="dark">
@@ -381,7 +414,7 @@ if (is_file(\\Core\\Config::\$DIR_APP . '/pages/admin/index.php')) {
             <div class="ml-auto flex items-center gap-2 text-sm">
                 <button type="button" data-toggle="theme" class="app-nav-btn" aria-label="Tema">◐</button>
                 <span class="hidden opacity-85 sm:inline"><?= e(\$user['name'] ?? '') ?></span>
-                <?php if (!\$isDesktop): ?>
+                <?php if (route_enabled('/logout')): ?>
                     <a href="/logout" data-no-prefetch data-no-router data-no-active class="app-nav-btn text-sm">Salir</a>
                 <?php endif; ?>
             </div>
@@ -864,7 +897,7 @@ action('logout', function () {
     </div>
     <div class="flex gap-2">
         <x-button href="/profile" variant="outline" size="sm">Perfil &amp; 2FA</x-button>
-        <?php if (!\Core\Config::isDesktop()): ?>
+        <?php if (route_enabled('/logout')): ?>
             <x-button action="logout" variant="secondary" size="sm">Cerrar sesión</x-button>
         <?php endif; ?>
     </div>
@@ -924,7 +957,7 @@ action('enable2fa', function () use ($dbUser) {
         'totp_enabled' => 1,
         'recovery_codes' => json_encode($hashed),
     ], 'id = ?', [$dbUser['id']]);
-    Auth::refresh(['totp_enabled' => 1, 'totp_secret' => $secret]);
+    Auth::refresh(['totp_enabled' => 1]);
     Session::forget('_setup_totp_secret');
     Session::set('_last_recovery_codes', $recovery);
     redirect('/profile', '2FA activado correctamente.');
@@ -932,7 +965,7 @@ action('enable2fa', function () use ($dbUser) {
 
 action('disable2fa', function () use ($dbUser) {
     DB::update('users', ['totp_secret' => null, 'totp_enabled' => 0, 'recovery_codes' => null], 'id = ?', [$dbUser['id']]);
-    Auth::refresh(['totp_enabled' => 0, 'totp_secret' => null]);
+    Auth::refresh(['totp_enabled' => 0]);
     redirect('/profile', '2FA desactivado.');
 });
 

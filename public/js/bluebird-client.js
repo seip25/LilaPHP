@@ -454,7 +454,9 @@
       const redirectHeader = res.headers.get("X-Bluebird-Redirect");
       if (redirectHeader) {
         await Bluebird.navigate(redirectHeader);
-        return { redirect: redirectHeader };
+        // `navigated` tells callers not to navigate again: a second GET would consume one-shot
+        // flash data (e.g. 2FA recovery codes) and could race the first render.
+        return { redirect: redirectHeader, navigated: true };
       }
 
       const contentType = res.headers.get("content-type") || "";
@@ -4076,7 +4078,8 @@ const DEFAULT_SPINNER_SVG =
         await cfg.onSuccess(parsedBody, { ...formCtx, response: responseObj });
       }
 
-      const targetRedirect = redirectAttr || parsedBody?.redirect || parsedBody?.data?.redirect;
+      const targetRedirect =
+        redirectAttr || (parsedBody?.navigated ? null : parsedBody?.redirect || parsedBody?.data?.redirect);
       if (targetRedirect) {
         if (window.Bluebird && typeof window.Bluebird.navigate === "function") {
           await window.Bluebird.navigate(targetRedirect);

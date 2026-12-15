@@ -15,16 +15,19 @@ use Core\Config;
  */
 class DeployRemote extends Command
 {
+    /** Excluded at any depth. */
     private const EXCLUDE_DIRS = [
         '.git',
         '.github',
         'node_modules',
-        'deploy',
-        'build',
-        'dist',
-        'desktop',
         '.idea',
         '.vscode',
+    ];
+
+    /** Excluded only at the project root (app/pages/desktop/ or app/pages/build/ must ship). */
+    private const EXCLUDE_ROOT = [
+        'deploy', 'build', 'dist', 'desktop', 'tests',
+        '.agents', '.claude', '.cursor', 'AGENTS.md', 'CLAUDE.md', 'GEMINI.md', '.env_example', '.gitignore', '.gitattributes',
     ];
 
     private const EXCLUDE_FILES = [
@@ -83,10 +86,12 @@ class DeployRemote extends Command
         )));
 
         $probe = ['frankenphp' => null, 'fpm_versions' => [], 'port80' => ''];
-        if (!$this->assumeYes && $this->interactive() && $this->confirm(
+        // Detect FrankenPHP / PHP-FPM versions on the VPS (also with --yes: guessing PHP 8.4 breaks newer distros).
+        $canProbe = !$this->hasFlag($args, 'no-probe') && !str_contains($ssh, 'your-vps-ip');
+        if ($canProbe && ($this->assumeYes || !$this->interactive() || $this->confirm(
             $this->t('¿Probar conexión SSH y detectar runtime en el VPS ahora?', 'Test SSH connection and detect runtime on VPS now?'),
             true
-        )) {
+        ))) {
             $probe = $this->probeRemote($ssh, $sshPort, $sshKey);
         }
 
@@ -280,6 +285,9 @@ class DeployRemote extends Command
                     return 1;
                 }
 
+                // setup.sh is framework logic: regenerate it from config.json so a `composer update` of
+                // LilaPHP takes effect. nginx.conf, Caddyfile, units and .env.production may be customized: kept.
+                $this->writeLf($project . '/deploy/setup.sh', $this->setupScript($config));
                 $uploadFiles = ['setup.sh', 'nginx.conf'];
                 if (is_file($project . '/deploy/.env.production')) {
                     $uploadFiles[] = '.env.production';
@@ -742,9 +750,25 @@ if [ "{$installNginx}" = "1" ]; then
     fi
     exit 1
   fi
-  if ss -tlnp 2>/dev/null | grep -q ":80 " && ! pgrep -x nginx >/dev/null 2>&1; then
-    echo "⚠  El puerto 80 está ocupado por otro proceso (ej. Apache2). Deteniendo apache2 si existe..."
-    \$SUDO systemctl stop apache2 2>/dev/null || true
+  # Free port 80 only from known stock services; anything customized is left alone and reported.
+  P80=\$(ss -tlnp 2>/dev/null | grep -E ":80 " | grep -v nginx | head -n 1 || true)
+  if [ -n "\$P80" ]; then
+    if echo "\$P80" | grep -q apache2; then
+      echo "⚠  apache2 ocupa el puerto 80: se detiene y deshabilita para Nginx."
+      \$SUDO systemctl disable --now apache2 2>/dev/null || true
+    elif echo "\$P80" | grep -q frankenphp && \$SUDO systemctl is-active --quiet frankenphp \
+      && ! dpkg -V frankenphp 2>/dev/null | grep -q "/etc/frankenphp/Caddyfile" \
+      && [ -z "\$(ls -A /etc/frankenphp/Caddyfile.d 2>/dev/null | grep -i '\.caddyfile\$' || true)" ]; then
+      echo "⚠  frankenphp.service (servicio de ejemplo del paquete, sin sitios propios) ocupa el puerto 80: se deshabilita."
+      echo "   Esta app corre en su propio servicio {$service}.service en 127.0.0.1 detrás de Nginx."
+      \$SUDO systemctl disable --now frankenphp 2>/dev/null || true
+    else
+      echo "✖ El puerto 80 está en uso y no es un servicio de fábrica conocido:"
+      echo "   \$P80"
+      echo "   Liberalo (o mové ese sitio detrás de Nginx) y volvé a ejecutar: php cli.php deploy:push --setup"
+      exit 1
+    fi
+    sleep 1
   fi
   if \$SUDO systemctl is-active --quiet nginx; then
     \$SUDO systemctl reload nginx
@@ -947,8 +971,12 @@ BASH . "\n";
             $it = new \RecursiveIteratorIterator(
                 new \RecursiveCallbackFilterIterator(
                     new \RecursiveDirectoryIterator($project, \FilesystemIterator::SKIP_DOTS),
-                    function (\SplFileInfo $file, string $key, \RecursiveDirectoryIterator $inner): bool {
+                    function (\SplFileInfo $file, string $key, \RecursiveDirectoryIterator $inner) use ($rootLen): bool {
                         $name = $file->getFilename();
+                        if (!str_contains(substr(str_replace('\\', '/', $file->getPathname()), $rootLen), '/')
+                            && in_array($name, self::EXCLUDE_ROOT, true)) {
+                            return false;
+                        }
                         if ($inner->hasChildren()) {
                             return !in_array($name, self::EXCLUDE_DIRS, true);
                         }
@@ -1035,8 +1063,18 @@ echo "FRANKEN=$(command -v frankenphp || true)"
 echo "FPM=$(ls -1d /etc/php/*/fpm 2>/dev/null | awk -F/ '{print $4}' | sort -rV | tr '\n' ',')"
 echo "P80=$(ss -tlnp 2>/dev/null | grep ':80 ' | head -n 1 || true)"
 BASH;
-        $cmd = 'ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=5 -p ' . $port . ' ' . $keyArg . escapeshellarg($ssh) . ' ' . escapeshellarg($probeScript) . ' 2>/dev/null';
-        $out = (string) @shell_exec($cmd);
+        // The script goes through stdin: as a multi-line argument, cmd.exe on Windows drops everything after
+        // the first line (only FrankenPHP was detected, never PHP-FPM).
+        $cmd = 'ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=5 -p ' . $port . ' ' . $keyArg . escapeshellarg($ssh) . ' "bash -s"';
+        $out = '';
+        $proc = proc_open($cmd, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['file', PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null', 'w']], $pipes);
+        if (is_resource($proc)) {
+            fwrite($pipes[0], str_replace("\r\n", "\n", $probeScript) . "\n");
+            fclose($pipes[0]);
+            $out = (string) stream_get_contents($pipes[1]);
+            fclose($pipes[1]);
+            proc_close($proc);
+        }
         if ($out === '') {
             $this->warning($this->t('No se pudo conectar por SSH para autodetectar el VPS (se usarán valores manuales).', 'Could not connect via SSH to auto-detect VPS (using manual defaults).'));
             return $res;

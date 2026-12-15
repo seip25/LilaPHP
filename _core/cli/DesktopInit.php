@@ -72,6 +72,23 @@ class DesktopInit extends Command
                 file_put_contents("{$root}/{$rel}", str_replace("\r\n", "\n", $content));
                 $this->success("desktop/{$rel}");
             }
+            // Recreate user-owned files only when they are missing (deleted, or added by a newer LilaPHP).
+            $version = (string) ($cfg['version'] ?? '0.1.0');
+            $missing = [
+                '.secrets' => static fn (): string => Desktop::buildSafeSecrets(Config::envFile()),
+                'routes.php' => fn (): string => $this->routesPolicyStub(!empty($cfg['autoLogin']), is_dir(Config::$DIR_APP . '/pages/admin')),
+                'seed.php' => fn (): string => $this->seedStub(),
+                'manual.md' => fn (): string => $this->manualStub($name),
+                'about.md' => fn (): string => $this->aboutStub($name, $version),
+                'bootstrap.php' => fn (): string => $this->bootstrapHook(),
+                'installer.iss' => fn (): string => $this->innoSetupScript($name, $slug, $version),
+            ];
+            foreach ($missing as $rel => $make) {
+                if (!is_file("{$root}/{$rel}")) {
+                    file_put_contents("{$root}/{$rel}", str_replace("\r\n", "\n", $make()));
+                    $this->success("desktop/{$rel} " . $this->t('(faltaba)', '(was missing)'));
+                }
+            }
             return 0;
         }
 
@@ -113,7 +130,7 @@ class DesktopInit extends Command
         $files = [
             'desktop.json' => json_encode($desktopJson, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n",
             '.secrets' => Desktop::buildSafeSecrets(Config::envFile()),
-            'routes.php' => $this->routesPolicyStub($autoLogin),
+            'routes.php' => $this->routesPolicyStub($autoLogin, is_dir(Config::$DIR_APP . '/pages/admin')),
             'seed.php' => $this->seedStub(),
             'manual.md' => $this->manualStub($name),
             'about.md' => $this->aboutStub($name, '0.1.0'),
@@ -292,22 +309,40 @@ class DesktopInit extends Command
 
         $this->success('dist/desktop/start.vbs · start.bat · start.sh · installer.iss');
 
+        // Update manifest: `url` is the package next to latest.json on the update server (updateUrl's folder).
+        $notes = (string) ($this->option($args, 'notes') ?: "Release v{$version}");
+        $writeManifest = function (string $package) use ($distRoot, $cfg, $version, $notes): void {
+            $updateUrl = (string) ($cfg['updateUrl'] ?? '');
+            $base = $updateUrl !== '' ? substr($updateUrl, 0, (int) strrpos($updateUrl, '/') + 1) : '';
+            file_put_contents($distRoot . '/latest.json', json_encode([
+                'version' => $version,
+                'url' => $base . basename($package),
+                'sha256' => (string) hash_file('sha256', $package),
+                'notes' => $notes,
+            ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n");
+        };
+
+        // Portable update package (app/ only, no PHP runtime): applied by the launcher when the window closes.
+        $zipPath = "{$distRoot}/{$slug}-{$version}.zip";
+        if ($this->zipDirectory($appOut, $zipPath)) {
+            $writeManifest($zipPath);
+            $this->success("dist/desktop/{$slug}-{$version}.zip + latest.json " . $this->t('(actualización portable)', '(portable update)'));
+        }
+
         $iscc = $this->findInnoSetup();
         if ($iscc !== null && $this->confirm($this->t('Inno Setup detectado. ¿Compilar el instalador .exe ahora?', 'Inno Setup detected. Compile .exe installer now?'), false)) {
             $code = $this->execShell(escapeshellarg($iscc) . ' ' . escapeshellarg($distRoot . '/installer.iss'));
             $exePath = "{$distRoot}/{$slug}-setup-{$version}.exe";
             if ($code === 0 && is_file($exePath)) {
-                $sha = (string) hash_file('sha256', $exePath);
-                $manifest = [
-                    'version' => $version,
-                    'url' => (string) ($cfg['updateUrl'] ?? ''),
-                    'file' => basename($exePath),
-                    'sha256' => $sha,
-                    'notes' => "Release v{$version}",
-                ];
-                file_put_contents($distRoot . '/latest.json', json_encode($manifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
+                $writeManifest($exePath); // installers also update the bundled PHP: prefer them
                 $this->success("dist/desktop/{$slug}-setup-{$version}.exe (SHA-256 + latest.json)");
             }
+        }
+        if (is_file($distRoot . '/latest.json')) {
+            $this->info($this->t(
+                'Publicá latest.json y el paquete en la carpeta de updateUrl (' . ($cfg['updateUrl'] ?? '-') . ').',
+                'Upload latest.json and the package to the updateUrl folder (' . ($cfg['updateUrl'] ?? '-') . ').'
+            ));
         }
 
         $this->line();
@@ -456,7 +491,9 @@ foreach ($candidates as $path) {
 
 $profileDir = $dataDir . DIRECTORY_SEPARATOR . 'browser-profile';
 $null = PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null';
-$openWindow = static function (string $url) use ($browser, $profileDir, $width, $height, $appDir, $null) {
+// The browser runs from the data dir, never from app/: Chromium helper processes outlive the window
+// for a few seconds and would keep app/ busy, blocking the folder swap of a portable update.
+$openWindow = static function (string $url) use ($browser, $profileDir, $width, $height, $dataDir, $null) {
     return proc_open(
         [
             $browser,
@@ -469,7 +506,7 @@ $openWindow = static function (string $url) use ($browser, $profileDir, $width, 
         ],
         [0 => ['file', $null, 'r'], 1 => ['file', $null, 'w'], 2 => ['file', $null, 'w']],
         $bPipes,
-        $appDir
+        $dataDir
     );
 };
 
@@ -660,34 +697,153 @@ while ($profileInUse()) {
 }
 
 $shutdown();
+
+// Apply an update staged by POST /_lila/desktop/update (Core\Desktop::downloadUpdate) now that the window is closed.
+$pendingFile = $dataDir . DIRECTORY_SEPARATOR . 'updates' . DIRECTORY_SEPARATOR . 'pending.json';
+$pending = is_file($pendingFile) ? json_decode((string) @file_get_contents($pendingFile), true) : null;
+if (is_array($pending) && !empty($pending['file']) && is_file((string) $pending['file'])
+    && hash_equals(strtolower((string) ($pending['sha256'] ?? '')), (string) hash_file('sha256', (string) $pending['file']))) {
+    $pkg = (string) $pending['file'];
+    $updLog = $dataDir . DIRECTORY_SEPARATOR . 'logs' . DIRECTORY_SEPARATOR . 'desktop-update.log';
+    // Keep the package for a retry on the next close (max 3 attempts), unless it is applied.
+    $pending['attempts'] = (int) ($pending['attempts'] ?? 0) + 1;
+    if ($pending['attempts'] >= 3) {
+        @unlink($pendingFile);
+    } else {
+        @file_put_contents($pendingFile, json_encode($pending, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
+    }
+    if (in_array($pending['type'] ?? '', ['exe', 'msi'], true) && PHP_OS_FAMILY === 'Windows') {
+        // Inno Setup closes nothing of ours (server already stopped) and reopens the app itself ([Run] Check: WizardSilent).
+        $cmd = ($pending['type'] === 'msi')
+            ? 'start "" msiexec /i "' . $pkg . '" /qn'
+            : 'start "" "' . $pkg . '" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART';
+        @unlink($pendingFile); // the installer reports its own errors
+        pclose(popen($cmd, 'r'));
+        @file_put_contents($updLog, date('c') . " installer started for {$pending['version']}\n", FILE_APPEND);
+        exit(0);
+    }
+    if (($pending['type'] ?? '') === 'zip') {
+        // Portable update: the zip holds the new app/ folder contents. This launcher runs from app/ and on
+        // Windows PHP keeps its own script open, so app/ cannot be renamed from here: a small updater copied
+        // to DATA_DIR/updates swaps the folders once we exit, then reopens the app.
+        $updater = $dataDir . DIRECTORY_SEPARATOR . 'updates' . DIRECTORY_SEPARATOR . 'apply-update.php';
+        file_put_contents($updater, <<<'UPDATER'
+<?php
+// Generated by the LilaPHP desktop launcher: applies a portable (.zip) update. Safe to delete.
+[, $pendingFile, $appDir, $updLog, $phpJson] = $argv + array_fill(0, 5, '');
+$pending = json_decode((string) @file_get_contents($pendingFile), true);
+if (!is_array($pending) || !is_file((string) ($pending['file'] ?? ''))) {
+    exit(1);
+}
+$pkg = (string) $pending['file'];
+$newDir = $appDir . '.new';
+$oldDir = $appDir . '.old';
+$rm = static function (string $dir) use (&$rm): void {
+    if (!is_dir($dir)) {
+        return;
+    }
+    foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST) as $f) {
+        $f->isDir() && !$f->isLink() ? @rmdir($f->getPathname()) : @unlink($f->getPathname());
+    }
+    @rmdir($dir);
+};
+// The launcher, the stopped server and browser helpers release app/ a moment after exiting: retry.
+$move = static function (string $from, string $to): bool {
+    for ($i = 0; $i < 120; $i++) {
+        if (@rename($from, $to)) {
+            return true;
+        }
+        usleep(250000);
+    }
+    return false;
+};
+chdir(dirname($appDir));
+$rm($newDir);
+$rm($oldDir);
+$ok = false;
+$why = '';
+try {
+    if (class_exists(ZipArchive::class)) {
+        $zip = new ZipArchive();
+        $ok = $zip->open($pkg) === true && $zip->extractTo($newDir);
+        $zip->close();
+    } else {
+        $ok = (new PharData($pkg))->extractTo($newDir, null, true);
+    }
+    $why = $ok ? '' : 'extract failed';
+    if ($ok && !is_file($newDir . '/public/index.php')) {
+        [$ok, $why] = [false, 'package has no public/index.php'];
+    }
+    if ($ok && !$move($appDir, $oldDir)) {
+        [$ok, $why] = [false, "cannot rename {$appDir} (folder in use?)"];
+    }
+    if ($ok && !$move($newDir, $appDir)) {
+        $move($oldDir, $appDir);
+        [$ok, $why] = [false, 'cannot move the new version into place'];
+    }
+} catch (Throwable $e) {
+    [$ok, $why] = [false, $e->getMessage()];
+}
+@file_put_contents($updLog, date('c') . ' zip update to ' . ($pending['version'] ?? '?')
+    . ($ok ? ' applied' : " FAILED: {$why} (kept current version, attempt " . ($pending['attempts'] ?? 1) . '/3)') . "\n", FILE_APPEND);
+if ($ok) {
+    @unlink($pendingFile);
+    $rm($oldDir);
+    @unlink($pkg);
+} else {
+    $rm($newDir);
+}
+// Reopen the app (updated or not) with the same PHP binary and flags as before.
+$php = json_decode((string) base64_decode($phpJson), true) ?: [PHP_BINARY];
+$cmd = implode(' ', array_map('escapeshellarg', array_merge($php, [$appDir . DIRECTORY_SEPARATOR . 'desktop' . DIRECTORY_SEPARATOR . 'launcher.php'])));
+PHP_OS_FAMILY === 'Windows' ? pclose(popen('start "" /B ' . $cmd, 'r')) : exec($cmd . ' > /dev/null 2>&1 &');
+UPDATER);
+        $phpPrefix = array_slice($phpArgs, 0, (int) array_search('-S', $phpArgs, true));
+        $cmd = implode(' ', array_map('escapeshellarg', array_merge($phpPrefix, [$updater, $pendingFile, $appDir, $updLog, base64_encode((string) json_encode($phpPrefix))])));
+        chdir($dataDir);
+        PHP_OS_FAMILY === 'Windows' ? pclose(popen('start "" /B ' . $cmd, 'r')) : exec('nohup ' . $cmd . ' > /dev/null 2>&1 &');
+        exit(0);
+    }
+}
 PHP . "\n";
     }
 
     private function innoSetupScript(string $name, string $slug, string $version): string
     {
+        // Stable GUID per app slug: Inno Setup recognizes later installers as updates of the same app.
+        $guid = strtoupper(vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(md5('lilaphp-desktop:' . $slug), 4)));
         return <<<ISS
 ; Inno Setup script for {$name} (LilaPHP Desktop)
 ; User data lives in %APPDATA%\\{$slug} and is NEVER touched on install, update or uninstall.
+; Silent update (used by /_lila/desktop/update): setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
 
 [Setup]
-AppId={{{strtoupper($slug)}-LILAPHP-APP}}
+AppId={{{$guid}}
 AppName={$name}
 AppVersion={$version}
 DefaultDirName={localappdata}\\Programs\\{$slug}
 DefaultGroupName={$name}
+DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 OutputDir=.
 OutputBaseFilename={$slug}-setup-{$version}
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
+CloseApplications=yes
+RestartApplications=no
 
 [Languages]
 Name: "spanish"; MessagesFile: "compiler:Languages\\Spanish.isl"
+Name: "english"; MessagesFile: "compiler:Default.isl"
+
+[InstallDelete]
+; Replace the whole app/ folder on update so pages/routes removed in the new version disappear.
+Type: filesandordirs; Name: "{app}\\app"
 
 [Files]
 Source: "app\\*"; DestDir: "{app}\\app"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "php\\*"; DestDir: "{app}\\php"; Flags: ignoreversion recursesubdirs createallsubdirs; Check: DirExists(ExpandConstant('{#SourcePath}\\php'))
+Source: "php\\*"; DestDir: "{app}\\php"; Flags: ignoreversion recursesubdirs createallsubdirs skipifsourcedoesntexist
 Source: "start.vbs"; DestDir: "{app}"; Flags: ignoreversion
 Source: "start.bat"; DestDir: "{app}"; Flags: ignoreversion
 
@@ -697,6 +853,8 @@ Name: "{autodesktop}\\{$name}"; Filename: "wscript.exe"; Parameters: """{app}\\s
 
 [Run]
 Filename: "wscript.exe"; Parameters: """{app}\\start.vbs"""; Description: "Abrir {$name}"; Flags: nowait postinstall skipifsilent
+; Silent auto-update: reopen the app when the new version is installed.
+Filename: "wscript.exe"; Parameters: """{app}\\start.vbs"""; Flags: nowait; Check: WizardSilent
 ISS . "\n";
     }
 
@@ -727,19 +885,30 @@ shell.Run cmd, 0, False
 VBS . "\r\n";
     }
 
-    private function routesPolicyStub(bool $autoLogin): string
+    private function routesPolicyStub(bool $autoLogin, bool $hasAdmin = false): string
     {
-        $exclude = $autoLogin ? "['login', 'register', 'forgot']" : '[]';
+        $exclude = [];
+        if ($autoLogin) {
+            // Single local user signed in automatically: account pages make no sense offline.
+            array_push($exclude, 'login', 'register', 'forgot', 'reset', 'reset/*', 'logout');
+        }
+        if ($hasAdmin) {
+            // The /admin backend (users, roles, 2FA, server metrics) stays in the web/server build.
+            array_push($exclude, 'admin', 'admin/*');
+        }
+        $list = $exclude === [] ? '[]' : "[\n        '" . implode("',\n        '", $exclude) . "',\n    ]";
         return <<<PHP
 <?php
 
 /**
  * Desktop route visibility policy (evaluated when APP_MODE=desktop).
+ * Globs over the URL path without the leading slash: 'admin/*', 'api/*', 'reports/??'.
+ * `exclude` wins over `include`; excluded paths answer 404 in the desktop app.
  * `desktop/pages/` and `desktop/routes/` always take precedence over `app/`.
  */
 return [
     'include' => ['*'],
-    'exclude' => {$exclude},
+    'exclude' => {$list},
 ];
 PHP . "\n";
     }
@@ -899,6 +1068,38 @@ MD . "\n";
                 @mkdir(dirname($target), 0775, true);
                 copy($item->getPathname(), $target);
             }
+        }
+    }
+
+    /**
+     * Zips the contents of `$dir` (paths relative to it). ZipArchive when available, PharData otherwise.
+     */
+    private function zipDirectory(string $dir, string $zipPath): bool
+    {
+        @unlink($zipPath);
+        try {
+            if (class_exists(\ZipArchive::class)) {
+                $zip = new \ZipArchive();
+                if ($zip->open($zipPath, \ZipArchive::CREATE | \ZipArchive::OVERWRITE) !== true) {
+                    return false;
+                }
+                $base = strlen(rtrim(str_replace('\\', '/', $dir), '/')) + 1;
+                $it = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS));
+                foreach ($it as $file) {
+                    if ($file->isFile()) {
+                        $zip->addFile($file->getPathname(), substr(str_replace('\\', '/', $file->getPathname()), $base));
+                    }
+                }
+                return $zip->close();
+            }
+            if (!class_exists(\PharData::class)) { // phar.readonly only restricts Phar, not PharData
+                return false;
+            }
+            (new \PharData($zipPath, 0, null, \Phar::ZIP))->buildFromDirectory($dir);
+            return is_file($zipPath);
+        } catch (\Throwable $e) {
+            $this->warning('zip: ' . $e->getMessage());
+            return false;
         }
     }
 

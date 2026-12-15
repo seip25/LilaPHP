@@ -143,12 +143,12 @@ sudo php cli.php deploy:update
         </p>
 
 <h2>Gestionar la app</h2>
-<p>Desde la carpeta del proyecto (usan <code>SERVICE_NAME</code> y <code>APP_URL</code> del <code>.env</code>, así que solo tocan esta app):</p>
+<p>Desde la carpeta del proyecto (usan <code>SERVICE_NAME</code> y <code>APP_URL</code> del <code>.env</code>, así que solo tocan esta app). Si desplegaste con <code>deploy:init</code>/<code>deploy:push</code> desde tu PC (Windows, macOS o Linux), los mismos comandos se ejecutan <strong>en el VPS por SSH</strong> usando <code>deploy/config.json</code>, sin <code>sudo</code> local. Con PHP-FPM, <code>deploy:status</code> muestra el pool (workers y RAM; con <code>ondemand</code> es normal ver 0 en reposo), <code>deploy:restart</code> hace un <code>reload</code> sin cortes de <code>php&lt;ver&gt;-fpm</code> y <code>stop</code>/<code>start</code> no aplican (el servicio se comparte entre apps).</p>
 <div class="code" data-lang="bash"><textarea>
 php cli.php deploy:status            # estado, RAM, si responde en su puerto, sitio de Nginx
 sudo php cli.php deploy:restart      # reinicia la app y su worker
 sudo php cli.php deploy:stop         # la detiene (deploy:start la vuelve a levantar)
-php cli.php deploy:logs              # journalctl en vivo
+php cli.php deploy:logs              # journalctl en vivo (sin terminal interactiva: últimas líneas y termina)
 </textarea></div>
 
 <h3>Quitar una app del servidor</h3>
