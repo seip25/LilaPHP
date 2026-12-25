@@ -36,7 +36,7 @@
   <tr><td><code>dev [puerto] [--host=0.0.0.0] [--workers=4]</code></td><td>Servidor de desarrollo con hot reload. La primera vez crea <code>.env</code>, <code>APP_KEY</code> y la base SQLite</td></tr>
   <tr><td><code>serve [--port=] [--host=] [--worker] [--php]</code></td><td>FrankenPHP si está instalado (<code>--worker</code> = worker mode), si no <code>php -S</code></td></tr>
   <tr><td><code>routes</code></td><td>Mapa de URLs de <code>app/pages</code> y <code>app/routes</code> con sus verbos y detección de colisiones</td></tr>
-  <tr><td><code>doctor</code> (alias <code>health</code>)</td><td>Chequea PHP (incluida la versión parcheada contra PHP2Shell, también la de FrankenPHP), extensiones, <code>.env</code>, permisos de <code>storage</code>, base, puerto y FrankenPHP</td></tr>
+  <tr><td><code>doctor [--security]</code> (alias <code>health</code>)</td><td>Chequea PHP (incluida la versión parcheada contra PHP2Shell, también la de FrankenPHP), extensiones, <code>.env</code>, permisos de <code>storage</code>, base, puerto y FrankenPHP</td></tr>
 </table>
 
 <h2>Generadores</h2>
@@ -60,17 +60,18 @@
   <tr><td><code>migrate [--plan] [--fresh] [--yes] [--quiet]</code></td><td>Crea tablas y agrega columnas desde <code>getSchema()</code> (<code>--plan</code> previsualiza sin tocar la DB)</td></tr>
   <tr><td><code>seed</code></td><td>Ejecuta <code>app/seeders/*.php</code></td></tr>
   <tr><td><code>db:switch sqlite|mysql|pgsql</code></td><td>Cambia el driver en <code>.env</code> (pregunta host, usuario...)</td></tr>
-  <tr><td><code>db:backup [--keep=14] [--dir=]</code></td><td>Backup en caliente (SQLite <code>VACUUM INTO</code>, MySQL <code>mysqldump</code>)</td></tr>
+  <tr><td><code>db:backup [--keep=14] [--dir=] [--if-exists]</code></td><td>Backup en caliente (SQLite <code>VACUUM INTO</code>, MySQL <code>mysqldump</code>)</td></tr>
 </table>
 
 <h2>Producción</h2>
 <table>
   <tr><th>Comando</th><th>Descripción</th></tr>
-  <tr><td><code>deploy:init [--ssh-key=] [--no-nginx] [--no-certbot]</code></td><td>Asistente remoto con sondeo SSH: genera <code>deploy/config.json</code>, Nginx, Caddy/PHP-FPM (<code>ondemand</code>) y <code>setup.sh</code></td></tr>
-  <tr><td><code>deploy:push [--setup] [--dry-run] [--no-build]</code></td><td>Empaqueta y despliega al VPS por SSH con <code>releases/</code> + <code>shared/</code> + ping</td></tr>
-  <tr><td><code>deploy:rollback [--dry-run]</code></td><td>Vuelve en 1 segundo a la release anterior en el VPS</td></tr>
-  <tr><td><code>deploy:setup [--dry-run] [--yes]</code></td><td>Asistente local en Linux: <code>.env</code>, systemd, Nginx, Certbot, permisos, backups. <a href="deploy.html">Ver guía</a></td></tr>
-  <tr><td><code>deploy:update [--no-pull]</code></td><td>pull + migrate + build + reinicio de esta app</td></tr>
+  <tr><td><code>deploy [--domain=] [--ssh=] [--runtime=php-fpm|frankenphp] [--yes]</code></td><td>Publica la app en un VPS por SSH: la primera vez pregunta dominio y SSH y prepara el servidor; después sube cada release. <a href="deploy.html">Ver guía</a></td></tr>
+  <tr><td><code>deploy:init [--advanced] [--force]</code></td><td>Solo genera la configuración en <code>deploy/</code>, sin publicar</td></tr>
+  <tr><td><code>deploy:push [--setup] [--dry-run] [--no-build]</code></td><td>Sube la release, hace backup, migra, activa y comprueba; si no responde vuelve a la anterior</td></tr>
+  <tr><td><code>deploy:rollback [--dry-run]</code></td><td>Vuelve a la release anterior que funcionó (no revierte la base)</td></tr>
+  <tr><td><code>deploy:setup [--runtime=] [--dry-run] [--yes]</code></td><td>Asistente en el propio servidor Linux: <code>.env</code>, PHP-FPM, Nginx, Certbot, permisos, backups</td></tr>
+  <tr><td><code>deploy:update [--no-pull]</code></td><td>pull + backup + migrate + build + recarga de esta app</td></tr>
   <tr><td><code>deploy:status</code></td><td>Estado de los servicios, RAM, chequeo del puerto y sitio de Nginx</td></tr>
   <tr><td><code>deploy:restart</code>, <code>deploy:stop</code>, <code>deploy:start</code></td><td>Controlar solo el servicio de esta app (y su worker)</td></tr>
   <tr><td><code>deploy:logs [--lines=100]</code></td><td>Logs en vivo con journalctl</td></tr>

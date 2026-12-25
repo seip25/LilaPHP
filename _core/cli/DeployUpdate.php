@@ -9,11 +9,13 @@ use Core\Config;
 /**
  * `sudo php cli.php deploy:update [--no-pull]`
  *
- * git pull → migrate → css:build (if the binary exists) → sitemap → optimize → restart ONLY this
- * app's systemd service (and its worker). Other apps on the server are not touched.
+ * git pull → backup → migrate → css:build (if the binary exists) → sitemap → optimize → reload this app's
+ * PHP-FPM pool or restart ONLY its systemd service (and its worker). Other apps on the server are not touched.
  */
 class DeployUpdate extends Command
 {
+    use ServerApp;
+
     public function run(array $args): int
     {
         $this->assumeYes = true;
@@ -24,11 +26,32 @@ class DeployUpdate extends Command
 
         $this->banner('Deploy update');
 
+        $root = function_exists('posix_geteuid') && posix_geteuid() === 0;
+        $sudo = $root ? '' : 'sudo ';
+        $pool = $service !== '' && !is_file("/etc/systemd/system/{$service}.service") ? $this->fpmPool($service) : null;
+        $git = 'git -C ' . escapeshellarg($project);
+        if ($pool !== null) {
+            // storage/ belongs to the pool user and the code to whoever deploys it: root for the steps, the owner for git.
+            $php = $sudo . $php;
+            $owner = posix_getpwuid((int) fileowner($project))['name'] ?? 'root';
+            $git = ($root && $owner !== 'root' ? 'sudo -H -u ' . escapeshellarg($owner) . ' ' : '') . $git;
+        }
+        $previous = is_dir($project . '/.git') ? trim((string) @shell_exec($git . ' rev-parse --short HEAD 2>/dev/null')) : '';
+
         if (!$this->hasFlag($args, 'no-pull') && is_dir($project . '/.git')) {
-            if ($this->execShell('git -C ' . escapeshellarg($project) . ' pull --ff-only') !== 0) {
+            if ($this->execShell($git . ' pull --ff-only') !== 0) {
                 $this->error('git pull falló.');
                 return 1;
             }
+        }
+
+        $backup = "{$php} {$cli} db:backup --keep=5 --if-exists --dir=" . escapeshellarg(Config::storage('backups/pre-deploy'));
+        if ($this->execShell($backup) !== 0) {
+            if (Config::$DB_TYPE === 'sqlite') {
+                $this->error($this->t('No se pudo respaldar la base: no se migra.', 'Could not back up the database: not migrating.'));
+                return 1;
+            }
+            $this->warning($this->t('Se sigue sin backup previo a la migración.', 'Continuing without a pre-migration backup.'));
         }
 
         $steps = ["{$php} {$cli} migrate --yes --quiet"];
@@ -44,12 +67,28 @@ class DeployUpdate extends Command
             }
         }
 
+        if ($pool !== null) {
+            // The steps above ran as root: give storage/ back to the pool user (its group is kept).
+            $this->execShell("{$sudo}chown -R " . escapeshellarg($pool['user']) . ' ' . escapeshellarg(Config::storage()));
+            $this->execShell("{$sudo}systemctl reload " . escapeshellarg("php{$pool['version']}-fpm"));
+            if (is_file("/etc/systemd/system/{$service}-worker.service")) {
+                $this->execShell("{$sudo}systemctl restart " . escapeshellarg("{$service}-worker.service"));
+            }
+            if ($this->pingNginx($this->domain())) {
+                return 0;
+            }
+            if ($previous !== '') {
+                $this->line('  ' . $this->t('Para volver al código anterior (la base no se revierte): ', 'To return to the previous code (the database is not reverted): ')
+                    . "git reset --hard {$previous} && php cli.php deploy:update --no-pull");
+            }
+            return 1;
+        }
+
         if ($service === '' || !is_file("/etc/systemd/system/{$service}.service")) {
             $this->warning($this->t('No hay servicio systemd para esta app (SERVICE_NAME). Reiniciala manualmente.', 'No systemd service for this app (SERVICE_NAME). Restart it manually.'));
             return 0;
         }
 
-        $sudo = (function_exists('posix_geteuid') && posix_geteuid() === 0) ? '' : 'sudo ';
         $this->execShell("{$sudo}systemctl restart " . escapeshellarg("{$service}.service"));
         if (is_file("/etc/systemd/system/{$service}-worker.service")) {
             $this->execShell("{$sudo}systemctl restart " . escapeshellarg("{$service}-worker.service"));

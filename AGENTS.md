@@ -87,7 +87,7 @@ CSRF applies to unsafe verbs when the request carries the session cookie and no 
 ## CLI (`php cli.php help` or `vendor/bin/lila help`)
 
 init [--assets] · admin:init · admin:create · react:init · dev · serve · routes · make:{page,route,api,model,crud,component,middleware,job} · migrate [--plan] · seed · db:switch ·
-db:backup · deploy:init · deploy:push · deploy:rollback · deploy:setup · deploy:update · deploy:{status,restart,stop,start,logs,remove} · optimize · cache:clear · key:generate · css:build · sitemap · robots ·
+db:backup · deploy · deploy:init · deploy:push · deploy:rollback · deploy:setup · deploy:update · deploy:{status,restart,stop,start,logs,remove} · optimize · cache:clear · key:generate · css:build · sitemap · robots ·
 doctor · build:binary · desktop:init · desktop:dev · desktop:build · task:work · task:run · ws:serve · benchmark.
 
 `<command> --help` prints the command description without running it. After `composer update`, `init --assets` refreshes `public/js/{bluebird-client,tailwind}.js` (doctor warns when outdated).
@@ -98,8 +98,10 @@ use `phpCommand()`/`phpExec()` (not `PHP_BINARY`) when a command spawns PHP.
 ## Deployment model
 
 No Docker. Two workflows:
-1. **Remote SSH (`deploy:init`, `deploy:push`, `deploy:rollback`):** packages release tarballs from Windows/macOS/Linux via `PharData`, deploys to `/opt/<app>/{releases,shared,current}` behind Nginx + Certbot, choosing either **FrankenPHP** (dedicated systemd service on `127.0.0.1:<port>`) or **PHP-FPM** (`pm = ondemand` pool). Detects existing `.env`, backs up existing Nginx conf before testing, and skips existing Certbot certificates.
-2. **Local VPS (`deploy:setup`, `deploy:update`):** runs directly on the Linux server as root.
+**PHP-FPM is the default runtime** (`pm = ondemand` pool + Linux user `lila-<service>` per app); `--runtime=frankenphp` gives a dedicated systemd service on `127.0.0.1:<port>`. An existing `deploy/config.json` or service keeps its runtime and user.
+1. **Remote SSH (`deploy` = init if needed + push; `deploy:init`, `deploy:push`, `deploy:rollback`; `Cli\DeployRemote`):** release tarballs from Windows/macOS/Linux via `PharData` to `/opt/<app>/{releases,shared,current}` behind Nginx + Certbot. Activation: PHP2Shell check → `db:backup` → `migrate` → `optimize` → atomic switch → health check (`/_lila/ping` and `/` not 5xx) → **automatic return** to the previous release on failure (the database is never reverted). Releases carry `.lila-pending` until proven healthy; rollback ignores those. `shared/.env` is never overwritten once a release is live.
+2. **Local VPS (`deploy:setup`, `deploy:update`; `Cli\Deploy`):** runs directly on the Linux server as root. The code stays with its owner; only `storage/` and `.env` belong to the app user.
+- Bash, pools, sites and units shared by both live in `Cli\ServerScripts` (nowdoc blocks + quoted variables; no PHP interpolation inside bash); `Cli\ServerApp` finds the app's pool and pings it through Nginx. `NGINX` keeps an existing HTTPS site, restores the old config if `nginx -t` fails and works without IPv6.
 - `deploy:{status,restart,stop,start,logs,remove}` work locally on the server, or over SSH from the dev machine when `deploy/config.json` exists (remote workflow); PHP-FPM apps are managed as pools (`restart` = graceful reload).
 
 ## Desktop mode
@@ -122,4 +124,4 @@ Detailed, task-focused skills live under `.agents/skills/` (loaded on demand by 
 - `lilaphp-app`: pages, server actions, `<x-*>`, `app/ui/`, REST APIs/webhooks, models, `TableQuery`, CSV export, and React + Vite islands.
 - `lilaphp-auth-admin`: login/profile 2FA (`Core\Otp`), RBAC (`Auth::can`), and the `/admin` panel (`admin:init`, `admin:create`, `Core\Admin`).
 - `lilaphp-desktop`: Desktop v2 (`desktop/.secrets`, `desktop/routes.php`, `desktop/pages/`, `desktop_include()`, `desktop/seed.php`, `manual.md`/`about.md`, offline Vite builds).
-- `lilaphp-deploy`: Remote SSH (`deploy:init`/`push`/`rollback`) and local VPS (`deploy:setup`/`update`) with FrankenPHP or PHP-FPM `ondemand`.
+- `lilaphp-deploy`: Remote SSH (`deploy`, `deploy:init`/`push`/`rollback`) and local VPS (`deploy:setup`/`update`) with PHP-FPM (default) or FrankenPHP.

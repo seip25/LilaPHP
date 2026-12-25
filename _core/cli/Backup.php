@@ -8,16 +8,21 @@ use Core\Config;
 use Core\Database;
 
 /**
- * `php cli.php db:backup [--keep=14] [--dir=storage/backups]`
+ * `php cli.php db:backup [--keep=14] [--dir=storage/backups] [--if-exists]`
  *
  * SQLite: consistent online copy with `VACUUM INTO` (the app keeps running).
  * MySQL:  mysqldump (must be installed). Old backups beyond --keep are deleted.
+ * `--if-exists`: exit 0 when the SQLite file was not created yet (first deploy).
  */
 class Backup extends Command
 {
     public function run(array $args): int
     {
         $keep = max(1, (int) ($this->option($args, 'keep') ?: 14));
+        if (Config::$DB_TYPE === 'sqlite' && $this->hasFlag($args, 'if-exists') && !is_file(Config::$DB_FILE)) {
+            $this->info($this->t('Todavía no hay base que respaldar.', 'There is no database to back up yet.'));
+            return 0;
+        }
         $dir = Config::absolute((string) ($this->option($args, 'dir') ?: Config::storage('backups')));
         if (!is_dir($dir) && !@mkdir($dir, 0770, true)) {
             $this->error("No se pudo crear {$dir}");
@@ -28,6 +33,9 @@ class Backup extends Command
 
         if (Config::$DB_TYPE === 'sqlite') {
             $target = "{$dir}/app-{$stamp}.sqlite";
+            for ($i = 1; is_file($target); $i++) {
+                $target = "{$dir}/app-{$stamp}-{$i}.sqlite";
+            }
             Database::query('VACUUM INTO ' . Database::getInstance()?->quote($target));
             @chmod($target, 0600);
             $pattern = "{$dir}/app-*.sqlite";
@@ -38,10 +46,15 @@ class Backup extends Command
             }
             $target = "{$dir}/" . Config::$DB_NAME . "-{$stamp}.sql.gz";
             $cnf = tempnam(sys_get_temp_dir(), 'lila');
-            file_put_contents($cnf, "[client]\nuser=" . Config::$DB_USER . "\npassword=\"" . Config::$DB_PASSWORD . "\"\nhost=" . Config::$DB_HOST . "\nport=" . Config::$DB_PORT . "\n");
-            $code = $this->execShell('mysqldump --defaults-extra-file=' . escapeshellarg($cnf) . ' --single-transaction --quick ' . escapeshellarg(Config::$DB_NAME) . ' | gzip > ' . escapeshellarg($target), false);
+            file_put_contents($cnf, "[client]\nuser=" . Config::$DB_USER . "\npassword=\"" . addcslashes(Config::$DB_PASSWORD, '\\"') . "\"\nhost=" . Config::$DB_HOST . "\nport=" . Config::$DB_PORT . "\n");
+            // Not piped to gzip: the pipe would return gzip's exit code and hide a failed dump.
+            $raw = substr($target, 0, -3);
+            $old = umask(0077);
+            $code = $this->execShell('mysqldump --defaults-extra-file=' . escapeshellarg($cnf) . ' --single-transaction --quick --no-tablespaces --result-file=' . escapeshellarg($raw) . ' ' . escapeshellarg(Config::$DB_NAME) . ' && gzip -f ' . escapeshellarg($raw), false);
+            umask($old);
             @unlink($cnf);
             if ($code !== 0) {
+                @unlink($raw);
                 $this->error('mysqldump falló.');
                 return 1;
             }
