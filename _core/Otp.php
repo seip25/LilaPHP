@@ -55,9 +55,18 @@ class Otp
      */
     public static function verify(string $secret, string $code, int $window = 1, ?int $timestamp = null, int $period = 30, int $digits = 6): bool
     {
+        return self::matchStep($secret, $code, $window, $timestamp, $period, $digits) !== null;
+    }
+
+    /**
+     * Time step (unix time / period) the code belongs to, or null when it does not match. Lets the caller
+     * accept each code only once (see Auth::verify2fa()).
+     */
+    public static function matchStep(string $secret, string $code, int $window = 1, ?int $timestamp = null, int $period = 30, int $digits = 6): ?int
+    {
         $clean = preg_replace('/[\s\-]/', '', trim($code)) ?? '';
         if ($clean === '' || !ctype_digit($clean) || strlen($clean) !== $digits) {
-            return false;
+            return null;
         }
 
         $now = $timestamp ?? time();
@@ -65,10 +74,10 @@ class Otp
         for ($step = -$window; $step <= $window; $step++) {
             $expected = self::code($secret, $now + ($step * $period), $period, $digits);
             if (hash_equals($expected, $clean)) {
-                return true;
+                return intdiv($now, $period) + $step;
             }
         }
-        return false;
+        return null;
     }
 
     /**

@@ -663,7 +663,6 @@ PHP . "\n";
 <?php
 
 use Core\Auth;
-use Core\Otp;
 use Core\Session;
 
 page(['title' => 'Ingresar', 'robots' => 'noindex']);
@@ -705,16 +704,7 @@ action('verify2fa', function () {
         fail('Usuario inválido.');
     }
 
-    \$ok = Otp::verify((string) \$user['totp_secret'], \$code);
-    if (!\$ok && !empty(\$user['recovery_codes'])) {
-        \$hashes = json_decode((string) \$user['recovery_codes'], true) ?: [];
-        if (is_array(\$hashes) && Otp::consumeRecoveryCode(\$code, \$hashes)) {
-            DB::update('users', ['recovery_codes' => json_encode(\$hashes)], 'id = ?', [\$user['id']]);
-            \$ok = true;
-        }
-    }
-
-    if (!\$ok) {
+    if (!Auth::verify2fa(\$user, \$code)) {
         fail('Código 2FA inválido.', ['code' => ['Código TOTP o de recuperación incorrecto.']]);
     }
 
@@ -1044,6 +1034,10 @@ action('enable2fa', function () use ($dbUser) {
 });
 
 action('disable2fa', function () use ($dbUser) {
+    $data = validate(['code' => 'required']);
+    if (!Auth::verify2fa($dbUser, (string) $data['code'])) {
+        fail('Código 2FA inválido.', ['code' => ['Código TOTP o de recuperación incorrecto.']]);
+    }
     DB::update('users', ['totp_secret' => null, 'totp_enabled' => 0, 'recovery_codes' => null], 'id = ?', [$dbUser['id']]);
     Auth::refresh(['totp_enabled' => 0]);
     redirect('/profile', '2FA desactivado.');
@@ -1088,7 +1082,10 @@ $recoveryShown = Session::pull('_last_recovery_codes', []);
         <?php if ($enabled): ?>
             <div class="mb-4"><x-badge type="success" text="2FA Activo" /></div>
             <p class="mb-4 text-sm muted">Tu cuenta solicita código TOTP al iniciar sesión.</p>
-            <x-button action="disable2fa" variant="soft-danger" confirm="¿Desactivar 2FA en tu cuenta?">Desactivar 2FA</x-button>
+            <x-form action="disable2fa" class="space-y-3">
+                <x-input name="code" label="Código de 6 dígitos o de recuperación" autocomplete="one-time-code" required />
+                <x-button type="submit" variant="soft-danger">Desactivar 2FA</x-button>
+            </x-form>
         <?php else: ?>
             <div class="mb-4"><x-badge type="warning" text="2FA Inactivo" /></div>
             <p class="mb-3 text-sm muted"><strong>1.</strong> Escaneá el código con tu app autenticadora (Google Authenticator, Microsoft Authenticator, Authy, 1Password...).</p>

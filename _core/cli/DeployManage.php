@@ -92,7 +92,7 @@ class DeployManage extends Command
             }
             $code = $this->execShell('systemctl reload ' . escapeshellarg($fpmUnit));
             if (in_array("{$service}-worker.service", $units, true)) {
-                $this->execShell('systemctl restart ' . escapeshellarg("{$service}-worker.service"));
+                $this->execShell('systemctl restart --no-block ' . escapeshellarg("{$service}-worker.service"));
             }
             return $code === 0 && $this->pingNginx($domain) ? 0 : 1;
         }

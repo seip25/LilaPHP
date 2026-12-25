@@ -20,6 +20,8 @@ public/index.php ──► Core\App::handle() ──► Core\Dispatcher
 - **Per-request state is reset** in `App::handle()` (`Request::reset()`, `Response::reset()`, `Page::reset()`,
   `Template::reset()`, `Vite::reset()`, `Desktop::reset()`, `Session::reset()`, `Auth::reset()`, `Admin::reset()`). New static state that depends on the request must get a reset too.
 - **Config** values live in `Core\Config` statics (not `$_ENV`), loaded once per process. Use `config()`/`env()`.
+- **App identity**: use `Config::appPath()`, not `$DIR_PROJECT`, for anything that must be stable per app (session cookie, Redis/APCu prefixes): remote deploys run from `releases/<timestamp>/`. APCu is shared by all FPM pools; only `Core\Cache` (which prefixes keys) may touch it.
+- **Jobs** (`Core\Task`) stay reserved in the queue until they finish (at-least-once, `QUEUE_RETRY_AFTER`); the worker finishes the current one on SIGTERM.
 - **Storage**: everything writable goes to `Config::storage()` (`storage/` or `DATA_DIR`): SQLite, cache,
   sessions, logs, uploads, backups. Never write inside `app/` or `_core/` at runtime.
 
@@ -69,7 +71,7 @@ CSRF applies to unsafe verbs when the request carries the session cookie and no 
 
 ## Security, Auth, Otp, Admin & Mail
 
-- `Core\Auth`: session login/logout/throttle (never stores `password`, `totp_secret`, `recovery_codes` or tokens in the session: `Auth::SENSITIVE`; read them from the DB) + `role()`, `hasRole()`, `definePermissions()`, `can()` (`*` and `prefix.*`), `requireRole()`, `requirePermission()`.
+- `Core\Auth`: session login/logout/throttle (never stores `password`, `totp_secret`, `recovery_codes` or tokens in the session: `Auth::SENSITIVE`; read them from the DB) + `role()`, `hasRole()`, `definePermissions()`, `can()` (`*` and `prefix.*`), `requireRole()`, `requirePermission()`. Login 2FA goes through `verify2fa($row, $code)` (5 failures per account = 15 min lock, each code once), never through `Otp::verify()` alone.
 - `Core\Otp`: pure PHP RFC 6238 TOTP (the session never holds `totp_secret`: decide the 2FA login step from the DB row) (`generateSecret`, `code`, `verify`, `provisioningUri`) + HMAC-hashed single-use recovery codes (`generateRecoveryCodes`, `hashRecoveryCodes`, `consumeRecoveryCode`).
 - `Core\Admin`: built-in `/admin` backend (`register(['models', 'links', 'actions', 'require2fa'])`, `guard()` enforcing role + optional mandatory 2FA, `metrics()` CPU/RAM/disk/OPcache/queue, `purgeCache()`, `modelRows()`). Scaffolded via `admin:init`; admin user + CLI 2FA verification via `admin:create`.
 - `Core\Mail`: `send()` and `template()` with `log`, `memory`, and `smtp` (`starttls`/`ssl`/`none`) drivers.

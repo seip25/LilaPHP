@@ -214,6 +214,9 @@ WorkingDirectory={$dir}{$env}
 ExecStart={$php} cli.php task:work
 Restart=always
 RestartSec=5
+# On stop the worker finishes its current job (up to this time).
+KillMode=mixed
+TimeoutStopSec=300
 NoNewPrivileges=true
 PrivateTmp=true
 

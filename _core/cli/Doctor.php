@@ -102,6 +102,13 @@ class Doctor extends Command
             $this->soft(false, '', $this->t('Producción sin CSS compilado: php cli.php css:build', 'Production without compiled CSS: php cli.php css:build'));
         }
 
+        foreach (self::pagesWithUnlimited2fa() as $page) {
+            $this->check(false, '', $page . $this->t(
+                ': el código 2FA se puede probar sin límite. Usá Auth::verify2fa() (docs: Seguridad → 2FA).',
+                ': 2FA codes can be tried without limit. Use Auth::verify2fa() (docs: Seguridad → 2FA).'
+            ));
+        }
+
         $franken = self::findFrankenPhp($this->which('frankenphp'));
         $this->soft($franken !== null, 'FrankenPHP ' . ($franken ?? ''), $this->t('FrankenPHP no instalado (opcional): curl https://frankenphp.dev/install.sh | sh', 'FrankenPHP not installed (optional): curl https://frankenphp.dev/install.sh | sh'));
         if ($franken !== null) {
@@ -136,6 +143,30 @@ class Doctor extends Command
         }
         $this->error($this->problems . $this->t(' problema(s).', ' problem(s).'));
         return 1;
+    }
+
+    /**
+     * Login pages generated before 2.6.1: they call Otp::verify() directly, with no attempt limit.
+     *
+     * @return array<int, string>
+     */
+    public static function pagesWithUnlimited2fa(): array
+    {
+        $found = [];
+        $dir = Config::$DIR_APP . '/pages';
+        if (!is_dir($dir)) {
+            return [];
+        }
+        foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS)) as $file) {
+            if ($file->getExtension() !== 'php') {
+                continue;
+            }
+            $code = (string) @file_get_contents($file->getPathname());
+            if (str_contains($code, '_pending_2fa') && str_contains($code, 'Otp::verify(') && !str_contains($code, 'verify2fa(')) {
+                $found[] = 'app/pages' . str_replace('\\', '/', substr($file->getPathname(), strlen($dir)));
+            }
+        }
+        return $found;
     }
 
     private function security(bool $franken): int

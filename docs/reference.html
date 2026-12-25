@@ -84,6 +84,7 @@
   <tr><td><code>DB_TYPE</code>, <code>DB_FILE</code>, <code>DB_HOST</code>...</td><td>sqlite</td><td>Ver <a href="database.html">Base de datos</a></td></tr>
   <tr><td><code>CACHE_DRIVER</code></td><td>file</td><td><code>file</code>, <code>apcu</code>, <code>redis</code>, <code>memory</code></td></tr>
   <tr><td><code>QUEUE_DRIVER</code></td><td>database</td><td><code>database</code>, <code>redis</code>, <code>sync</code></td></tr>
+  <tr><td><code>QUEUE_RETRY_AFTER</code></td><td>900</td><td>Segundos tras los que un trabajo sin terminar se da por perdido y se repite. Tiene que ser mayor que tu trabajo más largo</td></tr>
   <tr><td><code>REDIS_HOST</code>, <code>REDIS_PORT</code>, <code>REDIS_PASSWORD</code>, <code>REDIS_PREFIX</code></td><td>127.0.0.1</td><td>Solo si usás Redis</td></tr>
   <tr><td><code>LOG_ENABLED</code></td><td>true</td><td>Logs en <code>storage/logs</code></td></tr>
   <tr><td><code>AI_PROVIDER</code>, <code>AI_KEY</code>...</td><td>openai</td><td>Cliente de IA</td></tr>
@@ -116,7 +117,8 @@ return true;   // false = reintentar (hasta 3 veces)
 Core\Task::dispatch('enviar_bienvenida', ['user_id' => $id]);
 Core\Task::dispatch('recordatorio', ['id' => 5], delay: 3600);   // en una hora
 </textarea></div>
-<p>El worker: <code>php cli.php task:work</code> (como servicio lo instala <code>deploy:setup</code>). Con <code>QUEUE_DRIVER=database</code> la cola es una tabla <code>lila_jobs</code> en tu SQLite: no necesitás Redis.</p>
+<p>El worker: <code>php cli.php task:work</code> (como servicio lo instala <code>deploy --worker</code>). Con <code>QUEUE_DRIVER=database</code> la cola es una tabla <code>lila_jobs</code> en tu SQLite: no necesitás Redis.</p>
+<p>Un trabajo sale de la cola recién cuando termina. Al reiniciar el worker (por ejemplo, en un deploy) primero completa el que está corriendo; si muere a la mitad, el trabajo se repite después de <code>QUEUE_RETRY_AFTER</code> segundos. Por eso <strong>un trabajo puede ejecutarse más de una vez</strong>: antes de cobrar o enviar algo, comprobá que no esté hecho.</p>
 
 <h2>Cliente HTTP</h2>
 <div class="code" data-lang="php"><textarea>

@@ -118,6 +118,13 @@ Internet ──► Nginx :80/:443 (HTTPS, archivos estáticos de public/)
           <li>Funciona en VPS sin IPv6. Si <code>nginx -t</code> falla, se restaura la configuración anterior.</li>
         </ul>
 
+        <h3 id="actualizar-261">Al pasar a la 2.6.1</h3>
+        <ul>
+          <li>El primer deploy con la 2.6.1 cierra las sesiones por última vez. Hasta la 2.6.0 pasaba en <strong>cada</strong> deploy por SSH; desde ahora los usuarios siguen conectados.</li>
+          <li><code>migrate</code> devuelve error si falla una tabla, y eso frena el deploy. Si un proyecto venía arrastrando una tabla con error, ahora lo vas a ver: el sitio sigue en la versión anterior hasta que lo corrijas.</li>
+          <li>Si usás 2FA, revisá <a href="security.html#actualizar-2fa">el cambio en <code>login.php</code></a>.</li>
+        </ul>
+
         <h3 id="actualizar-26">Proyectos configurados antes de la 2.6</h3>
         <p>Siguen funcionando sin cambios. Para sumar lo nuevo (subidas de más de 2 MB en PHP-FPM, límites, slowlog) regenerá los archivos y repetí el setup:</p>
         <div class="code" data-lang="bash"><textarea>

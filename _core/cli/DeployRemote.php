@@ -360,6 +360,13 @@ class DeployRemote extends Command
             return 1;
         }
 
+        foreach (Doctor::pagesWithUnlimited2fa() as $page) {
+            $this->warning($page . $this->t(
+                ': el código 2FA se puede probar sin límite. Usá Auth::verify2fa() (docs: Seguridad → 2FA).',
+                ': 2FA codes can be tried without limit. Use Auth::verify2fa() (docs: Seguridad → 2FA).'
+            ));
+        }
+
         $ts = gmdate('YmdHis');
         $tarPath = $project . "/deploy/release-{$ts}.tar.gz";
         $this->info($this->t('Empaquetando release...', 'Packaging release...'));
@@ -804,7 +811,7 @@ restart_app() {
   else
     systemctl reload "php$PHP_VER-fpm"
   fi
-  if [ -f "/etc/systemd/system/$SERVICE-worker.service" ]; then systemctl restart "$SERVICE-worker.service" || true; fi
+  if [ -f "/etc/systemd/system/$SERVICE-worker.service" ]; then systemctl restart --no-block "$SERVICE-worker.service" || true; fi
 }
 # rename() is atomic; `ln -sfn` alone removes the link first and requests in between fail.
 switch_to() {

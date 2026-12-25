@@ -56,6 +56,7 @@ class Migrate extends Command
         }
 
         $count = 0;
+        $failed = 0;
         foreach ($models as $item) {
             if ($db->createTable($item['table'], $item['schema'])) {
                 $count++;
@@ -63,10 +64,16 @@ class Migrate extends Command
                     $this->success($item['table']);
                 }
             } else {
+                $failed++;
                 $this->error($this->t("Falló la tabla {$item['table']} (ver storage/logs)", "Table {$item['table']} failed (see storage/logs)"));
             }
         }
 
+        if ($failed > 0) {
+            // A non-zero exit code stops the deploy before the new release goes live.
+            $this->error($this->t("{$failed} tablas con error, {$count} sincronizadas.", "{$failed} tables failed, {$count} synchronized."));
+            return 1;
+        }
         $this->success($this->t("{$count} tablas sincronizadas.", "{$count} tables synchronized."));
         return 0;
     }

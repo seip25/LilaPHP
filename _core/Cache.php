@@ -48,7 +48,7 @@ class Cache
     {
         switch (self::resolve($driver)) {
             case 'apcu':
-                $value = apcu_fetch($key, $ok);
+                $value = apcu_fetch(self::apcuKey($key), $ok);
                 return $ok ? $value : $default;
             case 'redis':
                 try {
@@ -80,7 +80,7 @@ class Cache
     {
         switch (self::resolve($driver)) {
             case 'apcu':
-                return apcu_store($key, $value, max(0, $ttl));
+                return apcu_store(self::apcuKey($key), $value, max(0, $ttl));
             case 'redis':
                 try {
                     $redis = self::getRedis();
@@ -108,8 +108,9 @@ class Cache
         $resolved = self::resolve($driver);
 
         if ($resolved === 'apcu') {
-            apcu_add($key, 0, $ttl);
-            $value = apcu_inc($key, 1, $ok);
+            $apcuKey = self::apcuKey($key);
+            apcu_add($apcuKey, 0, $ttl);
+            $value = apcu_inc($apcuKey, 1, $ok);
             return $ok ? (int) $value : 1;
         }
 
@@ -152,7 +153,7 @@ class Cache
     {
         $resolved = self::resolve($driver);
         if ($resolved === 'apcu') {
-            apcu_delete($key);
+            apcu_delete(self::apcuKey($key));
         } elseif ($resolved === 'redis') {
             try {
                 self::getRedis()?->del($key);
@@ -171,8 +172,9 @@ class Cache
      */
     public static function clear(): void
     {
-        if (function_exists('apcu_clear_cache') && self::apcuEnabled()) {
-            apcu_clear_cache();
+        if (self::apcuEnabled()) {
+            // Only this app's keys: every PHP-FPM pool of the server shares one APCu memory.
+            apcu_delete(new \APCUIterator('/^' . preg_quote(self::apcuKey(''), '/') . '/', APC_ITER_KEY));
         }
         self::$memory = [];
 
@@ -181,9 +183,12 @@ class Cache
                 // Only delete this app's keys (several apps may share one Redis).
                 $prefix = (string) $redis->getOption(\Redis::OPT_PREFIX);
                 $redis->setOption(\Redis::OPT_PREFIX, '');
-                $keys = $redis->keys($prefix . '*');
+                $keys = array_filter(
+                    (array) $redis->keys($prefix . '*'),
+                    static fn (string $k): bool => !in_array(substr($k, strlen($prefix)), Task::REDIS_KEYS, true) // queued jobs are not cache
+                );
                 if ($keys) {
-                    $redis->del($keys);
+                    $redis->del(array_values($keys));
                 }
                 $redis->setOption(\Redis::OPT_PREFIX, $prefix);
             } catch (\Throwable) {
@@ -284,6 +289,17 @@ class Cache
         return 'file';
     }
 
+    /**
+     * APCu is shared by every PHP-FPM pool under the same master process: without a prefix, an app would read
+     * (and overwrite) what another one cached.
+     */
+    private static function apcuKey(string $key): string
+    {
+        static $prefix = null;
+        $prefix ??= 'lila:' . md5(Config::appPath()) . ':';
+        return $prefix . $key;
+    }
+
     public static function apcuEnabled(): bool
     {
         static $enabled = null;
@@ -311,7 +327,7 @@ class Cache
             if (Config::$REDIS_PASSWORD !== '') {
                 $redis->auth(Config::$REDIS_PASSWORD);
             }
-            $prefix = (string) Config::get('REDIS_PREFIX', 'lila:' . substr(md5(Config::$DIR_PROJECT), 0, 6) . ':');
+            $prefix = (string) Config::get('REDIS_PREFIX', 'lila:' . substr(md5(Config::appPath()), 0, 6) . ':');
             $redis->setOption(\Redis::OPT_PREFIX, $prefix);
             return self::$redisInstance = $redis;
         } catch (\Throwable $e) {

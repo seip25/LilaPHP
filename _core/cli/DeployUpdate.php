@@ -72,7 +72,7 @@ class DeployUpdate extends Command
             $this->execShell("{$sudo}chown -R " . escapeshellarg($pool['user']) . ' ' . escapeshellarg(Config::storage()));
             $this->execShell("{$sudo}systemctl reload " . escapeshellarg("php{$pool['version']}-fpm"));
             if (is_file("/etc/systemd/system/{$service}-worker.service")) {
-                $this->execShell("{$sudo}systemctl restart " . escapeshellarg("{$service}-worker.service"));
+                $this->execShell("{$sudo}systemctl restart --no-block " . escapeshellarg("{$service}-worker.service"));
             }
             if ($this->pingNginx($this->domain())) {
                 return 0;
@@ -91,7 +91,7 @@ class DeployUpdate extends Command
 
         $this->execShell("{$sudo}systemctl restart " . escapeshellarg("{$service}.service"));
         if (is_file("/etc/systemd/system/{$service}-worker.service")) {
-            $this->execShell("{$sudo}systemctl restart " . escapeshellarg("{$service}-worker.service"));
+            $this->execShell("{$sudo}systemctl restart --no-block " . escapeshellarg("{$service}-worker.service"));
         }
 
         $port = Config::$PORT;

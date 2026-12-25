@@ -53,7 +53,7 @@ class Session
         if ($custom !== '') {
             return $custom;
         }
-        return 'lila_' . substr(md5(Config::$DIR_PROJECT . Config::$APP_NAME), 0, 10);
+        return 'lila_' . substr(md5(Config::appPath() . Config::$APP_NAME), 0, 10);
     }
 
     /**

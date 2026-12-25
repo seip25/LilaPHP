@@ -75,6 +75,53 @@ class Auth
     public const SENSITIVE = ['password', 'totp_secret', 'recovery_codes', 'remember_token', 'reset_token', 'api_token', 'token'];
 
     /**
+     * Second login step: checks a TOTP code or a recovery code of `$user` (the database row, with
+     * `totp_secret` and `recovery_codes`).
+     *
+     * Attempts are counted per account, not per session or IP: whoever knows the password could otherwise try
+     * the million codes by starting over. Each code works only once, also with parallel requests.
+     *
+     * @param array<string, mixed> $user
+     * @throws HttpException 429 after `$maxAttempts` failures in `$lockSeconds`
+     */
+    public static function verify2fa(array $user, string $code, string $table = 'users', int $maxAttempts = 5, int $lockSeconds = 900): bool
+    {
+        $id = $user['id'] ?? null;
+        $secret = (string) ($user['totp_secret'] ?? '');
+        if ($id === null || $secret === '') {
+            return false;
+        }
+
+        // The memory driver dies with the request: these counters must outlive it.
+        $driver = Config::$CACHE_DRIVER === 'memory' ? 'file' : null;
+        $throttleKey = "2fa:{$table}:{$id}";
+        if (Cache::increment($throttleKey, $lockSeconds, $driver) > $maxAttempts) {
+            $minutes = (int) ceil($lockSeconds / 60);
+            throw new HttpException(429, Config::$APP_LANG === 'en'
+                ? "Too many attempts. Try again in {$minutes} minutes."
+                : "Demasiados intentos. Probá de nuevo en {$minutes} minutos.");
+        }
+
+        $valid = false;
+        $step = Otp::matchStep($secret, $code);
+        if ($step !== null) {
+            $valid = Cache::increment('2fa:used:' . hash('sha256', $secret) . ':' . $step, 180, $driver) === 1;
+        } elseif (!empty($user['recovery_codes'])) {
+            $stored = (string) $user['recovery_codes'];
+            $hashes = json_decode($stored, true);
+            // Compare-and-set: two parallel requests cannot spend the same code.
+            $valid = is_array($hashes)
+                && Otp::consumeRecoveryCode($code, $hashes)
+                && Database::update($table, ['recovery_codes' => json_encode($hashes)], 'id = ? AND recovery_codes = ?', [$id, $stored]) === 1;
+        }
+
+        if ($valid) {
+            Cache::delete($throttleKey, $driver);
+        }
+        return $valid;
+    }
+
+    /**
      * @param array<string, mixed> $user
      * @return array<string, mixed>
      */

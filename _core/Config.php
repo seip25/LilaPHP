@@ -167,6 +167,18 @@ class Config
     }
 
     /**
+     * Identifies this app among others on the same server (session cookie, Redis and APCu prefixes).
+     *
+     * Remote deploys run from releases/<timestamp>/ with storage/ linked to shared/: the link target is used
+     * there, because the project path changes on every deploy.
+     */
+    public static function appPath(): string
+    {
+        $link = self::$DIR_PROJECT . '/storage';
+        return is_link($link) && ($target = realpath($link)) !== false ? $target : self::$DIR_PROJECT;
+    }
+
+    /**
      * True when the app runs as a desktop sidecar (APP_MODE=desktop).
      */
     public static function isDesktop(): bool

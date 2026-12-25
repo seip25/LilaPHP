@@ -14,7 +14,7 @@ Use this guide when setting up authentication, roles/permissions, TOTP 2FA, or t
 ## 1. Starter Auth & Profile 2FA
 Projects initialized with `lila init --auth=login` or `--auth=full` include:
 - `app/models/User.php` with `role`, `totp_secret`, `totp_enabled`, and `recovery_codes`.
-- `app/pages/login.php`: validates credentials via `Core\Auth::attempt()`, and when `totp_enabled = 1` (read from the `users` row: the session never contains `totp_secret`), automatically transitions to `/login?step=2fa` accepting a 6-digit TOTP code (`Core\Otp::verify()`) or single-use recovery code (`Core\Otp::consumeRecoveryCode()`).
+- `app/pages/login.php`: validates credentials via `Core\Auth::attempt()`, and when `totp_enabled = 1` (read from the `users` row: the session never contains `totp_secret`), automatically transitions to `/login?step=2fa` accepting a 6-digit TOTP code or single-use recovery code through `Core\Auth::verify2fa($userRow, $code)`. Never check login codes with `Otp::verify()` alone: `verify2fa()` locks the account for 15 minutes after 5 failures (`HttpException` 429) and accepts each code once.
 - `app/pages/profile.php`: lets any authenticated user enable 2FA (shows a QR code via `<x-qr>`, an "open in app" `otpauth://` link, copy buttons for the link and the Base32 secret, verifies a 6-digit code, generates recovery codes with a copy-all button) or disable 2FA after verifying a valid code.
 - `app/middleware/Auth.php`: calls `Core\Auth::require('/login')`.
 

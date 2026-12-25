@@ -106,21 +106,23 @@ $uri    = Otp::provisioningUri($secret, $user['email']);   // otpauth://totp/...
 // QR para escanear con la app autenticadora (PHP puro, sin extensiones ni CDN)
 echo UI::qr($uri, ['size' => 184]);         // o <x-qr :value="$uri" />
 
-// Verificar código ingresado por el usuario (ventana ±1 paso de 30s)
-// El secreto se lee de la base: la sesión nunca guarda totp_secret (Auth::SENSITIVE)
-$row = DB::fetch('SELECT totp_secret FROM users WHERE id = ?', [Auth::id()]);
-if (!Otp::verify((string) $row['totp_secret'], input('code'))) {
+// Al activar 2FA: comprobar que la app autenticadora quedó bien (ventana ±1 paso de 30s)
+if (!Otp::verify($secret, input('code'))) {
+    fail('Código inválido', ['code' => ['Código inválido']]);
+}
+
+// En el login: acepta un código TOTP o uno de recuperación
+// La fila se lee de la base: la sesión nunca guarda totp_secret (Auth::SENSITIVE)
+$user = DB::fetch('SELECT * FROM users WHERE id = ?', [$uid]);
+if (!Auth::verify2fa($user, input('code'))) {
     fail('Código inválido', ['code' => ['Código inválido']]);
 }
 
 // Códigos de recuperación de un solo uso
 $codes  = Otp::generateRecoveryCodes(8);   // mostrar una vez al usuario
 $hashed = Otp::hashRecoveryCodes($codes);  // guardar en DB como JSON
-
-if (Otp::consumeRecoveryCode(input('recovery'), $hashed)) {
-    // válido: guardar $hashed actualizado para que no pueda reutilizarse
-}
 </textarea></div>
+<p><strong>En el login usá siempre <code>Auth::verify2fa()</code></strong>, no <code>Otp::verify()</code>: después de 5 intentos fallidos bloquea la cuenta 15 minutos (error 429), aunque se cambie de sesión o de IP, y cada código sirve una sola vez. <code>Otp::verify()</code> solo compara el código.</p>
 
 <h2 id="perfil-2fa">2FA integrado en /profile y /login</h2>
 <p>Al crear un proyecto con <code>lila init --auth=login</code> o <code>--auth=full</code>, la tabla <code>users</code> ya incluye <code>totp_secret</code>, <code>totp_enabled</code> y <code>recovery_codes</code>:</p>
@@ -139,6 +141,12 @@ if (!empty($twoFactor['totp_enabled']) && !empty($twoFactor['totp_secret'])) {
     redirect('/login?step=2fa', 'Ingresá tu código 2FA para continuar.', 'info');
 }
 </textarea></div>
+
+<div class="callout danger" id="actualizar-2fa"><strong>Proyectos creados antes de la 2.6.1</strong><p>Su <code>app/pages/login.php</code> no limita los intentos en el paso 2FA: quien ya tenga la contraseña puede probar códigos hasta acertar. <code>composer update</code> no cambia ese archivo, porque es tuyo. <code>php cli.php doctor</code> y <code>php cli.php deploy</code> avisan si te falta el cambio. En la acción <code>verify2fa</code>, reemplazá desde <code>$ok = Otp::verify(…)</code> hasta <code>if (!$ok) {</code> por:</p></div>
+<div class="code" data-lang="php"><textarea>
+if (!Auth::verify2fa($user, $code)) {
+</textarea></div>
+<p>Además, en los proyectos nuevos <code>/profile</code> pide un código para <strong>desactivar</strong> 2FA; antes alcanzaba con tener la sesión abierta. Para sumarlo a un proyecto anterior, copiá la acción <code>disable2fa</code> y su formulario de un proyecto nuevo.</p>
 
 <h2 id="admin-panel">Panel /admin con 2FA obligatorio (Core\Admin)</h2>
 <p>LilaPHP incluye un panel de administración mínimo estilo sistema listo para activar con dos comandos:</p>

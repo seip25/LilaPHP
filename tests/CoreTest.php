@@ -223,6 +223,89 @@ return [
         }
     },
 
+    'Auth::verify2fa limits attempts per account and accepts each code once; jobs survive a dead worker; migrate reports failures' => function (): void {
+        $tmp = sys_get_temp_dir() . '/lila_261_' . bin2hex(random_bytes(4));
+        @mkdir($tmp . '/storage', 0775, true);
+        $statics = ['DB_TYPE', 'DB_FILE', 'DIR_STORAGE', 'DIR_PROJECT', 'DIR_APP', 'QUEUE_DRIVER', 'CACHE_DRIVER', 'APP_KEY'];
+        $prev = array_map(static fn (string $k): mixed => Config::$$k, array_combine($statics, $statics));
+        $throws429 = static function (callable $fn): bool {
+            try {
+                $fn();
+            } catch (\Core\HttpException $e) {
+                return $e->getCode() === 429;
+            }
+            return false;
+        };
+        try {
+            [Config::$DB_TYPE, Config::$DB_FILE, Config::$DIR_STORAGE, Config::$QUEUE_DRIVER, Config::$CACHE_DRIVER, Config::$APP_KEY]
+                = ['sqlite', $tmp . '/app.sqlite', $tmp . '/storage', 'database', 'file', str_repeat('c', 32)];
+            Database::disconnect();
+
+            Database::query('CREATE TABLE users (id INTEGER PRIMARY KEY, totp_secret TEXT, recovery_codes TEXT)');
+            $secret = Otp::generateSecret();
+            $plain = Otp::generateRecoveryCodes(2);
+            Database::insert('users', ['id' => 1, 'totp_secret' => $secret, 'recovery_codes' => json_encode(Otp::hashRecoveryCodes($plain))]);
+            $user = Database::fetch('SELECT * FROM users WHERE id = 1');
+            $code = Otp::code($secret);
+            $wrong = $code === '000000' ? 'abc' : 'xyz';
+            assert_true(\Core\Auth::verify2fa($user, $code));
+            assert_true(!\Core\Auth::verify2fa($user, $code), 'a TOTP code must work only once');
+            assert_true(\Core\Auth::verify2fa($user, $plain[0]));
+            assert_true(!\Core\Auth::verify2fa($user, $plain[0]), 'a stale row must not spend a recovery code twice');
+            for ($i = 0; $i < 4; $i++) {
+                assert_true(!\Core\Auth::verify2fa($user, $wrong));
+            }
+            assert_true($throws429(static fn () => \Core\Auth::verify2fa($user, $wrong)));
+            assert_true($throws429(static fn () => \Core\Auth::verify2fa($user, $plain[1])), 'locked also for valid codes');
+
+            // Table created by LilaPHP < 2.6.1, without reserved_at.
+            Database::query('CREATE TABLE lila_jobs (id INTEGER PRIMARY KEY AUTOINCREMENT, job VARCHAR(190) NOT NULL, payload TEXT NOT NULL, attempts INT NOT NULL DEFAULT 0, available_at INT NOT NULL, created_at INT NOT NULL)');
+            (new ReflectionMethod(\Core\Task::class, 'ensureTable'))->invoke(null);
+            \Core\Task::dispatch('demo', ['n' => 1]);
+            $pop = new ReflectionMethod(\Core\Task::class, 'popDatabase');
+            assert_eq(['n' => 1], $pop->invoke(null)['payload'] ?? null);
+            assert_eq([0, 1], [\Core\Task::pending(), Database::count('lila_jobs')], 'a running job stays in the table');
+            assert_null($pop->invoke(null), 'nobody else takes it');
+            Database::update('lila_jobs', ['reserved_at' => time() - 100000], '1 = 1');
+            $ran = [];
+            \Core\Task::work(static function (string $job, array $payload) use (&$ran): bool {
+                $ran[] = [$job, $payload['n']];
+                return true;
+            }, 5);
+            assert_eq([['demo', 1]], $ran, 'the job of a dead worker runs again');
+            assert_eq(0, Database::count('lila_jobs'));
+
+            @mkdir($tmp . '/app/models', 0775, true);
+            file_put_contents($tmp . '/app/models/LilaBrokenTable.php', '<?php namespace Models; class LilaBrokenTable extends \Core\Model { protected string $table = "broken"; public static function getSchema(): array { return ["id" => ["type" => "int", "autoIncrement" => true], "b" => ["type" => "int", "autoIncrement" => true]]; } }');
+            require_once $tmp . '/app/models/LilaBrokenTable.php';
+            Config::$DIR_APP = $tmp . '/app';
+            ob_start();
+            $exit = (new \Cli\Migrate())->run(['--yes', '--quiet']);
+            ob_end_clean();
+            assert_eq(1, $exit, 'a failed table must stop the deploy');
+
+            if (PHP_OS_FAMILY !== 'Windows') {
+                // Two releases of the same app share the session cookie and the cache prefixes.
+                $paths = [];
+                foreach (['r1', 'r2'] as $release) {
+                    mkdir("{$tmp}/{$release}");
+                    symlink("{$tmp}/storage", "{$tmp}/{$release}/storage");
+                    Config::$DIR_PROJECT = "{$tmp}/{$release}";
+                    $paths[] = Config::appPath();
+                    unlink("{$tmp}/{$release}/storage");
+                }
+                assert_eq($paths[0], $paths[1]);
+                assert_eq("{$tmp}/r2", Config::appPath(), 'without releases/ nothing changes');
+            }
+        } finally {
+            foreach ($prev as $k => $v) {
+                Config::$$k = $v;
+            }
+            Database::disconnect();
+            \Cli\BuildBinary::removeTree($tmp);
+        }
+    },
+
     'Database :memory: SQLite CRUD, upsert, planTable, TableQuery, and Export::csvString' => function (): void {
         $prevType = Config::$DB_TYPE;
         $prevFile = Config::$DB_FILE;

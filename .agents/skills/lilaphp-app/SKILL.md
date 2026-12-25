@@ -106,7 +106,8 @@ Request::POST([Middleware\Auth::class], function () {
 
 ## Models, Migrations, `TableQuery` & CSV Export
 - Define `public static function getSchema(): array` on each model extending `Core\Model`.
-- Preview schema changes non-destructively with `php cli.php migrate --plan`, then apply with `php cli.php migrate` (creates tables and adds columns; never drops data).
+- Preview schema changes non-destructively with `php cli.php migrate --plan`, then apply with `php cli.php migrate` (creates tables and adds columns; never drops data; exits 1 when a table fails, which stops a deploy).
+- Background jobs (`Core\Task::dispatch`, `app/jobs/*.php`) run at least once: a job whose worker died runs again after `QUEUE_RETRY_AFTER` seconds. Make them safe to repeat.
 - For searchable/sortable/paginated listings, use `Core\TableQuery::fromRequest('tabla', ['search' => [...], 'sort' => [...], 'filters' => [...]])->paginate(20)` paired with `<x-pagination :meta="$res['meta']" />`.
 - For CSV downloads safe against Excel formula injection, use `Core\Export::csv('archivo.csv', $rows, $columns)`.
 

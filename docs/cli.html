@@ -96,7 +96,7 @@
 <h2>Segundo plano</h2>
 <table>
   <tr><th>Comando</th><th>Descripción</th></tr>
-  <tr><td><code>task:work [--max=N]</code></td><td>Procesa la cola (<code>QUEUE_DRIVER=database</code> o <code>redis</code>). Reintenta 3 veces</td></tr>
+  <tr><td><code>task:work [--max=N]</code></td><td>Procesa la cola (<code>QUEUE_DRIVER=database</code> o <code>redis</code>). Hasta 3 intentos por trabajo; con Ctrl+C o al reiniciar el servicio termina el trabajo en curso</td></tr>
   <tr><td><code>task:run &lt;job&gt; '{"id":1}'</code></td><td>Ejecuta un job ya</td></tr>
   <tr><td><code>ws:serve [puerto]</code></td><td>WebSockets (requiere <code>composer require workerman/workerman</code> y Redis)</td></tr>
   <tr><td><code>benchmark --url=/ --concurrency=50 --duration=10</code></td><td>Prueba de carga simple</td></tr>
