@@ -114,8 +114,8 @@ $clientes = DB::fetchAll('SELECT id, nombre, email FROM clientes ORDER BY id DES
           <a class="card" href="deploy.html">
             <div class="ico">🚀</div>
             <h3>Deploy remoto a VPS</h3>
-            <p><code>deploy:init</code> y <code>deploy:push</code> por SSH con <strong>FrankenPHP</strong> o
-              <strong>PHP-FPM ondemand</strong>, Nginx y Certbot.</p>
+            <p><code>php cli.php deploy</code>: <strong>PHP-FPM</strong> (o FrankenPHP), Nginx y Certbot por SSH, con
+              backup y vuelta atrás automática si la versión nueva falla.</p>
           </a>
           <a class="card" href="desktop.html">
             <div class="ico">🖥️</div>
@@ -239,8 +239,8 @@ mi-app/
             <td>Previsualiza cambios de tablas sin tocar la base</td>
           </tr>
           <tr>
-            <td><code>php cli.php deploy:init</code> · <code>deploy:push</code></td>
-            <td>Deploy remoto por SSH (FrankenPHP o PHP-FPM)</td>
+            <td><code>php cli.php deploy</code> · <code>deploy:rollback</code></td>
+            <td>Publica en tu VPS por SSH (PHP-FPM o FrankenPHP)</td>
           </tr>
           <tr>
             <td><code>php cli.php desktop:init</code> · <code>desktop:dev</code></td>

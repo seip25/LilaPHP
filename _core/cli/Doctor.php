@@ -10,6 +10,7 @@ use Core\Database;
 
 /**
  * `php cli.php doctor` — checks PHP, extensions, configuration, storage, database and runtime.
+ * `php cli.php doctor --security [--runtime=php-fpm|frankenphp]` — only PHP2Shell; exit code 1 when vulnerable (deploys).
  */
 class Doctor extends Command
 {
@@ -17,6 +18,9 @@ class Doctor extends Command
 
     public function run(array $args): int
     {
+        if ($this->hasFlag($args, 'security')) {
+            return $this->security($this->option($args, 'runtime') === 'frankenphp');
+        }
         $this->banner('Doctor');
 
         $this->check(PHP_VERSION_ID >= 80300, 'PHP ' . PHP_VERSION, 'PHP 8.3+ requerido');
@@ -132,6 +136,19 @@ class Doctor extends Command
         }
         $this->error($this->problems . $this->t(' problema(s).', ' problem(s).'));
         return 1;
+    }
+
+    private function security(bool $franken): int
+    {
+        $bin = $franken ? self::findFrankenPhp($this->which('frankenphp')) : null;
+        $version = $bin !== null ? self::frankenphpPhpVersion($bin) : PHP_VERSION;
+        $minimum = $bin !== null ? ($version !== null ? self::securePhpMinimum($version) : null) : self::systemPhpVulnerable();
+        $name = ($bin !== null ? 'FrankenPHP · ' : '') . 'PHP ' . ($version ?? '?');
+        $this->check($minimum === null, $name . $this->t(' sin PHP2Shell', ' not affected by PHP2Shell'), $this->t(
+            "{$name} es vulnerable a PHP2Shell (CVE-2026-109618/109619): hace falta {$minimum}+ o el paquete parcheado de tu distro (PHP_SECURITY_PATCHED=true en .env si ya lo verificaste).",
+            "{$name} is vulnerable to PHP2Shell (CVE-2026-109618/109619): {$minimum}+ or your distro's patched package is needed (PHP_SECURITY_PATCHED=true in .env once verified)."
+        ));
+        return $this->problems === 0 ? 0 : 1;
     }
 
     private function check(bool $ok, string $label, string $problem): void

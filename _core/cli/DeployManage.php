@@ -18,6 +18,8 @@ use Core\Config;
  */
 class DeployManage extends Command
 {
+    use ServerApp;
+
     private bool $deleteCert = false;
 
     public function run(array $args): int
@@ -41,10 +43,10 @@ class DeployManage extends Command
         }
 
         $units = $this->units($service);
-        // PHP-FPM deployments (deploy:init --runtime=php-fpm) have a pool, not a systemd service of their own.
-        $pool = $units === [] ? $this->fpmPool($service) : null;
+        // PHP-FPM apps have a pool instead of a systemd service (plus, optionally, worker and backup units).
+        $pool = in_array("{$service}.service", $units, true) ? null : $this->fpmPool($service);
         if ($pool !== null) {
-            return $this->fpm($command, $service, $pool, $args);
+            return $this->fpm($command, $service, $pool, $units, $args);
         }
         if ($units === [] && $command !== 'deploy:remove') {
             $this->error($this->t("No existe /etc/systemd/system/{$service}.service", "/etc/systemd/system/{$service}.service does not exist"));
@@ -62,25 +64,13 @@ class DeployManage extends Command
     }
 
     /**
-     * The PHP-FPM pool file of this app, if any.
-     *
-     * @return array{file: string, version: string}|null
-     */
-    private function fpmPool(string $service): ?array
-    {
-        foreach (glob("/etc/php/*/fpm/pool.d/{$service}.conf") ?: [] as $file) {
-            return ['file' => $file, 'version' => basename(dirname($file, 3))];
-        }
-        return null;
-    }
-
-    /**
      * deploy:* for a PHP-FPM pool (shared php<ver>-fpm service, one pool per app).
      *
-     * @param array{file: string, version: string} $pool
+     * @param array{file: string, version: string, user: string} $pool
+     * @param array<int, string> $units
      * @param array<int, string> $args
      */
-    private function fpm(string $command, string $service, array $pool, array $args): int
+    private function fpm(string $command, string $service, array $pool, array $units, array $args): int
     {
         $fpmUnit = "php{$pool['version']}-fpm";
         $domain = $this->domain();
@@ -93,7 +83,7 @@ class DeployManage extends Command
         }
         if ($command === 'deploy:logs') {
             $log = Config::storage('logs/' . date('Y-m-d')) . '/error.log';
-            return $this->execShell('tail -n ' . (int) ($this->option($args, 'lines') ?: 100) . ($this->interactive() ? ' -f ' : ' ') . escapeshellarg($log) . ' 2>/dev/null; journalctl -u ' . escapeshellarg($fpmUnit) . ' -n 20 --no-pager');
+            return $this->execShell('tail -n ' . (int) ($this->option($args, 'lines') ?: 100) . ($this->interactive() ? ' -f ' : ' ') . escapeshellarg($log) . ' ' . escapeshellarg("/var/log/{$service}-slow.log") . ' 2>/dev/null; journalctl -u ' . escapeshellarg($fpmUnit) . ' -n 20 --no-pager');
         }
         if ($command === 'deploy:restart') {
             if (!$this->isRoot()) {
@@ -101,6 +91,9 @@ class DeployManage extends Command
                 return 1;
             }
             $code = $this->execShell('systemctl reload ' . escapeshellarg($fpmUnit));
+            if (in_array("{$service}-worker.service", $units, true)) {
+                $this->execShell('systemctl restart ' . escapeshellarg("{$service}-worker.service"));
+            }
             return $code === 0 && $this->pingNginx($domain) ? 0 : 1;
         }
         if ($command === 'deploy:remove') {
@@ -111,18 +104,15 @@ class DeployManage extends Command
             $sites = $this->nginxFiles($domain);
             $this->banner($this->t("Quitar el deploy de {$service}", "Remove the {$service} deployment"));
             $this->line('  PHP-FPM: ' . $pool['file']);
+            $this->line('  systemd: ' . ($units !== [] ? implode(', ', $units) : '-'));
             $this->line('  Nginx:   ' . ($sites !== [] ? implode(', ', $sites) : '-'));
             if (!$this->assumeYes && !$this->confirm($this->t('¿Quitar el pool y el sitio? (los demás no se tocan)', 'Remove the pool and the site? (others are not touched)'), false)) {
                 return 1;
             }
+            $this->removeUnits($units);
             $this->execShell('rm -f ' . escapeshellarg($pool['file']) . ' && systemctl reload ' . escapeshellarg($fpmUnit));
-            foreach ($sites as $file) {
-                $this->execShell('rm -f ' . escapeshellarg($file));
-            }
-            if ($sites !== [] && $this->execShell('nginx -t') === 0) {
-                $this->execShell('systemctl reload nginx');
-            }
-            $this->success($this->t('Deploy quitado (archivos, .env y base se conservan).', 'Deployment removed (files, .env and database are kept).'));
+            $this->removeSite($domain, $sites);
+            $this->success($this->t("Deploy quitado (archivos, .env, base y el usuario {$pool['user']} se conservan).", "Deployment removed (files, .env, database and the {$pool['user']} user are kept)."));
             return 0;
         }
 
@@ -134,27 +124,13 @@ class DeployManage extends Command
             . " | awk '{s+=\$1; n++} END {print n+0, s+0}'"));
         [$n, $kb] = array_map('intval', explode(' ', $rss . ' 0 0'));
         $this->info($this->t('Workers del pool: ', 'Pool workers: ') . "{$n} · " . round($kb / 1024, 1) . ' MB' . ($n === 0 ? $this->t(' (ondemand: 0 en reposo)', ' (ondemand: 0 while idle)') : ''));
-        $this->info('Pool: ' . $pool['file']);
+        $this->info('Pool: ' . $pool['file'] . $this->t(' · usuario ', ' · user ') . $pool['user']);
+        $this->unitStates($units);
         $this->pingNginx($domain);
         $site = $this->nginxFiles($domain);
         $this->info('Nginx: ' . ($site !== [] ? implode(', ', $site) : $this->t('sin sitio', 'no site')));
         $this->info('Logs: ' . Config::storage('logs/' . date('Y-m-d')) . '/error.log');
         return 0;
-    }
-
-    /**
-     * FPM apps have no port of their own: ping through Nginx with the app's Host header.
-     */
-    private function pingNginx(string $domain): bool
-    {
-        $ctx = stream_context_create(['http' => ['timeout' => 3, 'header' => "Host: {$domain}\r\n", 'ignore_errors' => true]]);
-        $res = @file_get_contents('http://127.0.0.1/_lila/ping', false, $ctx);
-        if (is_string($res) && str_contains($res, '"ok"')) {
-            $this->success($this->t("La app responde vía Nginx ({$domain})", "The app answers through Nginx ({$domain})"));
-            return true;
-        }
-        $this->error($this->t("La app no responde vía Nginx ({$domain})", "The app is not answering through Nginx ({$domain})"));
-        return false;
     }
 
     /**
@@ -248,6 +224,19 @@ class DeployManage extends Command
     private function status(string $service, array $units): int
     {
         $this->banner("{$service} · " . Config::$APP_URL);
+        $this->unitStates($units);
+        $this->ping();
+        $site = $this->nginxFiles($this->domain());
+        $this->info('Nginx: ' . ($site !== [] ? implode(', ', $site) : $this->t('sin sitio', 'no site')));
+        $this->info('Logs: journalctl -u ' . $service . ' -f   ·   ' . Config::storage('logs/' . date('Y-m-d')) . '/error.log');
+        return 0;
+    }
+
+    /**
+     * @param array<int, string> $units
+     */
+    private function unitStates(array $units): void
+    {
         foreach ($units as $unit) {
             $active = trim((string) @shell_exec('systemctl is-active ' . escapeshellarg($unit) . ' 2>/dev/null'));
             $mem = trim((string) @shell_exec('systemctl show -p MemoryCurrent --value ' . escapeshellarg($unit) . ' 2>/dev/null'));
@@ -256,11 +245,6 @@ class DeployManage extends Command
                 ? $this->success("{$unit}: {$active}{$memText}")
                 : $this->warning("{$unit}: {$active}");
         }
-        $this->ping();
-        $site = $this->nginxFiles($this->domain());
-        $this->info('Nginx: ' . ($site !== [] ? implode(', ', $site) : $this->t('sin sitio', 'no site')));
-        $this->info('Logs: journalctl -u ' . $service . ' -f   ·   ' . Config::storage('logs/' . date('Y-m-d')) . '/error.log');
-        return 0;
     }
 
     /**
@@ -286,6 +270,19 @@ class DeployManage extends Command
             return 1;
         }
 
+        $this->removeUnits($units);
+        $this->removeSite($domain, $sites);
+
+        $this->success($this->t('Deploy quitado. Para volver a publicarla: sudo php cli.php deploy:setup', 'Deployment removed. To publish it again: sudo php cli.php deploy:setup'));
+        $this->line('  ' . $this->t('Para borrar todo el proyecto: ', 'To delete the whole project: ') . 'rm -rf ' . Config::$DIR_PROJECT);
+        return 0;
+    }
+
+    /**
+     * @param array<int, string> $units
+     */
+    private function removeUnits(array $units): void
+    {
         if ($units !== []) {
             $this->execShell('systemctl disable --now ' . implode(' ', array_map('escapeshellarg', $units)) . ' 2>/dev/null || true');
             foreach ($units as $unit) {
@@ -293,7 +290,13 @@ class DeployManage extends Command
             }
             $this->execShell('systemctl daemon-reload');
         }
+    }
 
+    /**
+     * @param array<int, string> $sites
+     */
+    private function removeSite(string $domain, array $sites): void
+    {
         if ($sites !== []) {
             foreach ($sites as $file) {
                 $this->execShell('rm -f ' . escapeshellarg($file));
@@ -309,15 +312,6 @@ class DeployManage extends Command
             && ($this->deleteCert || $this->confirm($this->t("¿Borrar también el certificado HTTPS de {$domain}?", "Also delete the HTTPS certificate for {$domain}?"), false))) {
             $this->execShell('certbot delete --non-interactive --cert-name ' . escapeshellarg($domain));
         }
-
-        $this->success($this->t('Deploy quitado. Para volver a publicarla: sudo php cli.php deploy:setup', 'Deployment removed. To publish it again: sudo php cli.php deploy:setup'));
-        $this->line('  ' . $this->t('Para borrar todo el proyecto: ', 'To delete the whole project: ') . 'rm -rf ' . Config::$DIR_PROJECT);
-        return 0;
-    }
-
-    private function domain(): string
-    {
-        return strtolower((string) parse_url(Config::$APP_URL, PHP_URL_HOST));
     }
 
     /**

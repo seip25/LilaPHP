@@ -7,13 +7,13 @@ namespace Cli;
 use Core\Config;
 
 /**
- * `sudo php cli.php deploy:setup [--dry-run] [--yes]` — guided production setup (Ubuntu/Debian/RHEL).
+ * `sudo php cli.php deploy:setup [--runtime=php-fpm|frankenphp|php] [--dry-run] [--yes]` — guided production setup (Ubuntu/Debian/RHEL).
  *
  * Asks one question at a time (Enter keeps the value read from .env), then:
  *   - updates .env (APP_DEBUG=false, APP_ENV=production, PORT, APP_URL...) keeping .env.bak
  *   - runs migrations, optimize, sitemap/robots and (optionally) Tailwind build
- *   - installs a systemd service for THIS app only (FrankenPHP or PHP built-in server)
- *     plus optional queue worker and daily database backup timer
+ *   - installs a PHP-FPM pool with its own Linux user (default) or a systemd service (FrankenPHP or PHP
+ *     built-in server) for THIS app only, plus optional queue worker and daily database backup timer
  *   - writes the Nginx site (static files served by Nginx, the rest proxied) and runs `nginx -t`
  *   - requests HTTPS with Certbot
  *   - fixes ownership/permissions and checks the app answers on its internal port
@@ -23,6 +23,8 @@ use Core\Config;
  */
 class Deploy extends Command
 {
+    use ServerApp;
+
     private bool $dryRun = false;
     private bool $isRoot = false;
     /** @var array<int, string> */
@@ -93,9 +95,6 @@ class Deploy extends Command
         $isApex = substr_count($domain, '.') === 1;
         $withWww = $isApex && $this->confirm($this->t("¿Servir también www.{$domain}?", "Also serve www.{$domain}?"));
 
-        $port = (int) $this->ask($this->t('Puerto interno de la app', 'Internal port for the app'), (string) $this->suggestPort());
-        $env['PORT'] = (string) $port;
-
         $defaultService = (string) Config::get('SERVICE_NAME', '');
         if ($defaultService === '' || $defaultService === 'lilaphp') {
             $defaultService = $this->slug(basename($project));
@@ -104,14 +103,30 @@ class Deploy extends Command
         $env['SERVICE_NAME'] = $service;
 
         $franken = Doctor::findFrankenPhp($this->which('frankenphp'));
-        $runtime = $this->choice($this->t('Servidor PHP', 'PHP server'), [
-            'frankenphp' => 'FrankenPHP' . ($franken ? " ({$franken})" : $this->t(' — se instala ahora', ' — will be installed now')) . $this->t(' [recomendado]', ' [recommended]'),
+        $runtimes = [
+            'php-fpm' => $this->t('PHP-FPM ' . $this->fpmVersion() . ' (pool propio, ~0 MB en reposo) [recomendado]', 'PHP-FPM ' . $this->fpmVersion() . ' (own pool, ~0 MB idle) [recommended]'),
+            'frankenphp' => 'FrankenPHP' . ($franken ? " ({$franken})" : $this->t(' — se instala ahora', ' — will be installed now')),
             'php' => $this->t('PHP built-in server (php -S, tráfico bajo, sin dependencias)', 'PHP built-in server (php -S, low traffic, no dependencies)'),
-        ], $franken !== null ? 'frankenphp' : 'php');
+        ];
+        // The FPM setup needs apt (Debian/Ubuntu layout: /etc/php/<ver>/fpm/pool.d).
+        if ($this->which('apt-get') === null) {
+            unset($runtimes['php-fpm']);
+        }
+        $runtime = (string) $this->option($args, 'runtime');
+        if (!isset($runtimes[$runtime])) {
+            $runtime = $this->choice($this->t('Servidor PHP', 'PHP server'), $runtimes, $this->defaultRuntime($service, array_keys($runtimes), $franken !== null));
+        }
+        $isFpm = $runtime === 'php-fpm';
+
+        $port = Config::$PORT;
+        if (!$isFpm) {
+            $port = (int) $this->ask($this->t('Puerto interno de la app', 'Internal port for the app'), (string) $this->suggestPort());
+            $env['PORT'] = (string) $port;
+        }
 
         // PHP2Shell (CVE-2026-109618 / CVE-2026-109619): never deploy a vulnerable PHP.
-        $runtimePhp = $runtime === 'frankenphp' && $franken !== null ? Doctor::frankenphpPhpVersion($franken) : ($runtime === 'php' ? PHP_VERSION : null);
-        $min = $runtime === 'php' ? Doctor::systemPhpVulnerable() : ($runtimePhp !== null ? Doctor::securePhpMinimum($runtimePhp) : null);
+        $runtimePhp = $runtime === 'frankenphp' && $franken !== null ? Doctor::frankenphpPhpVersion($franken) : ($runtime !== 'frankenphp' ? PHP_VERSION : null);
+        $min = $runtime !== 'frankenphp' ? Doctor::systemPhpVulnerable() : ($runtimePhp !== null ? Doctor::securePhpMinimum($runtimePhp) : null);
         $missingExt = $runtime === 'frankenphp' && $franken !== null ? Doctor::frankenphpMissingExtensions($franken) : [];
         if ($missingExt === ['__php_cli_unsupported__']) {
             $missingExt = [];
@@ -134,14 +149,18 @@ class Deploy extends Command
             }
         }
 
-        $user = $this->ask($this->t('Usuario Linux que ejecuta la app', 'Linux user that runs the app'), $this->defaultUser());
-        if ($this->isRoot && !$this->userExists($user)) {
+        $user = $this->ask($this->t('Usuario Linux que ejecuta la app', 'Linux user that runs the app'), $isFpm ? ($this->fpmPool($service)['user'] ?? ServerScripts::appUser($service)) : $this->defaultUser());
+        $createUser = '';
+        if (!$this->userExists($user)) {
             if ($this->confirm($this->t("El usuario '{$user}' no existe. ¿Crearlo (sin login)?", "User '{$user}' does not exist. Create it (no login)?"))) {
-                $this->runStep('useradd --system --create-home --shell /usr/sbin/nologin ' . escapeshellarg($user));
+                $createUser = 'useradd --system --user-group --no-create-home --home-dir ' . escapeshellarg($project . '/storage') . ' --shell /usr/sbin/nologin ' . escapeshellarg($user);
             }
         }
 
-        $threads = max(1, (int) $this->ask($this->t('Hilos/workers PHP (más = más RAM)', 'PHP threads/workers (more = more RAM)'), '2'));
+        $children = ServerScripts::maxChildren($this->ramMb());
+        $threads = $isFpm
+            ? max(1, (int) $this->ask($this->t('Procesos PHP-FPM máximos (según la RAM)', 'Max PHP-FPM children (from RAM)'), (string) $children))
+            : max(1, (int) $this->ask($this->t('Hilos/workers PHP (más = más RAM)', 'PHP threads/workers (more = more RAM)'), '2'));
         $workerMode = $runtime === 'frankenphp' && $this->confirm($this->t('¿Activar worker mode de FrankenPHP? (más rápido, experimental)', 'Enable FrankenPHP worker mode? (faster, experimental)'), false);
 
         $installNginx = $this->confirm($this->t('¿Instalar el sitio en Nginx?', 'Install the Nginx site?'));
@@ -155,7 +174,7 @@ class Deploy extends Command
         $buildCss = $this->confirm($this->t('¿Compilar Tailwind (CSS de producción en vez de tailwind.js)?', 'Compile Tailwind (production CSS instead of tailwind.js)?'), is_file($project . '/bin/tailwindcss'));
 
         // Permission questions
-        $permSteps = $this->permissionSteps($project, $user);
+        $permSteps = $this->permissionSteps($project, $user, $isFpm);
 
         // ------------------------------------------------------------------
         // Summary
@@ -165,7 +184,9 @@ class Deploy extends Command
         $this->line("\033[1m" . $this->t('Resumen', 'Summary') . "\033[0m");
         $this->line("  • {$this->t('Dominio', 'Domain')}   {$names}");
         $this->line("  • URL       {$env['APP_URL']}");
-        $this->line("  • Service   {$service}.service ({$runtime}" . ($workerMode ? ' worker' : '') . ", {$threads} threads, 127.0.0.1:{$port})");
+        $this->line($isFpm
+            ? "  • Service   PHP-FPM {$this->fpmVersion()} · pool {$service} (max_children={$threads})"
+            : "  • Service   {$service}.service ({$runtime}" . ($workerMode ? ' worker' : '') . ", {$threads} threads, 127.0.0.1:{$port})");
         $this->line("  • {$this->t('Usuario', 'User')}   {$user}");
         $this->line('  • Nginx     ' . ($installNginx ? $this->t('sí', 'yes') : 'no') . ' · HTTPS ' . ($certbot ? $this->t('sí', 'yes') : 'no'));
         $this->line('  • Worker    ' . ($queueWorker ? "{$service}-worker.service" : 'no') . ' · Backup ' . ($backups ? "{$service}-backup.timer" : 'no'));
@@ -198,15 +219,32 @@ class Deploy extends Command
         if ($runtime === 'frankenphp') {
             $files['Caddyfile'] = $this->caddyfile($project, $port, $threads, $workerMode);
         }
-        $files["{$service}.service"] = $this->serviceUnit($service, $project, $user, $runtime, $frankenBin, $port, $threads);
+        if ($isFpm) {
+            $files["{$service}-fpm.conf"] = ServerScripts::fpmPool(['service' => $service, 'user' => $user, 'data_dir' => Config::storage(), 'max_children' => $threads]);
+        } else {
+            $files["{$service}.service"] = $this->serviceUnit($service, $project, $user, $runtime, $frankenBin, $port, $threads);
+        }
         if ($queueWorker) {
-            $files["{$service}-worker.service"] = $this->workerUnit($service, $project, $user);
+            $files["{$service}-worker.service"] = ServerScripts::workerUnit($service, $user, $createUser !== '' ? $user : $this->primaryGroup($user), $project, $this->phpExec());
         }
         if ($backups) {
-            $files["{$service}-backup.service"] = $this->backupService($service, $project, $user);
-            $files["{$service}-backup.timer"] = $this->backupTimer($service);
+            $files["{$service}-backup.service"] = ServerScripts::backupService($service, $user, $project, $this->phpExec());
+            $files["{$service}-backup.timer"] = ServerScripts::backupTimer($service);
         }
-        $files["{$domain}.nginx.conf"] = $this->nginxConf($domain, $withWww, $project, $port);
+        $files["{$domain}.nginx.conf"] = ServerScripts::nginxSite(['domain' => $domain, 'with_www' => $withWww, 'public' => $project . '/public', 'runtime' => $runtime, 'service' => $service, 'port' => $port]);
+        // Same steps as the remote deploy (tested config, graceful reload, HTTPS kept), in one script.
+        $files['setup-server.sh'] = "#!/usr/bin/env bash\nset -euo pipefail\n" . ServerScripts::vars([
+            'SERVICE' => $service,
+            'DOMAIN' => $domain,
+            'APP_USER' => $user,
+            'STAGING' => $deployDir,
+            'STATE_DIR' => $deployDir,
+            'PHP_VER' => $this->fpmVersion(),
+            'DB_TYPE' => Config::$DB_TYPE,
+            'NGINX_FILE' => "{$domain}.nginx.conf",
+            'CERTBOT' => $certbot,
+            'CERTBOT_ARGS' => '-m ' . preg_replace('/[^A-Za-z0-9.@_+-]/', '', $email) . " -d {$domain}" . ($withWww ? " -d www.{$domain}" : ''),
+        ]) . "\n" . ServerScripts::APT . ($isFpm ? ServerScripts::FPM : '') . ($installNginx ? ServerScripts::NGINX : '') . ($isFpm ? ServerScripts::DROP_SERVICE : '');
 
         foreach ($files as $name => $content) {
             file_put_contents("{$deployDir}/{$name}", str_replace("\r\n", "\n", $content));
@@ -232,6 +270,9 @@ class Deploy extends Command
             $this->runStep('cd /tmp && curl -fsSL https://frankenphp.dev/install.sh | sh && install -m 0755 /tmp/frankenphp /usr/local/bin/frankenphp');
         }
 
+        if ($createUser !== '') {
+            $this->runStep($createUser);
+        }
         foreach ($permSteps as $cmd) {
             $this->runStep($cmd);
         }
@@ -242,7 +283,9 @@ class Deploy extends Command
             }
         }
         $this->runStep('systemctl daemon-reload');
-        $this->runStep("systemctl enable {$service}.service && systemctl restart {$service}.service");
+        if (!$isFpm) {
+            $this->runStep("systemctl enable {$service}.service && systemctl restart {$service}.service");
+        }
         if ($queueWorker) {
             $this->runStep("systemctl enable --now {$service}-worker.service && systemctl restart {$service}-worker.service");
         }
@@ -250,17 +293,27 @@ class Deploy extends Command
             $this->runStep("systemctl enable --now {$service}-backup.timer");
         }
 
-        if ($installNginx) {
-            $this->installNginx($deployDir, $domain);
-        }
         if ($certbot) {
-            $this->runCertbot($domain, $withWww, $email);
+            $this->warning($this->t('El DNS del dominio ya debe apuntar a este servidor.', 'The domain DNS must already point to this server.'));
+        }
+        if ($isFpm || $installNginx) {
+            $this->runStep('bash ' . escapeshellarg("{$deployDir}/setup-server.sh"));
+        }
+        if (!$isFpm && ($pool = $this->fpmPool($service)) !== null) {
+            $this->runStep('rm -f ' . escapeshellarg($pool['file']) . " && systemctl reload php{$pool['version']}-fpm");
         }
 
         // ------------------------------------------------------------------
         // Check
         // ------------------------------------------------------------------
-        if (!$this->dryRun) {
+        if (!$this->dryRun && $certbot && !$this->siteHasHttps($domain)) {
+            $this->failed[] = 'certbot (HTTPS)';
+        }
+        if (!$this->dryRun && $isFpm) {
+            if ($installNginx && !$this->pingNginx($domain)) {
+                $this->failed[] = '/_lila/ping';
+            }
+        } elseif (!$this->dryRun) {
             $ok = false;
             for ($i = 0; $i < 10 && !$ok; $i++) {
                 usleep(500000);
@@ -282,8 +335,10 @@ class Deploy extends Command
         if ($this->dryRun) {
             $this->info($this->t('Modo simulación: ejecutá los comandos de arriba como root o corré sudo php cli.php deploy:setup', 'Dry run: run the commands above as root or use sudo php cli.php deploy:setup'));
         } else {
-            $this->success('🚀 ' . $this->t('¡Listo! Tu sitio: ', 'Done! Your site: ') . $env['APP_URL']);
-            $this->line("  \033[2mjournalctl -u {$service} -f   ·   systemctl restart {$service}   ·   php cli.php deploy:update\033[0m");
+            if ($this->failed === []) {
+                $this->success('🚀 ' . $this->t('¡Listo! Tu sitio: ', 'Done! Your site: ') . $env['APP_URL']);
+            }
+            $this->line("  \033[2mphp cli.php deploy:status   ·   deploy:logs   ·   deploy:restart   ·   deploy:update\033[0m");
         }
         return $this->failed === [] ? 0 : 1;
     }
@@ -354,185 +409,28 @@ WantedBy=multi-user.target
 UNIT;
     }
 
-    private function workerUnit(string $service, string $project, string $user): string
-    {
-        $php = $this->phpExec();
-        $group = $this->primaryGroup($user);
-        return <<<UNIT
-[Unit]
-Description={$service} background jobs (LilaPHP)
-After=network.target
-
-[Service]
-Type=simple
-User={$user}
-Group={$group}
-WorkingDirectory={$project}
-ExecStart={$php} {$project}/cli.php task:work
-Restart=always
-RestartSec=5
-NoNewPrivileges=true
-PrivateTmp=true
-
-[Install]
-WantedBy=multi-user.target
-
-UNIT;
-    }
-
-    private function backupService(string $service, string $project, string $user): string
-    {
-        $php = $this->phpExec();
-        return <<<UNIT
-[Unit]
-Description={$service} database backup (LilaPHP)
-
-[Service]
-Type=oneshot
-User={$user}
-WorkingDirectory={$project}
-ExecStart={$php} {$project}/cli.php db:backup --keep=14
-
-UNIT;
-    }
-
-    private function backupTimer(string $service): string
-    {
-        return <<<UNIT
-[Unit]
-Description=Daily backup for {$service}
-
-[Timer]
-OnCalendar=*-*-* 03:30:00
-RandomizedDelaySec=900
-Persistent=true
-
-[Install]
-WantedBy=timers.target
-
-UNIT;
-    }
-
-    private function nginxConf(string $domain, bool $withWww, string $project, int $port): string
-    {
-        $names = $domain . ($withWww ? " www.{$domain}" : '');
-        return <<<NGINX
-# {$domain} → LilaPHP app on 127.0.0.1:{$port} (generated by php cli.php deploy:setup)
-server {
-    listen 80;
-    listen [::]:80;
-    server_name {$names};
-
-    root {$project}/public;
-    client_max_body_size 25m;
-    server_tokens off;
-
-    gzip on;
-    gzip_comp_level 5;
-    gzip_min_length 512;
-    gzip_vary on;
-    gzip_types text/plain text/css application/javascript application/json image/svg+xml application/xml;
-
-    # Static files straight from disk (versioned with ?v=, safe to cache long)
-    location ~* \.(?:css|js|mjs|map|png|jpe?g|gif|webp|avif|svg|ico|woff2?|ttf|txt|xml|webmanifest|pdf)$ {
-        try_files \$uri @app;
-        expires 30d;
-        add_header Cache-Control "public";
-        access_log off;
-    }
-
-    location ^~ /.well-known/ {
-        try_files \$uri =404;
-    }
-
-    # Never serve PHP sources or dotfiles
-    location ~ (\.php$|/\.) {
-        try_files /nonexistent @app;
-    }
-
-    location / {
-        try_files \$uri @app;
-    }
-
-    location @app {
-        proxy_pass http://127.0.0.1:{$port};
-        proxy_http_version 1.1;
-        proxy_set_header Host \$host;
-        proxy_set_header X-Real-IP \$remote_addr;
-        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto \$scheme;
-        proxy_set_header Upgrade \$http_upgrade;
-        proxy_set_header Connection "upgrade";
-        proxy_read_timeout 60s;
-        proxy_send_timeout 60s;
-    }
-}
-
-NGINX;
-    }
-
     // ----------------------------------------------------------------------
     // Steps
     // ----------------------------------------------------------------------
 
-    private function installNginx(string $deployDir, string $domain): void
-    {
-        if ($this->which('nginx') === null) {
-            if ($this->which('apt-get') !== null && $this->confirm($this->t('Nginx no está instalado. ¿Instalarlo con apt-get?', 'Nginx is not installed. Install it with apt-get?'))) {
-                $this->runStep('apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq nginx');
-            } elseif (!$this->dryRun) {
-                $this->failed[] = 'nginx ' . $this->t('no instalado', 'not installed');
-                return;
-            }
-        }
-
-        $src = escapeshellarg("{$deployDir}/{$domain}.nginx.conf");
-        if (is_dir('/etc/nginx/sites-available') || $this->dryRun) {
-            $available = "/etc/nginx/sites-available/{$domain}.conf";
-            $enabled = "/etc/nginx/sites-enabled/{$domain}.conf";
-            $this->runStep("install -m 0644 {$src} " . escapeshellarg($available));
-            $this->runStep('ln -sf ' . escapeshellarg($available) . ' ' . escapeshellarg($enabled));
-            if ($this->runStep('nginx -t') !== 0 && !$this->dryRun) {
-                $this->runStep('rm -f ' . escapeshellarg($enabled));
-                $this->error($this->t('nginx -t falló: el sitio se deshabilitó para no romper los demás.', 'nginx -t failed: the site was disabled so other sites keep working.'));
-                return;
-            }
-        } else {
-            $conf = "/etc/nginx/conf.d/{$domain}.conf";
-            $this->runStep("install -m 0644 {$src} " . escapeshellarg($conf));
-            if ($this->runStep('nginx -t') !== 0 && !$this->dryRun) {
-                $this->runStep('rm -f ' . escapeshellarg($conf));
-                return;
-            }
-        }
-        $this->runStep('systemctl reload nginx');
-    }
-
-    private function runCertbot(string $domain, bool $withWww, string $email): void
-    {
-        if ($this->which('certbot') === null) {
-            if ($this->which('apt-get') !== null && $this->confirm($this->t('Certbot no está instalado. ¿Instalar certbot + python3-certbot-nginx?', 'Certbot is not installed. Install certbot + python3-certbot-nginx?'))) {
-                $this->runStep('DEBIAN_FRONTEND=noninteractive apt-get install -y -qq certbot python3-certbot-nginx');
-            } elseif (!$this->dryRun) {
-                $this->failed[] = 'certbot';
-                return;
-            }
-        }
-        $domains = '-d ' . escapeshellarg($domain) . ($withWww ? ' -d ' . escapeshellarg("www.{$domain}") : '');
-        $this->warning($this->t('El DNS del dominio ya debe apuntar a este servidor.', 'The domain DNS must already point to this server.'));
-        $this->runStep('certbot --nginx --non-interactive --agree-tos --redirect -m ' . escapeshellarg($email) . " {$domains}");
-    }
-
     /**
      * @return array<int, string>
      */
-    private function permissionSteps(string $project, string $user): array
+    private function permissionSteps(string $project, string $user, bool $isFpm): array
     {
         $steps = [];
-        $group = $this->primaryGroup($user);
+        $group = $this->userExists($user) ? $this->primaryGroup($user) : $user;
         $owner = function_exists('posix_getpwuid') ? (posix_getpwuid((int) fileowner($project))['name'] ?? '') : '';
 
-        if ($owner !== $user && $this->confirm($this->t(
+        if ($isFpm) {
+            // The code stays with whoever deploys it (git pull keeps working); the app only owns storage/ and .env.
+            foreach (['app', '_core', 'vendor', 'cli.php', 'public'] as $path) {
+                $p = @fileperms("{$project}/{$path}");
+                if ($p !== false && ($p & 0o004) === 0) {
+                    $steps[] = 'chmod -R o+rX ' . escapeshellarg("{$project}/{$path}");
+                }
+            }
+        } elseif ($owner !== $user && $this->confirm($this->t(
             "{$project} pertenece a '{$owner}' pero el servicio corre como '{$user}' (necesita escribir storage/). ¿Ejecutar chown -R {$user}:{$group}?",
             "{$project} is owned by '{$owner}' but the service runs as '{$user}' (it writes storage/). Run chown -R {$user}:{$group}?"
         ))) {
@@ -541,7 +439,14 @@ NGINX;
 
         $env = Config::envFile();
         $perms = @fileperms($env);
-        if ($perms !== false && ($perms & 0o044) !== 0 && $this->confirm($this->t(
+        $private = false;
+        if ($isFpm) {
+            // For the app and, when they have a private group, the person who deploys (git and deploy:status without sudo).
+            $private = $owner !== '' && $owner !== 'root' && $this->primaryGroup($owner) === $owner;
+            $steps[] = 'chown ' . escapeshellarg($user . ':' . ($private ? $owner : $group)) . ' ' . escapeshellarg($env)
+                . ' && chmod ' . ($private ? '640 ' : '600 ') . escapeshellarg($env);
+            $steps[] = 'chmod 600 ' . escapeshellarg($env . '.bak') . ' 2>/dev/null || true';
+        } elseif ($perms !== false && ($perms & 0o044) !== 0 && $this->confirm($this->t(
             ".env es legible por otros usuarios (tiene secretos). ¿Restringirlo a '{$user}' (chmod 600)?",
             ".env is readable by other users (it contains secrets). Restrict it to '{$user}' (chmod 600)?"
         ))) {
@@ -567,9 +472,14 @@ NGINX;
                 $steps[] = 'chmod o+x ' . escapeshellarg($b);
             }
         }
-        $steps[] = 'chown -R ' . escapeshellarg("{$user}:{$group}") . ' ' . escapeshellarg($project . '/storage');
+        $storageGroup = $isFpm && $private ? $owner : $group;
+        $steps[] = 'chown -R ' . escapeshellarg("{$user}:{$storageGroup}") . ' ' . escapeshellarg($project . '/storage');
         $steps[] = 'chmod -R o+rX ' . escapeshellarg($project . '/public');
-        $steps[] = 'chmod -R ug+rwX ' . escapeshellarg($project . '/storage');
+        // storage/ holds the database and the compiled .env: other users stay out.
+        $steps[] = 'chmod -R ug+rwX' . ($isFpm ? ',o-rwx ' : ' ') . escapeshellarg($project . '/storage');
+        if ($isFpm) {
+            $steps[] = 'find ' . escapeshellarg($project . '/storage') . ' -type d -exec chmod g+s {} +';
+        }
 
         return $steps;
     }
@@ -592,6 +502,33 @@ NGINX;
     }
 
     // ----------------------------------------------------------------------
+
+    /**
+     * Same PHP as the CLI that runs the setup: its extensions are already the ones the app uses.
+     */
+    private function fpmVersion(): string
+    {
+        return PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION;
+    }
+
+    /**
+     * PHP-FPM, unless this app is already installed with another runtime.
+     *
+     * @param array<int, string> $available
+     */
+    private function defaultRuntime(string $service, array $available, bool $hasFranken): string
+    {
+        $unit = (string) @file_get_contents("/etc/systemd/system/{$service}.service");
+        if ($unit !== '') {
+            return str_contains($unit, 'frankenphp') ? 'frankenphp' : 'php';
+        }
+        return in_array('php-fpm', $available, true) ? 'php-fpm' : ($hasFranken ? 'frankenphp' : 'php');
+    }
+
+    private function ramMb(): int
+    {
+        return preg_match('/^MemTotal:\s+(\d+)/m', (string) @file_get_contents('/proc/meminfo'), $m) === 1 ? intdiv((int) $m[1], 1024) : 0;
+    }
 
     private function suggestPort(): int
     {

@@ -13,7 +13,7 @@
 
 LilaPHP es un framework chico y directo para paneles administrativos, landings, sistemas contables/gestorías y apps offline de escritorio: **una página es un archivo PHP** (ruta + lógica + acciones + HTML con `<x-*>`), y `bluebird-client.js` se encarga de la navegación sin recarga, formularios, toasts, tablas y modales. Si necesitás interactividad compleja en `/dashboard`, podés sumar islas **React + Vite** opcionales.
 
-> **EN:** Minimal PHP framework: file-based pages with server actions, `<x-*>` components + optional React/Vite islands, SPA navigation without writing JavaScript, SQLite by default, TOTP 2FA, roles/permissions, SMTP mail, TableQuery, CSV export, remote SSH VPS deploy (FrankenPHP or PHP-FPM ondemand), and lightweight desktop apps. Docs are in Spanish; code and APIs are in English.
+> **EN:** Minimal PHP framework: file-based pages with server actions, `<x-*>` components + optional React/Vite islands, SPA navigation without writing JavaScript, SQLite by default, TOTP 2FA, roles/permissions, SMTP mail, TableQuery, CSV export, one-command VPS deploy over SSH (PHP-FPM or FrankenPHP), and lightweight desktop apps. Docs are in Spanish; code and APIs are in English.
 
 ```php
 <?php // app/pages/clientes/index.php  →  /clientes
@@ -72,7 +72,7 @@ La primera vez `dev` crea `.env`, `APP_KEY`, la base SQLite y las tablas. Abrí 
 | **Componentes `<x-*>` y temas** | `<x-form>`, `<x-input>`, `<x-select>`, `<x-button>`, `<x-card>`, `<x-modal>`, `<x-datatable>`... con tema **Material Design** por defecto (como bootstrap-material: AppBar, ripple, inputs con etiqueta flotante) o **shadcn** (`UI_THEME`), paletas con `UI_ACCENT` y clases semánticas (`.btn`, `.card`, `.input`) |
 | **Base de datos y CSV** | SQLite (WAL), MySQL/PgSQL, `migrate --plan`, `LILA_AUTO_MIGRATE`, `TableQuery` y `Export::csv` seguro |
 | **Seguridad, 2FA y Admin** | CSRF, throttle, **2FA TOTP en `/profile` (con QR) y `/login`**, panel `/admin` (`admin:init`, `admin:create`, métricas y caché), **SMTP (`Core\Mail`)**, JWT |
-| **Deploy VPS** | `deploy:init` + `deploy:push` desde Windows/Mac/Linux (**FrankenPHP** o **PHP-FPM `ondemand`**), `--ssh-key`, `--no-certbot`, rollback |
+| **Deploy VPS** | `php cli.php deploy` desde Windows/Mac/Linux: **PHP-FPM** con un usuario por app (o **FrankenPHP**), Nginx, HTTPS, backup previo y vuelta atrás automática si la release falla |
 | **Escritorio v2** | `desktop:init` + `desktop:dev` + `desktop:build`: `desktop/.secrets` (nunca `.env`), `routes.php`, `desktop/pages/`, `desktop/database/`, `manual.md` y `about.md` |
 | **Soporte IA nativo** | `AGENTS.md` + 4 skills en `.agents/skills/` (`lilaphp-app`, `lilaphp-auth-admin`, `lilaphp-desktop`, `lilaphp-deploy`), copiados automáticamente por `lila init` |
 | **Binario** | `php cli.php build:binary`: FrankenPHP embed (runtime + app en un archivo) |
@@ -103,8 +103,8 @@ php cli.php react:init                            # agrega React + Vite opcional
 php cli.php make:crud Producto --fields=nombre:string,precio:decimal,activo:bool
 php cli.php migrate --plan                        # previsualiza cambios sin tocar la BD
 php cli.php migrate                               # sincroniza tablas desde los modelos
-php cli.php deploy:init                           # configura deploy SSH (--ssh-key --no-certbot, FrankenPHP/PHP-FPM)
-php cli.php deploy:push --setup                   # provisiona VPS + sube release · deploy:rollback
+php cli.php deploy                                # publica en tu VPS por SSH (PHP-FPM; --runtime=frankenphp)
+php cli.php deploy:rollback                       # vuelve a la release anterior
 php cli.php desktop:init                          # configura desktop/ (--auto-login --start=/dashboard)
 php cli.php desktop:dev                           # abre app desktop sin Rust/Go · desktop:build
 php cli.php doctor                                # diagnóstico
@@ -112,7 +112,7 @@ php cli.php doctor                                # diagnóstico
 
 ## Servidores soportados
 
-`php -S` (desarrollo y escritorio), **FrankenPHP** (servicio dedicado con worker mode opcional), **PHP-FPM** (`pm = ondemand` para ~0 MB en reposo) y Apache. El document root es siempre `public/`.
+**PHP-FPM** (por defecto en producción, `pm = ondemand`: ~0 MB en reposo), **FrankenPHP** (servicio dedicado con worker mode opcional), `php -S` (desarrollo y escritorio) y Apache. El document root es siempre `public/`.
 
 ## Licencia
 

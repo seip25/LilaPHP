@@ -135,11 +135,10 @@ action('enviar', function () {
 </textarea></div>
 
 <h2>7. Ponerlo online</h2>
-<div class="code" data-lang="bash" data-title="En tu VPS"><textarea>
-cd /srv/agenda
-sudo php cli.php deploy:setup
+<div class="code" data-lang="bash" data-title="En tu PC"><textarea>
+php cli.php deploy
 </textarea></div>
-<p>El asistente pregunta dominio, puerto, usuario y si querés HTTPS; después instala el servicio, el sitio de Nginx y el certificado. Detalles en <a href="deploy.html">Deploy en VPS</a>.</p>
+<p>Pregunta el dominio y el SSH de tu VPS Ubuntu o Debian; después instala PHP-FPM, el sitio de Nginx y el certificado, y sube la app. Para publicar cambios corré el mismo comando. Si preferís clonar el proyecto en el servidor, ahí usá <code>sudo php cli.php deploy:setup</code>. Detalles en <a href="deploy.html">Deploy en VPS</a>.</p>
     </article>
   </main>
   <aside class="d-toc" id="d-toc"></aside>

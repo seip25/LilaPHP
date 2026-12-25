@@ -40,10 +40,11 @@ class Runner
             'db:switch' => [DbSwitch::class, 'Cambia el driver: sqlite | mysql | pgsql', 'Switch driver: sqlite | mysql | pgsql'],
             'db:backup' => [Backup::class, 'Backup en caliente de la base [--keep=14]', 'Online database backup [--keep=14]'],
             // Production
-            'deploy:init' => [DeployRemote::class, 'Genera config.json, Nginx, Caddy/PHP-FPM y setup.sh para VPS remoto', 'Generate config.json, Nginx, Caddy/PHP-FPM and setup.sh for remote VPS'],
-            'deploy:push' => [DeployRemote::class, 'Empaqueta y despliega al VPS por SSH [--setup] [--dry-run]', 'Package and deploy to VPS over SSH [--setup] [--dry-run]'],
+            'deploy' => [DeployRemote::class, 'Publica la app: pide dominio y SSH la primera vez, después sube cada release [--ssh=] [--domain=] [--yes]', 'Publish the app: asks domain and SSH the first time, then pushes each release [--ssh=] [--domain=] [--yes]'],
+            'deploy:init' => [DeployRemote::class, 'Genera la configuración del VPS sin publicar [--runtime=php-fpm|frankenphp] [--advanced] [--force]', 'Generate the VPS configuration without publishing [--runtime=php-fpm|frankenphp] [--advanced] [--force]'],
+            'deploy:push' => [DeployRemote::class, 'Sube y activa una release; si no responde vuelve a la anterior [--setup] [--dry-run]', 'Upload and activate a release; reverts if it is not healthy [--setup] [--dry-run]'],
             'deploy:rollback' => [DeployRemote::class, 'Vuelve a la release anterior en el VPS [--dry-run]', 'Rollback to previous release on VPS [--dry-run]'],
-            'deploy:setup' => [Deploy::class, 'Asistente de deploy local en Linux: systemd + Nginx + HTTPS', 'Local Linux deploy wizard: systemd + Nginx + HTTPS'],
+            'deploy:setup' => [Deploy::class, 'Asistente en el propio servidor Linux: PHP-FPM + Nginx + HTTPS [--runtime=]', 'Wizard on the Linux server itself: PHP-FPM + Nginx + HTTPS [--runtime=]'],
             'deploy:status' => [DeployManage::class, 'Estado del servicio, puerto y logs de esta app', 'Service status, port and logs of this app'],
             'deploy:restart' => [DeployManage::class, 'Reinicia el servicio de esta app (y su worker)', 'Restart this app\'s service (and its worker)'],
             'deploy:stop' => [DeployManage::class, 'Detiene el servicio de esta app', 'Stop this app\'s service'],
@@ -74,7 +75,6 @@ class Runner
         $aliases = [
             'health' => 'doctor',
             'backup' => 'db:backup',
-            'deploy' => is_file(Config::$DIR_PROJECT . '/deploy/config.json') ? 'deploy:push' : 'deploy:setup',
             'build' => 'build:binary',
             'db' => 'db:switch',
             'sqlite' => 'db:switch',
@@ -115,7 +115,7 @@ class Runner
             printf("  \033[36m%-16s\033[0m %s\n", $name, $en ? $enText : $es);
         }
         echo "\n" . ($en ? 'Examples' : 'Ejemplos') . ":\n";
-        echo "  {$bin} init\n  {$bin} dev\n  {$bin} make:page clientes/[id]\n  {$bin} make:crud Cliente\n  {$bin} react:init\n  sudo {$bin} deploy:setup\n\n";
+        echo "  {$bin} init\n  {$bin} dev\n  {$bin} make:page clientes/[id]\n  {$bin} make:crud Cliente\n  {$bin} react:init\n  {$bin} deploy\n\n";
 
         return in_array($command, ['help', '--help', '-h', 'list'], true) ? 0 : 1;
     }

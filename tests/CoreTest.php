@@ -540,6 +540,68 @@ return [
         assert_true(!str_contains($src, 'escapeshellarg($probeScript)'));
     },
 
+    'PHP-FPM is the default runtime: own user, sized pool, uploads match Nginx, IPv6 and HTTPS survive' => function (): void {
+        assert_eq('lila-tienda', \Cli\ServerScripts::appUser('tienda'));
+        assert_true(strlen(\Cli\ServerScripts::appUser(str_repeat('a', 60))) <= 32, 'Linux user names have 32 characters at most');
+        assert_true(\Cli\ServerScripts::maxChildren(512) < \Cli\ServerScripts::maxChildren(4096));
+
+        $pool = \Cli\ServerScripts::fpmPool(['service' => 'tienda', 'user' => 'lila-tienda', 'data_dir' => '/opt/tienda/shared/storage', 'max_children' => 12, 'upload_mb' => 25]);
+        foreach (['[tienda]', 'user = lila-tienda', 'pm = ondemand', 'pm.max_children = 12', 'php_admin_value[upload_max_filesize] = 25M', 'env[DATA_DIR] = /opt/tienda/shared/storage'] as $line) {
+            assert_contains($line, $pool);
+        }
+        $site = ['domain' => 'tienda.com', 'with_www' => true, 'public' => '/opt/tienda/current/public', 'service' => 'tienda', 'port' => 3001, 'upload_mb' => 25];
+        $fpm = \Cli\ServerScripts::nginxSite($site + ['runtime' => 'php-fpm']);
+        assert_contains('$realpath_root', $fpm); // OPcache must see the real release, not the symlink
+        assert_contains('server_name tienda.com www.tienda.com;', $fpm);
+        assert_contains('proxy_pass http://127.0.0.1:3001', \Cli\ServerScripts::nginxSite($site + ['runtime' => 'frankenphp']));
+    },
+
+    'Remote deploy scripts are valid bash and never roll back to _init or to an unhealthy release' => function (): void {
+        $remote = new \Cli\DeployRemote();
+        $call = static fn (string $m, mixed ...$a): mixed => (new ReflectionMethod($remote, $m))->invoke($remote, ...$a);
+        $tmp = sys_get_temp_dir() . '/lila_dep_' . bin2hex(random_bytes(4));
+        @mkdir($tmp . '/deploy', 0775, true);
+        // Written by LilaPHP 2.5: its runtime and user are kept, and the new units are not added on their own.
+        file_put_contents("{$tmp}/deploy/config.json", json_encode([
+            'app_name' => 'Vieja', 'service' => 'vieja', 'domain' => 'vieja.com', 'ssh' => 'root@203.0.113.9', 'remote_dir' => '/opt/vieja',
+            'user' => 'www-data', 'runtime' => 'frankenphp', 'port' => 8000,
+        ]));
+        $prev = [Config::$DIR_PROJECT, Config::$DB_TYPE];
+        try {
+            Config::$DIR_PROJECT = $tmp;
+            $old = $call('loadConfig');
+            assert_eq(['frankenphp', 'www-data', false, false], [$old['runtime'], $old['user'], $old['worker'], $old['backup']]);
+
+            foreach (['frankenphp', 'php-fpm'] as $runtime) {
+                $c = array_merge($old, ['runtime' => $runtime, 'worker' => true, 'backup' => true]);
+                $scripts = [
+                    'setup' => $call('setupScript', $c),
+                    'prepare' => $call('prepareScript', $c),
+                    'activate' => $call('activationScript', $c, '20260101000000', false),
+                    'rollback' => $call('rollbackScript', $c),
+                ];
+                assert_contains('.lila-pending', $scripts['activate']);
+                assert_contains('.lila-pending', $scripts['rollback']);
+                foreach ($scripts as $name => $script) {
+                    assert_true(!str_contains($script, "\r"), "{$name} must be LF");
+                    if (PHP_OS_FAMILY === 'Linux' && is_file('/bin/bash')) {
+                        file_put_contents("{$tmp}/{$name}.sh", $script);
+                        exec('/bin/bash -n ' . escapeshellarg("{$tmp}/{$name}.sh") . ' 2>&1', $out, $code);
+                        assert_eq(0, $code, "{$runtime}/{$name}: " . implode("\n", $out));
+                    }
+                }
+            }
+
+            Config::$DB_TYPE = 'mysql';
+            $env = $call('envProduction', array_merge($old, ['db_type' => 'mysql', 'certbot' => true]));
+            assert_contains('DB_TYPE=mysql', $env);
+            assert_true(!str_contains($env, 'DB_FILE='), 'a MySQL project must not be deployed with SQLite');
+        } finally {
+            [Config::$DIR_PROJECT, Config::$DB_TYPE] = $prev;
+            \Cli\BuildBinary::removeTree($tmp);
+        }
+    },
+
     'AI skills exist under .agents/skills with valid YAML frontmatter and Init copies them' => function (): void {
         $pkg = dirname(__DIR__);
         $root = $pkg . '/.agents/skills';
