@@ -126,7 +126,7 @@ Request::GET(fn () => Core\Security::verifyApiKey(), fn () => ['ok' => true]);
   <tr><td><code>Response::redirect('/x')</code>, <code>redirect('/x', 'Toast')</code></td><td>Redirección (SPA-aware)</td></tr>
   <tr><td><code>Response::back()</code></td><td>Vuelve a la página anterior (solo mismo dominio)</td></tr>
   <tr><td><code>Response::file($path, 'nombre.pdf', inline: true)</code></td><td>Archivo</td></tr>
-  <tr><td><code>Response::stream(fn () => ...)</code></td><td>Streaming / Server-Sent Events</td></tr>
+  <tr><td><code>Response::stream(fn () => ...)</code></td><td>Streaming / Server-Sent Events. Usalo en vez de <code>echo</code> + <code>flush()</code>: le avisa a Nginx que no retenga la respuesta</td></tr>
   <tr><td><code>Response::noContent()</code></td><td>204</td></tr>
   <tr><td><code>view('nombre', $data, ['title' => '...'])</code></td><td>Renderiza una plantilla de <code>app/pages</code> o <code>app/components</code> con layout</td></tr>
 </table>

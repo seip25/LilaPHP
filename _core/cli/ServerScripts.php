@@ -60,16 +60,90 @@ final class ServerScripts
     }
 
     /**
-     * Half of the RAM for this app's pool (ondemand: children only exist while there is traffic).
+     * Half of the RAM that the pools of the other apps have not reserved (ondemand: children only exist while there
+     * is traffic). That way several apps on one server never add up to more than its memory.
      *
      * @param int $ramMb Memory of the server.
+     * @param int $others Children already reserved by other pools (`otherChildren()`).
      * @return int
+     *
+     * @example
+     * ```php
+     * ServerScripts::maxChildren(6000);     // 50
+     * ServerScripts::maxChildren(6000, 98); // 26
+     * ```
      *
      * @link https://seip25.github.io/LilaPHP/deploy.html#archivos-generados
      */
-    public static function maxChildren(int $ramMb): int
+    public static function maxChildren(int $ramMb, int $others = 0): int
     {
-        return $ramMb <= 0 ? 10 : max(4, min(50, intdiv($ramMb, 2 * self::CHILD_MB)));
+        return $ramMb <= 0 ? 10 : max(4, min(50, intdiv($ramMb - $others * self::CHILD_MB, 2 * self::CHILD_MB)));
+    }
+
+    /**
+     * Children reserved by the pools of the other apps.
+     *
+     * @param string $pools Text of the pool files, one after another.
+     * @param string $service Pool of this app, which does not count.
+     * @return int
+     *
+     * @example
+     * ```php
+     * ServerScripts::otherChildren("[tienda]\npm.max_children = 12\n[blog]\npm.max_children = 8", 'blog'); // 12
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/deploy.html#archivos-generados
+     */
+    public static function otherChildren(string $pools, string $service): int
+    {
+        $children = [];
+        $pool = '';
+        preg_match_all('/^\s*(?:\[([^\]\r\n]+)\]|pm\.max_children\s*=\s*(\d+))/m', $pools, $lines, PREG_SET_ORDER);
+        foreach ($lines as $line) {
+            if (isset($line[2])) {
+                $children[$pool] = (int) $line[2];
+            } else {
+                $pool = trim($line[1]);
+            }
+        }
+        unset($children[$service]);
+        return array_sum($children);
+    }
+
+    /**
+     * Explains a mismatch between the upload limit of Nginx and the one of the PHP pool, when somebody edited one of
+     * the two files.
+     *
+     * @param string $nginx Text of the Nginx site.
+     * @param string $pool Text of the PHP-FPM pool.
+     * @return array{nginx: string, php: string, blocks: string}|null `blocks`: who rejects first (`nginx` or `php`). null = they agree.
+     *
+     * @example
+     * ```php
+     * ServerScripts::uploadMismatch('client_max_body_size 2m;', 'php_admin_value[upload_max_filesize] = 25M');
+     * // ['nginx' => '2m', 'php' => '25M', 'blocks' => 'nginx']
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/deploy.html#archivos-generados
+     */
+    public static function uploadMismatch(string $nginx, string $pool): ?array
+    {
+        $bytes = static fn (string $size): int => (int) $size * (1024 ** (int) strpos(' kmg', strtolower(substr($size, -1))));
+        $limit = static fn (string $key): string => preg_match('/^\s*php(?:_admin)?_value\[' . $key . '\]\s*=\s*(\d+[kmg]?)/mi', $pool, $m) === 1 ? $m[1] : '';
+        $file = $limit('upload_max_filesize');
+        if ($file === '') {
+            return null;
+        }
+        $post = $limit('post_max_size') ?: $file;
+        // Nginx allows 1m when the site says nothing, and 0 means no limit.
+        preg_match_all('/^[^#\n]*\bclient_max_body_size\s+(\d+[kmg]?)\s*;/mi', $nginx, $m);
+        $sizes = $m[1] ?: ['1m'];
+        usort($sizes, static fn (string $a, string $b): int => $bytes($b) <=> $bytes($a));
+        $body = in_array(0, array_map($bytes, $sizes), true) ? '0' : $sizes[0];
+        if ($body !== '0' && $bytes($body) < $bytes($file)) {
+            return ['nginx' => $body, 'php' => $file, 'blocks' => 'nginx'];
+        }
+        return $body === '0' || $bytes($body) > $bytes($post) ? ['nginx' => $body, 'php' => $post, 'blocks' => 'php'] : null;
     }
 
     /**
@@ -264,7 +338,6 @@ NGINX;
         include fastcgi_params;
         fastcgi_param SCRIPT_FILENAME \$realpath_root/index.php;
         fastcgi_param DOCUMENT_ROOT \$realpath_root;
-        fastcgi_buffering off;
         fastcgi_read_timeout 60s;
         fastcgi_pass unix:{$sock};
     }
@@ -297,7 +370,6 @@ NGINX;
     location @app {
         proxy_pass http://127.0.0.1:{$port};
         proxy_http_version 1.1;
-        proxy_buffering off;
         proxy_set_header Host \$host;
         proxy_set_header X-Real-IP \$remote_addr;
         proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
@@ -671,6 +743,28 @@ BASH;
     public const NGINX = <<<'BASH'
 has_https() { grep -Eq '^[^#]*listen[^;]*443' "$1" 2>/dev/null; }
 
+# Certbot writes the HTTPS block without HTTP/2. Sites with their own certificate are not touched.
+enable_http2() {
+  grep -Eq '^[^#]*listen[^;]*443 ssl.*managed by Certbot' "$1" 2>/dev/null || return 0
+  if grep -Eq '^[^#]*http2' "$1" || ! nginx -V 2>&1 | grep -- --with-http_v2_module >/dev/null; then return 0; fi
+  local copy version
+  copy="$(mktemp)"
+  cp "$1" "$copy"
+  version="$(nginx -v 2>&1 | sed 's|.*nginx/\([0-9.]*\).*|\1|')"
+  if [ "$(printf '%s\n' 1.25.1 "$version" | sort -V | head -n 1)" = 1.25.1 ]; then
+    sed -i -E 's/^([[:space:]]*)(listen 443 ssl.*)$/\1\2\n\1http2 on;/' "$1"
+  else
+    sed -i -E 's/^([[:space:]]*listen (\[::\]:)?443 ssl)/\1 http2/' "$1"
+  fi
+  if nginx -t >/dev/null 2>&1; then
+    echo "✔ Nginx: HTTP/2 activado."
+  else
+    cp "$copy" "$1"
+    echo "⚠  Nginx no aceptó HTTP/2: el sitio sigue en HTTPS como estaba."
+  fi
+  rm -f "$copy"
+}
+
 command -v nginx >/dev/null 2>&1 || apt_install nginx || true
 if ! command -v nginx >/dev/null 2>&1; then
   echo "✖ Nginx no está instalado."
@@ -768,6 +862,7 @@ elif [ "$HTTPS_PENDING" = 1 ]; then
 else
   install -m 0644 "$SITE" "$APPLIED"
 fi
+enable_http2 "$TARGET"
 rm -f "$SITE"
 nginx_up
 echo "✔ Nginx configurado para $DOMAIN"

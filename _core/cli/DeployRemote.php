@@ -390,9 +390,10 @@ class DeployRemote extends Command
             $phpVersion = 'auto';
         }
 
+        $others = ServerScripts::otherChildren((string) $probe['pools'], $service);
         $pool = [
             'pm' => (string) $prev('pm', 'ondemand'),
-            'max_children' => (int) $prev('max_children', ServerScripts::maxChildren((int) $probe['ram_mb'])),
+            'max_children' => (int) $prev('max_children', ServerScripts::maxChildren((int) $probe['ram_mb'], $others)),
             'idle_timeout' => (int) $prev('idle_timeout', 10),
             'max_requests' => (int) $prev('max_requests', 500),
             'memory_mb' => (int) $prev('memory_mb', 128),
@@ -782,10 +783,36 @@ class DeployRemote extends Command
             }
             $paths[] = "{$dir}/{$name}";
         }
+        $this->warnUploadLimits("{$dir}/nginx.conf", "{$dir}/{$config['service']}-fpm.conf");
         if (is_file($dir . '/.env.production')) {
             $paths[] = $dir . '/.env.production';
         }
         return $paths;
+    }
+
+    /**
+     * Warns when an edited Nginx site and the PHP-FPM pool allow uploads of different sizes.
+     *
+     * @param string $site File of the Nginx site.
+     * @param string $pool File of the pool.
+     * @return void
+     */
+    private function warnUploadLimits(string $site, string $pool): void
+    {
+        $diff = is_file($site) && is_file($pool) ? ServerScripts::uploadMismatch((string) file_get_contents($site), (string) file_get_contents($pool)) : null;
+        if ($diff === null) {
+            return;
+        }
+        $files = 'deploy/' . basename($site) . ' (client_max_body_size) · deploy/' . basename($pool) . ' (upload_max_filesize, post_max_size)';
+        $this->warning($diff['blocks'] === 'nginx'
+            ? $this->t(
+                "Límites de subida distintos: PHP acepta archivos de {$diff['php']}, pero Nginx rechaza (413) lo que pase de {$diff['nginx']}. Igualalos en {$files}.",
+                "Different upload limits: PHP accepts files of {$diff['php']}, but Nginx rejects (413) anything over {$diff['nginx']}. Match them in {$files}."
+            )
+            : $this->t(
+                'Límites de subida distintos: Nginx deja pasar ' . ($diff['nginx'] === '0' ? 'cualquier tamaño' : $diff['nginx']) . ", pero PHP descarta los envíos de más de {$diff['php']}. Igualalos en {$files}.",
+                'Different upload limits: Nginx lets through ' . ($diff['nginx'] === '0' ? 'any size' : $diff['nginx']) . ", but PHP discards requests over {$diff['php']}. Match them in {$files}."
+            ));
     }
 
     // ------------------------------------------------------------------
@@ -1453,7 +1480,7 @@ BASH . "\n";
         return [proc_close($proc), $out];
     }
 
-    private const NO_PROBE = ['frankenphp' => null, 'fpm_versions' => [], 'fpm_candidate' => '', 'ram_mb' => 0, 'vulnerable' => [], 'apps' => [], 'ws_port' => 0];
+    private const NO_PROBE = ['frankenphp' => null, 'fpm_versions' => [], 'fpm_candidate' => '', 'ram_mb' => 0, 'vulnerable' => [], 'apps' => [], 'ws_port' => 0, 'pools' => ''];
 
     /**
      * Detects PHP-FPM (installed or available in the distro), FrankenPHP and RAM.
@@ -1461,7 +1488,7 @@ BASH . "\n";
      * @param string $ssh
      * @param int $port
      * @param string $sshKey
-     * @return array{frankenphp: ?string, fpm_versions: array<int, string>, fpm_candidate: string, ram_mb: int, vulnerable: array<int, string>, apps: array<int, string>, ws_port: int}
+     * @return array{frankenphp: ?string, fpm_versions: array<int, string>, fpm_candidate: string, ram_mb: int, vulnerable: array<int, string>, apps: array<int, string>, ws_port: int, pools: string}
      */
     private function probeRemote(string $ssh, int $port, string $sshKey = ''): array
     {
@@ -1488,6 +1515,7 @@ echo "APPS=$(ls -d /var/www/*/current /opt/*/current 2>/dev/null | sed 's|/curre
 P=8001
 while [ "$P" -lt 8200 ] && { ss -tln 2>/dev/null | grep -E ":($P|$((P + 1))) " >/dev/null || grep -rqs "127.0.0.1:$P;" /etc/nginx/; }; do P=$((P + 2)); done
 echo "WSPORT=$P"
+echo "POOLS=$(grep -hoE '^[[:space:]]*(\[[^]]+\]|pm\.max_children[[:space:]]*=[[:space:]]*[0-9]+)' /etc/php/*/fpm/pool.d/*.conf 2>/dev/null | tr '\n' ',')"
 echo "RAM=$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo 2>/dev/null)"
 BASH, $sshKey, false, true);
         preg_match_all('/^([A-Z]+)=(.*)$/m', $out, $m);
@@ -1503,6 +1531,7 @@ BASH, $sshKey, false, true);
         $res['vulnerable'] = array_values(array_filter(explode(',', $found['UNSAFE'] ?? '')));
         $res['apps'] = array_values(array_filter(explode(',', $found['APPS'] ?? '')));
         $res['ws_port'] = (int) ($found['WSPORT'] ?? 0);
+        $res['pools'] = str_replace(',', "\n", $found['POOLS'] ?? '');
         $fpm = $res['fpm_versions'] !== []
             ? implode(', ', $res['fpm_versions'])
             : ($res['fpm_candidate'] !== '' ? $res['fpm_candidate'] . $this->t(' (se instala)', ' (will be installed)') : 'no');

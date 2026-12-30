@@ -294,10 +294,11 @@ php cli.php doctor              # lista las que faltan
 <table>
   <tr><th>Valor</th><th>Opción</th><th>Cuándo cambiarlo</th></tr>
   <tr><td><code>pm</code></td><td><code>--pm=</code></td><td><code>ondemand</code> (por defecto): sin visitas no gasta RAM, ideal en una VPS chica o con varias apps. <code>dynamic</code>: siempre hay procesos listos, para tráfico constante. <code>static</code>: cantidad fija, si el servidor es solo de esta app</td></tr>
-  <tr><td><code>pm.max_children</code></td><td><code>--max-children=</code></td><td>Requests a la vez. Regla práctica: RAM que le das a la app ÷ 40 MB</td></tr>
+  <tr><td><code>pm.max_children</code></td><td><code>--max-children=</code></td><td>Requests a la vez. Regla práctica: RAM que le das a la app ÷ 40 MB. Por defecto es la mitad de la RAM que no reservaron las otras apps del servidor (máximo 50)</td></tr>
   <tr><td><code>pm.process_idle_timeout</code></td><td>pregunta</td><td>Cuánto espera un proceso libre antes de cerrarse (<code>ondemand</code>)</td></tr>
   <tr><td><code>pm.max_requests</code></td><td>pregunta</td><td>Recicla cada proceso para que una fuga de memoria no crezca</td></tr>
   <tr><td><code>memory_limit</code></td><td><code>--memory-mb=</code></td><td>Memoria máxima por request</td></tr>
+  <tr><td><code>upload_max_filesize</code></td><td><code>--upload-mb=</code></td><td>Tamaño máximo de subida. Va junto con <code>client_max_body_size</code> de Nginx: si editás uno solo, el deploy avisa</td></tr>
 </table>
 <p>Para cualquier otra directiva, editá <code>deploy/&lt;servicio&gt;-fpm.conf</code> y publicá con <code>deploy:push --setup</code>. Los requests de más de 5 segundos quedan en <code>/var/log/&lt;servicio&gt;-slow.log</code> con su stack trace. Todos los pools comparten el proceso maestro de <code>php&lt;ver&gt;-fpm</code>: se recarga (nunca se reinicia) y espera hasta 10 segundos a que terminen los requests en curso.</p>
 
@@ -353,6 +354,8 @@ server {
     }
 }
 </textarea></div>
+        <p>Cuando Certbot agrega el HTTPS, el deploy activa también <strong>HTTP/2</strong>. Si usás tu propio certificado, tu archivo no se toca: agregá <code>http2 on;</code> (Nginx 1.25.1 o más nuevo) o <code>listen 443 ssl http2;</code> (anteriores).</p>
+        <p>Nginx guarda la respuesta y libera el proceso PHP aunque el visitante tenga una conexión lenta. Para enviar datos en vivo usá <a href="routes.html#respuestas"><code>Response::stream()</code></a>, que lo desactiva solo en esa respuesta.</p>
         <p>Con <code>--runtime=frankenphp</code>, en vez del pool se generan el servicio y su <code>Caddyfile</code>:</p>
         <div class="code" data-lang="ini" data-title="deploy/tienda.service"><textarea>
 [Unit]

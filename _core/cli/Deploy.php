@@ -172,7 +172,8 @@ class Deploy extends Command
             }
         }
 
-        $children = ServerScripts::maxChildren($this->ramMb());
+        $pools = implode("\n", array_map(static fn (string $file): string => (string) @file_get_contents($file), glob('/etc/php/*/fpm/pool.d/*.conf') ?: []));
+        $children = ServerScripts::maxChildren($this->ramMb(), ServerScripts::otherChildren($pools, $service));
         $threads = $isFpm
             ? max(1, (int) $this->ask($this->t('Procesos PHP-FPM máximos (según la RAM)', 'Max PHP-FPM children (from RAM)'), (string) $children))
             : max(1, (int) $this->ask($this->t('Hilos/workers PHP (más = más RAM)', 'PHP threads/workers (more = more RAM)'), '2'));
