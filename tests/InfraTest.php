@@ -270,4 +270,27 @@ return [
         assert_contains('UI_THEME', $safe);
         assert_true(!str_contains($safe, '10.0.0.5') && !str_contains($safe, 'clave'), 'unknown names stay in the web .env');
     },
+
+    'ServerStats finds the peaks, the gaps and the processes killed for lack of RAM' => function (): void {
+        $dir = Config::storage('cache/stats-test');
+        @mkdir($dir, 0770, true);
+        $now = time();
+        $line = static fn (int $minutes, float $cpu, int $ram, int $disk, int $oom = 0, string $by = '-'): string
+            => implode("\t", [$now - $minutes * 60, $cpu, $ram, 4000, 0, $disk, 20000, 3, $oom, $by, 'mysqld']) . "\n";
+        try {
+            assert_eq(null, Core\ServerStats::summary(24, $dir));
+            file_put_contents($dir . '/b.log', $line(3000, 99, 3999, 1) // older than the period
+                . $line(60, 5, 1000, 4000) . $line(59, 95.5, 3700, 4100, 0, 'php') . "1798\t5\n" . $line(58, 10, 900, 4100, 2)
+                . $line(30, 0, 800, 6000) . $line(40, 100, 4000, 9000)); // the last one goes back in time
+            $s = Core\ServerStats::summary(24, $dir);
+            assert_eq([4, 2, 1, 1, 2000], [$s['samples'], $s['oom'], $s['cpu_high'], $s['ram_high'], $s['disk_growth']]);
+            assert_eq([95.5, $now - 59 * 60, 'php'], [$s['metrics']['cpu']['max'], $s['metrics']['cpu']['max_at'], $s['metrics']['cpu']['by']]);
+            assert_eq([3700.0, 'mysqld', 30.0], [$s['metrics']['ram']['max'], $s['metrics']['ram']['by'], $s['metrics']['disk']['now']]);
+            assert_eq([[$now - 58 * 60, $now - 30 * 60]], $s['gaps']);
+            assert_eq(['812 MB', '1.4 GB'], [Core\ServerStats::size(812), Core\ServerStats::size(1434)]);
+        } finally {
+            @unlink($dir . '/b.log');
+            @rmdir($dir);
+        }
+    },
 ];

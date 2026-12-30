@@ -38,6 +38,7 @@ sudo php cli.php deploy:update    # git pull -> backup -> migrate -> optimize ->
 php cli.php deploy:status
 sudo php cli.php deploy:restart   # or stop / start / remove
 php cli.php deploy:logs
+php cli.php deploy:stats --on      # once: log CPU/RAM/disk every minute; then deploy:stats [--days=7] shows peaks and alerts
 ```
 
 ## 2. PHP-FPM (default) vs FrankenPHP

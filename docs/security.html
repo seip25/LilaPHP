@@ -149,7 +149,7 @@ php cli.php admin:create    # crea usuario admin y configura + verifica su 2FA T
 </textarea></div>
 <ul>
   <li><strong>Protección estricta</strong>: <code>Core\Admin::guard()</code> exige sesión autenticada, rol <code>admin</code> y, cuando <code>require2fa</code> está activo (por defecto en <code>/admin</code>), redirige a <code>/profile</code> si el usuario aún no activó 2FA.</li>
-  <li><strong>Métricas del servidor</strong>: <code>Admin::metrics()</code> reporta versión PHP, RAM usada/pico, disco libre, load CPU, OPcache, tabla de cola <code>lila_jobs</code> y driver de base de datos sin dependencias externas.</li>
+  <li><strong>Métricas del servidor</strong>: <code>Admin::metrics()</code> reporta versión PHP, RAM usada/pico, disco libre, load CPU, OPcache, tabla de cola <code>lila_jobs</code> y driver de base de datos sin dependencias externas. Con <a href="deploy.html#consumo"><code>deploy:stats --on</code></a> el panel suma los picos de las últimas 24 h.</li>
   <li><strong>Purga de caché</strong>: botón integrado con <code>Admin::purgeCache()</code> (limpia vistas compiladas y caché de datos).</li>
   <li><strong>Modelos, rutas y acciones declarativas</strong>:</li>
 </ul>

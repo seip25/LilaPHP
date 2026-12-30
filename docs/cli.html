@@ -77,6 +77,7 @@
   <tr><td><code>deploy:update [--no-pull]</code></td><td>pull + backup + migrate + build + recarga de esta app</td></tr>
   <tr><td><code>deploy:status</code></td><td>Estado de los servicios, RAM, chequeo del puerto y sitio de Nginx</td></tr>
   <tr><td><code>deploy:restart</code>, <code>deploy:stop</code>, <code>deploy:start</code></td><td>Controlar solo el servicio de esta app (y su worker)</td></tr>
+  <tr><td><code>deploy:stats [--days=7] [--on|--off]</code></td><td>Picos de CPU, RAM y disco del servidor, y avisos si algo se disparó (<a href="deploy.html#consumo">cómo funciona</a>)</td></tr>
   <tr><td><code>deploy:logs [--lines=100]</code></td><td>Logs en vivo con journalctl</td></tr>
   <tr><td><code>deploy:remove [--yes] [--delete-cert]</code></td><td>Quita servicios, sitio de Nginx y opcionalmente el certificado. No borra archivos ni datos</td></tr>
   <tr><td><code>optimize</code></td><td>Compila <code>.env</code> a <code>storage/cache/env.php</code>, limpia cachés y OPcache</td></tr>

@@ -257,6 +257,22 @@ sudo php cli.php deploy:stop         # la detiene (deploy:start la vuelve a leva
 php cli.php deploy:logs              # journalctl en vivo (sin terminal interactiva: últimas líneas y termina)
 </textarea></div>
 
+<h3 id="consumo">Ver picos de CPU, RAM y disco</h3>
+<p><code>deploy:status</code> muestra el momento. Para saber si algo se disparó mientras no mirabas, activá el registro una sola vez:</p>
+<div class="code" data-lang="bash"><textarea>
+php cli.php deploy:stats --on       # lo activa en el servidor
+php cli.php deploy:stats            # últimas 24 h: ahora, promedio, pico y cuándo
+php cli.php deploy:stats --days=7   # hasta 30 días
+php cli.php deploy:stats --off      # lo apaga (el historial queda)
+</textarea></div>
+<ul>
+  <li><strong>Avisa si hubo algo raro</strong>: procesos cerrados por falta de RAM, CPU o RAM al 90 % o más, disco casi lleno o que creció mucho, y minutos sin mediciones (servidor apagado o trabado). En los picos de CPU y RAM dice qué programa usaba más.</li>
+  <li><strong>No frena la app</strong>: un temporizador de systemd corre un script de shell una vez por minuto (unos milisegundos, con la prioridad más baja) y termina. No usa PHP ni queda nada en memoria, y ninguna visita mide nada.</li>
+  <li>Guarda 30 días en <code>/var/log/lilaphp-stats</code> (unos 2 MB). Es uno por servidor: todas tus apps LilaPHP leen el mismo, y <code>deploy:remove</code> no lo borra.</li>
+  <li>El CPU es el promedio de cada minuto; la RAM y el disco, el valor en ese instante: un pico de RAM de pocos segundos puede no verse.</li>
+  <li>En PHP: <code>Core\ServerStats::summary(24)</code>. El panel que crea <code>admin:init</code> muestra los picos si el registro está activo.</li>
+</ul>
+
 <h3 id="quitar-app">Quitar una app del servidor</h3>
 <div class="code" data-lang="bash"><textarea>
 sudo php cli.php deploy:remove                  # pregunta antes
@@ -400,6 +416,7 @@ WantedBy=multi-user.target
 <h2 id="operacion">Operación diaria</h2>
 <table>
   <tr><th>Comando</th><th>Para qué</th></tr>
+  <tr><td><code>php cli.php deploy:stats</code></td><td>Picos de CPU, RAM y disco del servidor (se activa una vez con <code>--on</code>)</td></tr>
   <tr><td><code>php cli.php deploy:logs</code></td><td>Logs en vivo (error log, slowlog y servicio)</td></tr>
   <tr><td><code>php cli.php deploy:status</code></td><td>Estado, RAM usada y si responde</td></tr>
   <tr><td><code>php cli.php deploy:restart</code></td><td>Recargar solo esta app</td></tr>

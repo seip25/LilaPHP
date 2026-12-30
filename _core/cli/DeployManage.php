@@ -50,6 +50,10 @@ class DeployManage extends Command
             return $this->runRemote($remote, $command, $args);
         }
 
+        if ($command === 'deploy:stats') {
+            return (new DeployStats())->run($args); // about the whole server, not about this app
+        }
+
         $service = (string) Config::get('SERVICE_NAME', '');
 
         if ($service === '' || $service === 'lilaphp' && !is_file('/etc/systemd/system/lilaphp.service')) {
@@ -185,7 +189,7 @@ class DeployManage extends Command
         // Forward only known flags (single-quoted on the remote side; values are restricted to safe chars).
         $fwd = [];
         foreach ($args as $arg) {
-            if (preg_match('/^--(yes|y|delete-cert|lines=\d+)$/', $arg) === 1) {
+            if (preg_match('/^--(yes|y|delete-cert|lines=\d+|on|off|days=\d+)$/', $arg) === 1) {
                 $fwd[] = $arg;
             }
         }

@@ -63,6 +63,7 @@ class Runner
             'deploy:stop' => [DeployManage::class, 'Detiene el servicio de esta app', 'Stop this app\'s service'],
             'deploy:start' => [DeployManage::class, 'Inicia el servicio de esta app', 'Start this app\'s service'],
             'deploy:logs' => [DeployManage::class, 'Logs en vivo (journalctl) [--lines=100]', 'Live logs (journalctl) [--lines=100]'],
+            'deploy:stats' => [DeployManage::class, 'Picos de CPU, RAM y disco del servidor [--days=7] [--on|--off]', 'CPU, RAM and disk peaks of the server [--days=7] [--on|--off]'],
             'deploy:remove' => [DeployManage::class, 'Quita servicios, sitio Nginx y (opcional) el certificado. No borra archivos', 'Remove services, Nginx site and (optional) certificate. Keeps files'],
             'deploy:update' => [DeployUpdate::class, 'Actualiza: git pull, migrate, optimize, reinicia SOLO esta app', 'Update: git pull, migrate, optimize, restart ONLY this app'],
             'optimize' => [Optimize::class, 'Compila .env y limpia cachés', 'Compile .env and clear caches'],

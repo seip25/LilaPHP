@@ -984,6 +984,82 @@ echo "✔ Redis en 127.0.0.1:6379"
 
 BASH;
 
+    /** Sample of the server for `deploy:stats`: one line per run. CPU is the average since the previous run, so it needs no waiting. */
+    public const STATS = <<<'BASH'
+#!/bin/sh
+# LilaPHP deploy:stats. Appends one line with CPU, RAM and disk; keeps 30 days.
+export LC_ALL=C
+DIR=/var/log/lilaphp-stats
+LOG="$DIR/$(date +%Y-%m-%d).log"
+[ -e "$LOG" ] || find "$DIR" -name '*.log' -mtime +30 -delete
+DISK=$(df -Pm /var | awk 'NR == 2 { print $3 "\t" $2 }')
+ps -eo pid=,ppid=,cputimes=,comm= | awk -v now="$(date +%s)" -v disk="$DISK" -v prev="$DIR/prev" '
+  BEGIN {
+    while ((getline line < prev) > 0) { split(line, p, "\t"); old[p[1]] = p[2]; known = 1 }
+    close(prev)
+    getline line < "/proc/stat"; split(line, c, " ")
+    for (i = 2; i <= 9; i++) total += c[i]
+    idle = c[5] + c[6]
+    while ((getline line < "/proc/meminfo") > 0) { split(line, m, " "); mem[m[1]] = m[2] }
+    while ((getline line < "/proc/vmstat") > 0) { split(line, m, " "); if (m[1] == "oom_kill") oom = m[2] }
+    if (total < old["total"]) { split("", old); known = 1 } # the server restarted
+  }
+  {
+    name = $4; gsub(/[^A-Za-z0-9._-]/, "", name)
+    if (name ~ /^php-fpm/ && $2 != 1) php++
+    key = $1 ":" name; time[key] = $3
+    if ($3 > old[key]) cpu[name] += $3 - old[key]
+    # Private memory: PHP workers share OPcache, and adding it up once per worker would always blame them.
+    file = "/proc/" $1 "/statm"
+    if ((getline line < file) > 0) { split(line, s, " "); ram[name] += s[2] - s[3] }
+    close(file)
+  }
+  END {
+    for (n in cpu) if (cpu[n] > maxcpu) { maxcpu = cpu[n]; topcpu = n }
+    for (n in ram) if (ram[n] > maxram) { maxram = ram[n]; topram = n }
+    span = total - old["total"]
+    used = span > 0 ? 100 * (span - idle + old["idle"]) / span : 0
+    if (used < 0) used = 0
+    printf "%s\t%.1f\t%d\t%d\t%d\t%s\t%d\t%d\t%s\t%s\n", now, used, (mem["MemTotal:"] - mem["MemAvailable:"]) / 1024, mem["MemTotal:"] / 1024, \
+      (mem["SwapTotal:"] - mem["SwapFree:"]) / 1024, disk, php, known ? oom - old["oom"] : 0, topcpu ? topcpu : "-", topram ? topram : "-"
+    printf "total\t%.0f\nidle\t%.0f\noom\t%.0f\n", total, idle, oom > prev
+    for (k in time) if (time[k] > 0) printf "%s\t%d\n", k, time[k] > prev
+  }' >> "$LOG"
+
+BASH;
+
+    /** systemd service of STATS. Not one of UNITS: it belongs to the server, not to an app. */
+    public const STATS_SERVICE = <<<'UNIT'
+[Unit]
+Description=Server usage log (LilaPHP deploy:stats)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/lilaphp-stats
+LogsDirectory=lilaphp-stats
+Nice=19
+IOSchedulingClass=idle
+TimeoutStartSec=30
+ProtectSystem=strict
+NoNewPrivileges=true
+LogLevelMax=notice
+
+UNIT;
+
+    /** systemd timer of STATS_SERVICE. */
+    public const STATS_TIMER = <<<'UNIT'
+[Unit]
+Description=Server usage log every minute (LilaPHP deploy:stats)
+
+[Timer]
+OnCalendar=*-*-* *:*:00
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target
+
+UNIT;
+
     /**
      * `healthy`: /_lila/ping answers and HEALTH_PATH is not a 5xx. Needs DOMAIN, PORT, NGINX, HEALTH_PATH.
      */

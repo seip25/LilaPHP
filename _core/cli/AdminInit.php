@@ -135,6 +135,7 @@ PHP . "\n";
 <?php
 
 use Core\Admin;
+use Core\ServerStats;
 use Core\UI;
 
 page([
@@ -160,6 +161,7 @@ action('runCustom', function (array $input) {
 });
 
 $metrics = Admin::metrics();
+$peaks = ServerStats::summary(24); // null hasta activar el registro: php cli.php deploy:stats --on
 $models = Admin::registeredModels();
 $links = Admin::registeredLinks();
 $actions = Admin::registeredActions();
@@ -195,6 +197,15 @@ foreach ($models as $modelClass => $meta) {
     <x-stat label="Disco" :value="(string) $metrics['disk']" :hint="$metrics['db_size_kb'] !== null ? 'SQLite: ' . $metrics['db_size_kb'] . ' KB' : ''" />
     <x-stat label="Cola Jobs" :value="$metrics['jobs_pending'] . ' pendientes'" :hint="$metrics['jobs_failed'] . ' fallidos · OPcache: ' . ($metrics['opcache'] ? 'ON' : 'OFF')" />
 </div>
+
+<?php if ($peaks !== null): ?>
+    <div class="mb-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <?php foreach (['cpu' => 'Pico de CPU (24 h)', 'ram' => 'Pico de RAM (24 h)', 'disk' => 'Pico de disco (24 h)', 'php' => 'Pico de procesos PHP (24 h)'] as $key => $label): ?>
+            <?php $m = $peaks['metrics'][$key]; ?>
+            <x-stat :label="$label" :value="$key === 'ram' ? ServerStats::size($m['max']) : $m['max'] . ($key === 'php' ? '' : ' %')" :hint="date('d/m H:i', $m['max_at']) . ($m['by'] !== '' ? ' · ' . $m['by'] : '')" />
+        <?php endforeach; ?>
+    </div>
+<?php endif; ?>
 
 <?php if ($links !== []): ?>
     <div class="mb-8">

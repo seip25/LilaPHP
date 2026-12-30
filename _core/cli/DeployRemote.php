@@ -724,6 +724,9 @@ class DeployRemote extends Command
             }
 
             $this->success('🚀 ' . $this->t('Deploy completado: ', 'Deploy complete: ') . $config['domain']);
+            if (!$withSetup) {
+                $this->line('  ' . $this->t('El servidor (PHP, Nginx, HTTPS) quedó como estaba. Para volver a prepararlo: deploy --setup', 'The server (PHP, Nginx, HTTPS) was left as it was. To prepare it again: deploy --setup'));
+            }
             return 0;
         } finally {
             @unlink($tarPath);

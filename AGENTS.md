@@ -92,7 +92,7 @@ CSRF applies to unsafe verbs when the request carries the session cookie or the 
 ## CLI (`php cli.php help` or `vendor/bin/lila help`)
 
 init [--assets] · theme · ide · admin:init · admin:create · react:init · dev · serve · routes · make:{page,route,api,model,crud,component,middleware,job} · migrate [--plan] · seed · db:switch ·
-db:backup · server:setup · deploy [--no-ssh] · deploy:init · deploy:push · deploy:rollback · deploy:setup · deploy:update · deploy:{status,restart,stop,start,logs,remove} · optimize · cache:clear · key:generate · css:build · sitemap · robots ·
+db:backup · server:setup · deploy [--no-ssh] · deploy:init · deploy:push · deploy:rollback · deploy:setup · deploy:update · deploy:{status,stats,restart,stop,start,logs,remove} · optimize · cache:clear · key:generate · css:build · sitemap · robots ·
 doctor · build:binary · desktop:init · desktop:dev · desktop:build · task:work · task:run · ws:serve · benchmark.
 
 `<command> --help` prints the command description without running it. After `composer update`, `init --assets` refreshes `public/js/{bluebird-client,tailwind}.js` (doctor warns when outdated).
@@ -108,6 +108,7 @@ No Docker. Two workflows:
 1. **Remote SSH (`deploy` = init if needed + push; `deploy:init`, `deploy:push`, `deploy:rollback`; `Cli\DeployRemote`):** release tarballs from Windows/macOS/Linux via `PharData` to `/var/www/<app>/{releases,shared,current}` (older configs keep `/opt/<app>`) behind Nginx + Certbot. `--no-ssh` writes `deploy/package/` with `install.sh`. Refuses folders, pools or services of other apps. Projects with Workerman get `<service>-ws.service` and Nginx `/ws`. Activation: PHP2Shell check → `db:backup` → `migrate` → `optimize` → atomic switch → health check (`/_lila/ping` and `/` not 5xx) → **automatic return** to the previous release on failure (the database is never reverted). Releases carry `.lila-pending` until proven healthy; rollback ignores those. `shared/.env` is never overwritten once a release is live.
 2. **Local VPS (`deploy:setup`, `deploy:update`; `Cli\Deploy`):** runs directly on the Linux server as root. The code stays with its owner; only `storage/` and `.env` belong to the app user.
 - Bash, pools, sites and units shared by both live in `Cli\ServerScripts` (nowdoc blocks + quoted variables; no PHP interpolation inside bash); `Cli\ServerApp` finds the app's pool and pings it through Nginx. `maxChildren()` = half of the RAM not reserved by other pools; Nginx buffers responses, so live output must use `Response::stream()` (`X-Accel-Buffering: no`). `NGINX` turns on HTTP/2 in the sites managed by Certbot, keeps an existing HTTPS site, restores the old config if `nginx -t` fails and works without IPv6.
+- `deploy:stats --on` (`Cli\DeployStats`, script and units in `ServerScripts::STATS*`) logs CPU/RAM/disk of the whole server once a minute from a systemd timer (plain sh + awk that must work in mawk and gawk; no PHP, nothing resident) to `/var/log/lilaphp-stats`; `Core\ServerStats::summary()` reads it for the CLI and `/admin`. Never measure during a request.
 - `deploy:{status,restart,stop,start,logs,remove}` work locally on the server, or over SSH from the dev machine when `deploy/config.json` exists (remote workflow); PHP-FPM apps are managed as pools (`restart` = graceful reload).
 
 ## Desktop mode
