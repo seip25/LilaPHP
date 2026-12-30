@@ -374,7 +374,7 @@ PHP . "\n";
         }
 
         $existing = (string) file_get_contents($file);
-        $required = ['vendor/', '.env', '.env.bak', 'storage/*/*', '!storage/*/.gitkeep', '*.sqlite*', 'desktop/php/*', '!desktop/php/.gitkeep', 'desktop/.data/'];
+        $required = ['vendor/', '.env', '.env.bak', 'storage/*/*', '!storage/*/.gitkeep', '*.sqlite*', 'bin/tailwindcss*', 'desktop/php/*', '!desktop/php/.gitkeep', 'desktop/.data/'];
         $toAdd = [];
         foreach ($required as $entry) {
             if (!preg_match('/^' . preg_quote($entry, '/') . '$/m', $existing)) {
@@ -409,6 +409,7 @@ storage/*/*
 *.sqlite-shm
 *.db
 deploy/
+bin/tailwindcss*
 build/
 dist/
 desktop/php/*

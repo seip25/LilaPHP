@@ -1280,7 +1280,7 @@ MD . "\n";
                 static function (\SplFileInfo $f) use ($from, $excludeTop, $excludeFiles): bool {
                     $rel = str_replace('\\', '/', substr($f->getPathname(), strlen($from) + 1));
                     $top = explode('/', $rel)[0];
-                    if (in_array($top, $excludeTop, true) || in_array($rel, $excludeFiles, true)) {
+                    if (in_array($top, $excludeTop, true) || in_array($rel, $excludeFiles, true) || str_starts_with($rel, 'bin/tailwindcss')) {
                         return false;
                     }
                     if (in_array($rel, ['public/hot', 'desktop/php', 'desktop/host', 'desktop/.data', 'desktop/database'], true)) {

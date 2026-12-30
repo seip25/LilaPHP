@@ -163,6 +163,12 @@ class CssBuild extends Command
             return null;
         }
         @chmod($local, 0755);
+        // GitHub rejects files over 100 MB: a project created before this rule would not be able to push.
+        $ignore = Config::$DIR_PROJECT . '/.gitignore';
+        if (is_file($ignore) && preg_match('#^/?bin/(\*|tailwindcss|$)#m', $rules = (string) file_get_contents($ignore)) !== 1) {
+            file_put_contents($ignore, rtrim($rules) . "\nbin/tailwindcss*\n");
+            $this->success('.gitignore: bin/tailwindcss*');
+        }
         return $local;
     }
 }

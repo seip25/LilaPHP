@@ -654,6 +654,9 @@ class DeployRemote extends Command
             return 1;
         }
 
+        // Packages left by a deploy that was interrupted.
+        array_map('unlink', glob($project . '/deploy/release-*.tar*') ?: []);
+
         $ts = gmdate('YmdHis');
         $tarPath = $project . "/deploy/release-{$ts}.tar.gz";
         $this->info($this->t('Empaquetando release...', 'Packaging release...'));
@@ -1320,6 +1323,8 @@ BASH . "\n";
         $tarPath = preg_replace('/\.gz$/', '', $gzPath) ?: ($gzPath . '.tar');
         @unlink($tarPath);
         @unlink($gzPath);
+        // PharData compresses in memory: a project with big images or videos needs more than the default 128 MB.
+        @ini_set('memory_limit', '-1');
 
         $count = 0;
         try {
@@ -1331,8 +1336,12 @@ BASH . "\n";
                     new \RecursiveDirectoryIterator($project, \FilesystemIterator::SKIP_DOTS),
                     function (\SplFileInfo $file, string $key, \RecursiveDirectoryIterator $inner) use ($rootLen): bool {
                         $name = $file->getFilename();
-                        if (!str_contains(substr(str_replace('\\', '/', $file->getPathname()), $rootLen), '/')
-                            && in_array($name, self::EXCLUDE_ROOT, true)) {
+                        $rel = substr(str_replace('\\', '/', $file->getPathname()), $rootLen);
+                        if (!str_contains($rel, '/') && in_array($name, self::EXCLUDE_ROOT, true)) {
+                            return false;
+                        }
+                        // css:build downloads it here: ~100 MB that the server never uses.
+                        if (str_starts_with($rel, 'bin/tailwindcss')) {
                             return false;
                         }
                         if ($inner->hasChildren()) {
