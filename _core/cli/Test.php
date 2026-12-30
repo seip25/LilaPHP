@@ -11,9 +11,24 @@ use Core\Config;
  *
  * Zero-dependency test runner for `tests/*Test.php`.
  * Each test file returns an associative array `['test name' => fn () => ...]`.
+ *
+ * @link https://seip25.github.io/LilaPHP/cli.html#desarrollo
  */
 class Test extends Command
 {
+    /**
+     * Runs `php cli.php test`.
+     *
+     * @param array $args Arguments after the command name.
+     * @return int 0 when everything went well.
+     *
+     * @example
+     * ```php
+     * // php cli.php test auth
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/cli.html#desarrollo
+     */
     public function run(array $args): int
     {
         self::defineHelpers();
@@ -73,6 +88,7 @@ class Test extends Command
         return 1;
     }
 
+    /** Loads assert_true(), assert_eq() and the rest. */
     private static function defineHelpers(): void
     {
         if (function_exists('assert_true')) {

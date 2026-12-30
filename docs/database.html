@@ -26,7 +26,7 @@
 <h1>Base de datos y modelos</h1>
 <p class="lead">SQLite por defecto (un archivo, cero servidores, modo WAL). MySQL o PostgreSQL cambiando el <code>.env</code>. Consultas directas con <code>DB::</code> o modelos simples cuando conviene.</p>
 
-<h2>Configuración</h2>
+<h2 id="configuracion">Configuración</h2>
 <div class="code" data-lang="ini" data-title=".env"><textarea>
 DB_TYPE=sqlite
 DB_FILE=storage/database/app.sqlite
@@ -41,7 +41,7 @@ DB_FILE=storage/database/app.sqlite
 </textarea></div>
 <p>O con el asistente: <code>php cli.php db:switch mysql</code>. SQLite arranca con <code>journal_mode=WAL</code>, <code>synchronous=NORMAL</code>, <code>busy_timeout=5000</code> y claves foráneas activadas: los lectores nunca bloquean al escritor, más que suficiente para paneles y sitios chicos.</p>
 
-<h2>Consultas: DB::</h2>
+<h2 id="consultas">Consultas: DB::</h2>
 <div class="code" data-lang="php"><textarea>
 $clientes = DB::fetchAll('SELECT * FROM clientes WHERE activo = ? ORDER BY nombre', [1]);
 $cliente  = DB::fetch('SELECT * FROM clientes WHERE id = :id', ['id' => $id]);   // array o null
@@ -67,7 +67,7 @@ DB::transaction(function () use ($factura) {
   <li><code>DB::getInstance()</code> devuelve el <code>PDO</code> si necesitás algo más.</li>
 </ul>
 
-<h2>Modelos</h2>
+<h2 id="modelos">Modelos</h2>
 <div class="code" data-lang="php" data-title="app/models/Cliente.php"><textarea>
 <?php
 namespace Models;
@@ -99,7 +99,7 @@ class Cliente extends Model
 </textarea></div>
 <p>Generalo con <code>php cli.php make:model Cliente --fields=nombre:string,email:string,saldo:decimal,activo:bool</code>.</p>
 
-<h3>Uso</h3>
+<h3 id="modelos-uso">Uso</h3>
 <div class="code" data-lang="php"><textarea>
 use Models\Cliente;
 
@@ -122,7 +122,7 @@ json_response($c);                                       // los modelos se seria
 </textarea></div>
 <p><code>save()</code> solo guarda columnas declaradas en <code>getSchema()</code>: un campo extra en el input nunca llega a la base.</p>
 
-<h2>Migraciones</h2>
+<h2 id="migraciones">Migraciones</h2>
 <div class="code" data-lang="bash"><textarea>
 php cli.php migrate --plan     # previsualiza CREATE / ALTER sin tocar la base
 php cli.php migrate            # crea tablas nuevas y agrega columnas nuevas (nunca borra)
@@ -141,7 +141,7 @@ php cli.php migrate --fresh    # borra todo y recrea (pide confirmación en prod
 </table>
 <div class="callout"><strong>Renombrar o borrar columnas</strong><p><code>migrate</code> nunca borra datos. Para cambios destructivos escribí el SQL en un seeder o ejecutalo a mano (y hacé backup antes).</p></div>
 
-<h2>Seeders</h2>
+<h2 id="seeders">Seeders</h2>
 <div class="code" data-lang="php" data-title="app/seeders/01_admin.php"><textarea>
 <?php
 if (!DB::exists('users', 'email = ?', ['admin@miapp.com'])) {
@@ -155,7 +155,7 @@ if (!DB::exists('users', 'email = ?', ['admin@miapp.com'])) {
 </textarea></div>
 <p><code>php cli.php seed</code> ejecuta los archivos de <code>app/seeders</code> en orden alfabético.</p>
 
-<h2>Backups</h2>
+<h2 id="backups">Backups</h2>
 <div class="code" data-lang="bash"><textarea>
 php cli.php db:backup --keep=14       # storage/backups/app-20261116-033000.sqlite
 </textarea></div>

@@ -22,12 +22,12 @@ action('register', function () {
         'role' => 'user',
     ]);
 
-    Auth::login(DB::fetch('SELECT * FROM users WHERE id = ?', [$id]) ?? []);
+    Auth::login(DB::fetch('SELECT * FROM users WHERE id = ?', [$id]) ?? [], 'users');
     redirect('/panel', 'Cuenta creada. ¡Bienvenido!');
 });
 ?>
 <div class="mx-auto max-w-sm">
-    <h1 class="mb-6 text-center text-2xl font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">Crear cuenta</h1>
+    <h1 class="mb-6 text-center page-title">Crear cuenta</h1>
     <x-card>
         <x-form action="register" loading="Creando..." :toast="false">
             <x-input name="name" label="Nombre" autocomplete="name" required />
@@ -37,5 +37,5 @@ action('register', function () {
             <x-button type="submit" class="w-full">Crear cuenta</x-button>
         </x-form>
     </x-card>
-    <p class="mt-4 text-center text-sm text-zinc-500 dark:text-zinc-400">¿Ya tenés cuenta? <a href="/login" class="font-medium text-zinc-900 underline underline-offset-4 dark:text-zinc-100">Ingresá</a></p>
+    <p class="mt-4 text-center text-sm muted">¿Ya tenés cuenta? <a href="/login" class="link">Ingresá</a></p>
 </div>

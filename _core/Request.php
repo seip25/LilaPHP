@@ -10,6 +10,8 @@ namespace Core;
  * Route files (`app/routes/**.php`) declare handlers with `Request::GET(fn)`, `Request::POST(fn)`...
  * The first handler whose verb matches runs and ends the request. If none matches,
  * the Dispatcher answers 405 with an `Allow` header automatically.
+ *
+ * @link https://seip25.github.io/LilaPHP/routes.html#request
  */
 class Request
 {
@@ -23,6 +25,8 @@ class Request
 
     /**
      * Clears per-request state (called by App at the start of every request).
+     *
+     * @link https://seip25.github.io/LilaPHP/routes.html#request
      */
     public static function reset(): void
     {
@@ -33,19 +37,36 @@ class Request
         self::$headers = null;
     }
 
-    /** @deprecated Use reset(). */
+    /**
+     * @deprecated Use reset().
+     *
+     * @link https://seip25.github.io/LilaPHP/routes.html#request
+     */
     public static function resetRouteState(): void
     {
         self::$routeHandled = false;
         self::$allowedMethods = [];
     }
 
+    /**
+     * True when a handler of the route file matched the request.
+     *
+     * @return bool
+     *
+     * @link https://seip25.github.io/LilaPHP/routes.html#request
+     */
     public static function wasHandled(): bool
     {
         return self::$routeHandled;
     }
 
-    /** @return array<int, string> */
+    /**
+     * Verbs declared by the route file (for the `Allow` header).
+     *
+     * @return array<int, string>
+     *
+     * @link https://seip25.github.io/LilaPHP/routes.html#request
+     */
     public static function getAllowedMethods(): array
     {
         return self::$allowedMethods;
@@ -56,7 +77,9 @@ class Request
     // ------------------------------------------------------------------
 
     /**
-     * @param array<string, string> $params
+     * @param array<string, string> $params Route parameters by name.
+     *
+     * @link https://seip25.github.io/LilaPHP/routes.html#request
      */
     public static function setParams(array $params): void
     {
@@ -65,13 +88,30 @@ class Request
 
     /**
      * Returns a route parameter (`app/pages/clientes/[id].php` → `param('id')`).
+     *
+     * @param string $name Name between brackets in the file name.
+     * @param string|null $default Returned when it is missing.
+     * @return string|null
+     *
+     * @example
+     * ```php
+     * $id = (int) Request::param('id');
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/routes.html#request
      */
     public static function param(string $name, ?string $default = null): ?string
     {
         return self::$params[$name] ?? $default;
     }
 
-    /** @return array<string, string> */
+    /**
+     * Every route parameter.
+     *
+     * @return array<string, string>
+     *
+     * @link https://seip25.github.io/LilaPHP/routes.html#request
+     */
     public static function params(): array
     {
         return self::$params;
@@ -83,12 +123,16 @@ class Request
 
     /**
      * Current HTTP method. HTML forms may override POST with a `_method` field (PUT, PATCH, DELETE).
+     *
+     * @return string
+     *
+     * @link https://seip25.github.io/LilaPHP/routes.html#request
      */
     public static function getMethod(): string
     {
         $method = strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
-        if ($method === 'POST' && isset($_POST['_method'])) {
-            $override = strtoupper((string) $_POST['_method']);
+        if ($method === 'POST' && is_string($_POST['_method'] ?? null)) {
+            $override = strtoupper($_POST['_method']);
             if (in_array($override, ['PUT', 'PATCH', 'DELETE'], true)) {
                 return $override;
             }
@@ -96,6 +140,13 @@ class Request
         return $method;
     }
 
+    /**
+     * Alias of getMethod().
+     *
+     * @return string
+     *
+     * @link https://seip25.github.io/LilaPHP/routes.html#request
+     */
     public static function method(): string
     {
         return self::getMethod();
@@ -103,6 +154,15 @@ class Request
 
     /**
      * Normalized request path without query string (always starts with `/`).
+     *
+     * @return string
+     *
+     * @example
+     * ```php
+     * Request::path(); // '/panel/notas'
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/routes.html#request
      */
     public static function path(): string
     {
@@ -113,32 +173,71 @@ class Request
 
     /**
      * Request URI including the query string.
+     *
+     * @return string
+     *
+     * @link https://seip25.github.io/LilaPHP/routes.html#request
      */
     public static function uri(): string
     {
         return (string) ($_SERVER['REQUEST_URI'] ?? '/');
     }
 
+    /**
+     * True for GET requests.
+     *
+     * @return bool
+     *
+     * @link https://seip25.github.io/LilaPHP/routes.html#request
+     */
     public static function isGet(): bool
     {
         return self::getMethod() === 'GET';
     }
 
+    /**
+     * True for POST requests.
+     *
+     * @return bool
+     *
+     * @link https://seip25.github.io/LilaPHP/routes.html#request
+     */
     public static function isPost(): bool
     {
         return self::getMethod() === 'POST';
     }
 
+    /**
+     * True for PUT requests.
+     *
+     * @return bool
+     *
+     * @link https://seip25.github.io/LilaPHP/routes.html#request
+     */
     public static function isPut(): bool
     {
         return self::getMethod() === 'PUT';
     }
 
+    /**
+     * True for DELETE requests.
+     *
+     * @return bool
+     *
+     * @link https://seip25.github.io/LilaPHP/routes.html#request
+     */
     public static function isDelete(): bool
     {
         return self::getMethod() === 'DELETE';
     }
 
+    /**
+     * True for PATCH requests.
+     *
+     * @return bool
+     *
+     * @link https://seip25.github.io/LilaPHP/routes.html#request
+     */
     public static function isPatch(): bool
     {
         return self::getMethod() === 'PATCH';
@@ -146,6 +245,10 @@ class Request
 
     /**
      * Safe (read-only) methods do not require CSRF tokens.
+     *
+     * @return bool
+     *
+     * @link https://seip25.github.io/LilaPHP/routes.html#request
      */
     public static function isSafeMethod(): bool
     {
@@ -158,6 +261,10 @@ class Request
 
     /**
      * True for requests sent by bluebird-client.js (SPA navigation, forms, actions).
+     *
+     * @return bool
+     *
+     * @link https://seip25.github.io/LilaPHP/frontend.html#protocolo
      */
     public static function isBluebird(): bool
     {
@@ -166,6 +273,10 @@ class Request
 
     /**
      * True when the client asks only for the page fragment (no layout).
+     *
+     * @return bool
+     *
+     * @link https://seip25.github.io/LilaPHP/frontend.html#protocolo
      */
     public static function isPartial(): bool
     {
@@ -174,6 +285,10 @@ class Request
 
     /**
      * True for hover/viewport prefetch requests.
+     *
+     * @return bool
+     *
+     * @link https://seip25.github.io/LilaPHP/frontend.html#protocolo
      */
     public static function isPrefetch(): bool
     {
@@ -182,6 +297,10 @@ class Request
 
     /**
      * Layout currently mounted in the browser (sent by the client on navigation).
+     *
+     * @return string|null
+     *
+     * @link https://seip25.github.io/LilaPHP/frontend.html#protocolo
      */
     public static function clientLayout(): ?string
     {
@@ -191,6 +310,10 @@ class Request
 
     /**
      * Server action requested (header `X-Bluebird-Action` or form field `_action`).
+     *
+     * @return string|null
+     *
+     * @link https://seip25.github.io/LilaPHP/pages.html#action
      */
     public static function actionName(): ?string
     {
@@ -203,6 +326,10 @@ class Request
 
     /**
      * True when the client expects JSON (fetch/XHR, Accept header or Bluebird action).
+     *
+     * @return bool
+     *
+     * @link https://seip25.github.io/LilaPHP/routes.html#request
      */
     public static function wantsJson(): bool
     {
@@ -224,6 +351,13 @@ class Request
      * Parsed JSON body (memoized per request).
      *
      * @return array<string, mixed>
+     *
+     * @example
+     * ```php
+     * $total = Request::json()['total'] ?? 0;
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/routes.html#request
      */
     public static function json(): array
     {
@@ -247,6 +381,17 @@ class Request
 
     /**
      * Input value from JSON body, POST or query string (in that order).
+     *
+     * @param string $key Field name.
+     * @param mixed $default Returned when it is missing.
+     * @return mixed
+     *
+     * @example
+     * ```php
+     * Request::input('email');
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/routes.html#request
      */
     public static function input(string $key, mixed $default = null): mixed
     {
@@ -262,6 +407,17 @@ class Request
 
     /**
      * Query string value.
+     *
+     * @param string $key Field name.
+     * @param mixed $default Returned when it is missing.
+     * @return mixed
+     *
+     * @example
+     * ```php
+     * $page = (int) Request::query('page', 1);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/routes.html#request
      */
     public static function query(string $key, mixed $default = null): mixed
     {
@@ -272,6 +428,8 @@ class Request
      * All input merged (query < POST < JSON). Internal fields (`_csrf`, `_action`, `_method`) are removed.
      *
      * @return array<string, mixed>
+     *
+     * @link https://seip25.github.io/LilaPHP/routes.html#request
      */
     public static function all(): array
     {
@@ -283,8 +441,15 @@ class Request
     /**
      * Only the given keys from the input.
      *
-     * @param array<int, string> $keys
+     * @param array<int, string> $keys Field names.
      * @return array<string, mixed>
+     *
+     * @example
+     * ```php
+     * DB::insert('clients', Request::only(['name', 'email']));
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/routes.html#request
      */
     public static function only(array $keys): array
     {
@@ -294,6 +459,16 @@ class Request
 
     /**
      * Uploaded file array or null.
+     *
+     * @param string $key Field name.
+     * @return array|null
+     *
+     * @example
+     * ```php
+     * $file = Request::file('comprobante') ?? fail('Elegí un archivo');
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/reference.html#uploads
      */
     public static function file(string $key): ?array
     {
@@ -305,6 +480,8 @@ class Request
      * All request headers (normalized names, memoized).
      *
      * @return array<string, string>
+     *
+     * @link https://seip25.github.io/LilaPHP/routes.html#request
      */
     public static function headers(): array
     {
@@ -327,6 +504,20 @@ class Request
         return self::$headers = $headers;
     }
 
+    /**
+     * One request header (case-insensitive).
+     *
+     * @param string $key Field name.
+     * @param string|null $default Returned when it is missing.
+     * @return string|null
+     *
+     * @example
+     * ```php
+     * Request::header('X-Signature');
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/routes.html#request
+     */
     public static function header(string $key, ?string $default = null): ?string
     {
         $serverKey = 'HTTP_' . strtoupper(str_replace('-', '_', $key));
@@ -341,6 +532,18 @@ class Request
         return $default;
     }
 
+    /**
+     * Token of the `Authorization: Bearer` header, or null.
+     *
+     * @return string|null
+     *
+     * @example
+     * ```php
+     * $claims = Jwt::decode(Request::bearerToken() ?? '');
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/security.html#api-keys
+     */
     public static function bearerToken(): ?string
     {
         $header = self::header('Authorization') ?? (string) ($_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? '');
@@ -353,6 +556,15 @@ class Request
     /**
      * Client IP. `X-Forwarded-For` is trusted only when the direct peer is a trusted proxy
      * (TRUSTED_PROXIES, default 127.0.0.1 / ::1 = your local Nginx).
+     *
+     * @return string
+     *
+     * @example
+     * ```php
+     * Request::ip();
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/routes.html#request
      */
     public static function ip(): string
     {
@@ -377,6 +589,10 @@ class Request
 
     /**
      * Returns the client User-Agent header (empty string when absent).
+     *
+     * @return string
+     *
+     * @link https://seip25.github.io/LilaPHP/routes.html#request
      */
     public static function userAgent(): string
     {
@@ -385,6 +601,10 @@ class Request
 
     /**
      * True when the request reached the app through HTTPS (directly or via a trusted proxy).
+     *
+     * @return bool
+     *
+     * @link https://seip25.github.io/LilaPHP/routes.html#request
      */
     public static function isSecure(): bool
     {
@@ -397,6 +617,11 @@ class Request
         return false;
     }
 
+    /**
+     * True when the direct peer is in TRUSTED_PROXIES.
+     *
+     * @return bool
+     */
     private static function fromTrustedProxy(): bool
     {
         $remote = (string) ($_SERVER['REMOTE_ADDR'] ?? '');
@@ -406,6 +631,15 @@ class Request
 
     /**
      * Ends the request with 405 unless the method is allowed.
+     *
+     * @param string ...$allowedMethods Accepted verbs.
+     *
+     * @example
+     * ```php
+     * Request::assertMethod('POST');
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/routes.html#request
      */
     public static function assertMethod(string ...$allowedMethods): void
     {
@@ -430,6 +664,16 @@ class Request
      *   Request::POST(['csrf' => false], [Auth::class], fn () => ...);
      *
      * Handler return values: array/object → JSON, string → HTML, null → whatever was echoed.
+     *
+     * @param string $method HTTP verb.
+     * @param mixed ...$args [options], [middlewares], handler (the first two are optional).
+     *
+     * @example
+     * ```php
+     * Request::route('GET', ['cache' => 60], fn () => DB::fetchAll('SELECT * FROM products'));
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/routes.html#verbos
      */
     public static function route(string $method, mixed ...$args): void
     {
@@ -466,7 +710,13 @@ class Request
         $driver = (string) ($options['driver'] ?? Config::$CACHE_DRIVER);
 
         if ($ttl !== null && in_array($current, ['GET', 'HEAD'], true)) {
-            $cacheKey = 'route:' . md5(self::uri() . '|' . (self::isPartial() ? 'p' : '') . (empty($options['by_session']) ? '' : '|' . (self::bearerToken() ?? Session::id())));
+            // `by_session` => true: one copy per session/token. Omitted: one per signed-in user or token. false: shared by everyone.
+            $identity = match ($options['by_session'] ?? null) {
+                null => self::bearerToken() ?? (string) ($_SERVER['HTTP_X_API_KEY'] ?? (Auth::check() ? 'u:' . Auth::id() : '')),
+                false => '',
+                default => self::bearerToken() ?? Session::id(),
+            };
+            $cacheKey = 'route:' . md5(self::uri() . '|' . (self::isPartial() ? 'p' : '') . '|' . $identity);
             $cached = Cache::get($cacheKey, null, $driver);
             if (is_array($cached) && isset($cached['body'])) {
                 Response::send((string) $cached['body'], (int) ($cached['status'] ?? 200), ((array) ($cached['headers'] ?? [])) + ['X-Lila-Cache' => 'HIT']);
@@ -496,6 +746,7 @@ class Request
 
     /**
      * @param array<string, mixed> $options
+     * @return int|null
      */
     private static function cacheTtl(array $options): ?int
     {
@@ -509,36 +760,113 @@ class Request
         return (int) ($options['cache_ttl'] ?? $options['ttl'] ?? 60);
     }
 
+    /**
+     * Handler for GET. Arrays are sent as JSON and strings as HTML.
+     *
+     * @param mixed ...$args [options], [middlewares], handler (the first two are optional).
+     *
+     * @example
+     * ```php
+     * Request::GET(['cache' => 60], fn () => DB::fetchAll('SELECT * FROM products'));
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/routes.html#verbos
+     */
     public static function GET(mixed ...$args): void
     {
         self::route('GET', ...$args);
     }
 
+    /**
+     * Handler for POST. Arrays are sent as JSON and strings as HTML.
+     *
+     * @param mixed ...$args [options], [middlewares], handler (the first two are optional).
+     *
+     * @example
+     * ```php
+     * Request::POST([Middleware\Auth::class], function () {
+     *     $data = Validate::assert(Request::all(), ['name' => 'required']);
+     *     return ['id' => DB::insert('products', $data)];
+     * });
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/routes.html#verbos
+     */
     public static function POST(mixed ...$args): void
     {
         self::route('POST', ...$args);
     }
 
+    /**
+     * Handler for PUT.
+     *
+     * @param mixed ...$args [options], [middlewares], handler (the first two are optional).
+     *
+     * @example
+     * ```php
+     * Request::PUT(fn () => ['updated' => DB::update('products', Request::only(['name']), 'id = ?', [param('id')])]);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/routes.html#verbos
+     */
     public static function PUT(mixed ...$args): void
     {
         self::route('PUT', ...$args);
     }
 
+    /**
+     * Handler for DELETE.
+     *
+     * @param mixed ...$args [options], [middlewares], handler (the first two are optional).
+     *
+     * @example
+     * ```php
+     * Request::DELETE(fn () => ['deleted' => DB::delete('products', 'id = ?', [param('id')])]);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/routes.html#verbos
+     */
     public static function DELETE(mixed ...$args): void
     {
         self::route('DELETE', ...$args);
     }
 
+    /**
+     * Handler for PATCH.
+     *
+     * @param mixed ...$args [options], [middlewares], handler (the first two are optional).
+     *
+     * @example
+     * ```php
+     * Request::PATCH(fn () => ['updated' => DB::update('products', Request::only(['price']), 'id = ?', [param('id')])]);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/routes.html#verbos
+     */
     public static function PATCH(mixed ...$args): void
     {
         self::route('PATCH', ...$args);
     }
 
+    /**
+     * Handler for OPTIONS (CORS preflight is answered by the framework).
+     *
+     * @param mixed ...$args [options], [middlewares], handler (the first two are optional).
+     *
+     * @link https://seip25.github.io/LilaPHP/routes.html#cors
+     */
     public static function OPTIONS(mixed ...$args): void
     {
         self::route('OPTIONS', ...$args);
     }
 
+    /**
+     * Handler for HEAD.
+     *
+     * @param mixed ...$args [options], [middlewares], handler (the first two are optional).
+     *
+     * @link https://seip25.github.io/LilaPHP/routes.html#verbos
+     */
     public static function HEAD(mixed ...$args): void
     {
         self::route('HEAD', ...$args);
@@ -547,7 +875,15 @@ class Request
     /**
      * Handler for several verbs: `Request::match(['GET', 'POST'], fn () => ...)`.
      *
-     * @param array<int, string> $methods
+     * @param array<int, string> $methods Verbs.
+     * @param mixed ...$args [options], [middlewares], handler (the first two are optional).
+     *
+     * @example
+     * ```php
+     * Request::match(['GET', 'POST'], fn () => ['ok' => true]);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/routes.html#verbos
      */
     public static function match(array $methods, mixed ...$args): void
     {
@@ -558,18 +894,36 @@ class Request
 
     /**
      * Handler for any verb.
+     *
+     * @param mixed ...$args [options], [middlewares], handler (the first two are optional).
+     *
+     * @example
+     * ```php
+     * Request::any(fn () => ['method' => Request::method()]);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/routes.html#verbos
      */
     public static function any(mixed ...$args): void
     {
         self::route(self::getMethod(), ...$args);
     }
 
+    /**
+     * Handler for any other verb, by its name.
+     *
+     * @param string $name Verb.
+     * @param array $arguments Same arguments as route().
+     *
+     * @link https://seip25.github.io/LilaPHP/routes.html#request
+     */
     public static function __callStatic(string $name, array $arguments): void
     {
         self::route($name, ...$arguments);
     }
 
     /**
+     * @param array $args [options], [middlewares], handler (the first two are optional).
      * @return array{0: array<string, mixed>, 1: array<int, mixed>, 2: callable}
      */
     private static function parseRouteArgs(array $args): array
@@ -607,6 +961,11 @@ class Request
     /**
      * Executes one middleware. Supports callables, class names and objects exposing
      * `handle()`, `process()` or `__invoke()`. Returning `false` denies the request (403).
+     *
+     * @param mixed $middleware Callable, class name or object.
+     * @return bool false when the request was denied.
+     *
+     * @link https://seip25.github.io/LilaPHP/security.html#middleware
      */
     public static function executeMiddleware(mixed $middleware): bool
     {

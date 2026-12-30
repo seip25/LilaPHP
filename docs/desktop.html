@@ -89,7 +89,7 @@ Ventana Tauri (WebView2 en Windows / WebKit en macOS-Linux; instalador de ~25–
             └─ DATA_DIR = carpeta de datos del usuario (%APPDATA%\com.tu.app\data\)
 </textarea></div>
 
-<h2>Paso a paso en Windows</h2>
+<h2 id="windows">Paso a paso en Windows</h2>
 <p>Probado en Windows 11: <code>cargo tauri dev</code> abre la app y <code>cargo tauri build</code> genera un <code>.msi</code> (~39 MB) y un instalador <code>.exe</code> (~26 MB), con PHP incluido.</p>
 <ol class="steps">
   <li>
@@ -144,7 +144,7 @@ cargo tauri build
 
 <div class="callout"><strong>Cada vez que cambies código PHP</strong><p>Volvé a correr <code>php cli.php desktop:build --prepare</code> antes de <code>cargo tauri dev</code> o <code>cargo tauri build</code>: la app usa la copia de <code>build/app</code>.</p></div>
 
-<h3>Problemas comunes</h3>
+<h3 id="problemas">Problemas comunes</h3>
 <table>
   <tr><th>Síntoma</th><th>Solución</th></tr>
   <tr><td><code>cargo</code> no se reconoce</td><td>Recargá el PATH (comando del paso 1) o abrí una terminal nueva</td></tr>
@@ -153,7 +153,7 @@ cargo tauri build
   <tr><td>Error "Class PDO not found"</td><td>Falta el <code>php.ini</code>: corré <code>desktop:build --prepare</code> de nuevo</td></tr>
 </table>
 
-<h2>macOS y Linux</h2>
+<h2 id="macos-linux">macOS y Linux</h2>
 <p>El mismo proceso, con un PHP estático de <a href="https://static-php.dev">static-php-cli</a> como sidecar (un solo archivo), guardado con el "target triple" de Rust (lo ves con <code>rustc -vV</code>, línea <code>host:</code>):</p>
 <table>
   <tr><th>Sistema</th><th>Archivo</th></tr>
@@ -168,7 +168,7 @@ cargo tauri dev        # o: cargo tauri build  (.deb / .AppImage en Linux, .dmg 
 </textarea></div>
 <p>En Linux, Tauri necesita las librerías de WebKitGTK (Ubuntu/Debian: <code>sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev</code>). Si están la carpeta portable y el binario estático, se usa la carpeta portable.</p>
 
-<h2>Seguridad del servidor local</h2>
+<h2 id="seguridad-local">Seguridad del servidor local</h2>
 <p>Un servidor en <code>127.0.0.1</code> es accesible por cualquier programa de la máquina y, vía DNS rebinding, por sitios web. Por eso, en <code>APP_MODE=desktop</code>:</p>
 <ul>
   <li>El puerto es aleatorio en cada arranque.</li>
@@ -178,7 +178,7 @@ cargo tauri dev        # o: cargo tauri build  (.deb / .AppImage en Linux, .dmg 
   <li>CSRF y el resto de protecciones siguen activas.</li>
 </ul>
 
-<h2>Detectar el modo en tu código</h2>
+<h2 id="detectar-modo">Detectar el modo en tu código</h2>
 <div class="code" data-lang="php"><textarea>
 if (Core\Config::isDesktop()) {
     // ocultar "Cerrar sesión", usuario único, rutas de archivos locales...
@@ -186,7 +186,7 @@ if (Core\Config::isDesktop()) {
 $backups = storage_path('backups');   // siempre dentro de DATA_DIR
 </textarea></div>
 
-<h2>Online + offline: sincronización</h2>
+<h2 id="sincronizacion">Online + offline: sincronización</h2>
 <p>Si la app de escritorio también habla con tu servidor web (por ejemplo para respaldar o compartir datos), algunas reglas que evitan problemas, sobre todo en contabilidad:</p>
 <ul>
   <li><strong>Versioná la API</strong> (<code>/v1/...</code>, <code>/v2/...</code>): siempre va a haber instalaciones sin actualizar.</li>
@@ -196,7 +196,7 @@ $backups = storage_path('backups');   // siempre dentro de DATA_DIR
   <li>Una tabla <code>sync_queue</code> local + <code>Core\Task</code> con <code>QUEUE_DRIVER=database</code> para enviar cuando vuelve la conexión.</li>
 </ul>
 
-<h2>Binario único (FrankenPHP embed)</h2>
+<h2 id="binario-unico">Binario único (FrankenPHP embed)</h2>
 <p>Para distribuir un servidor completo en un solo archivo (runtime PHP + tu app + assets), por ejemplo para instalar en un cliente sin PHP:</p>
 <div class="code" data-lang="bash"><textarea>
 php cli.php build:binary          # prepara build/app y muestra los comandos
@@ -209,7 +209,7 @@ DATA_DIR=./datos ./build/mi-app php-server --root public/ --listen 127.0.0.1:800
 <div class="callout warn"><strong>A tener en cuenta</strong>
 <p>El builder estático de FrankenPHP genera binarios para Linux y macOS. Para Windows usá el camino de escritorio con PHP de static-php-cli. Dentro del binario la app es de solo lectura: definí siempre <code>DATA_DIR</code>. El <code>.env</code> queda embebido; para distribuir a terceros sacá los secretos y pasalos como variables de entorno.</p></div>
 
-<h2>Alternativas</h2>
+<h2 id="alternativas">Alternativas</h2>
 <table>
   <tr><th>Opción</th><th>Cuándo</th></tr>
   <tr><td>Tauri + PHP (portable o estático)</td><td>Instalador liviano, misma lógica PHP, offline</td></tr>

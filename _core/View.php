@@ -18,10 +18,11 @@ namespace Core;
  *   - partial        → `X-Bluebird-Partial: 1`: only the page fragment
  *
  * A layout must print `$head` inside <head>, `$bodyAttrs` on <body> and `$outlet` where the page goes.
+ *
+ * @link https://seip25.github.io/LilaPHP/pages.html#layouts
  */
 class View
 {
-    public const CSRF_PLACEHOLDER = '%%LILA_CSRF_TOKEN%%';
     public const FLASH_PLACEHOLDER = '<!--lila:flash-->';
 
     /** When true, CSRF tokens are rendered as placeholders (page output will be cached). */
@@ -29,11 +30,23 @@ class View
     /** @var array<string, string> */
     private static array $assetVersions = [];
 
+    /**
+     * Clears the per-request state (called by App on every request).
+     *
+     * @link https://seip25.github.io/LilaPHP/pages.html#layouts
+     */
     public static function reset(): void
     {
         self::$cacheMode = false;
     }
 
+    /**
+     * While on, the HTML carries placeholders instead of the CSRF token and toasts.
+     *
+     * @param bool $on true while a cached page is being rendered.
+     *
+     * @link https://seip25.github.io/LilaPHP/pages.html#layouts
+     */
     public static function setCacheMode(bool $on): void
     {
         self::$cacheMode = $on;
@@ -49,8 +62,17 @@ class View
      * Options: title, description, keywords, canonical, image, jsonLD, robots, layout (string|false),
      * cache (seconds), userKey, status. Any key is also available in the layout as `$meta[key]`.
      *
-     * @param array<string, mixed> $data
-     * @param array<string, mixed> $options
+     * @param string $viewName Template in app/views/.
+     * @param array<string, mixed> $data Variables of the template.
+     * @param array<string, mixed> $options Metadata, see page().
+     * @return never
+     *
+     * @example
+     * ```php
+     * View::render('informe', ['rows' => $rows], ['title' => 'Informe', 'layout' => 'admin']);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/pages.html#layouts
      */
     public static function render(string $viewName, array $data = [], array $options = []): never
     {
@@ -66,7 +88,17 @@ class View
      *
      * Inside the component, props are local variables and `$slot` holds inner content.
      *
-     * @param array<string, mixed> $props
+     * @param string $name Name without .php.
+     * @param array<string, mixed> $props Variables of the component.
+     * @param callable|string|null $slot HTML, or a function that prints it.
+     * @return string
+     *
+     * @example
+     * ```php
+     * echo View::component('feature', ['title' => 'Rápido', 'text' => '...']);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/pages.html#componentes
      */
     public static function component(string $name, array $props = [], string|callable|null $slot = null): string
     {
@@ -90,7 +122,15 @@ class View
         throw new \RuntimeException("Component `{$name}` not found in app/components/.");
     }
 
-    /** Alias of component() (backward compatibility). */
+    /**
+     * Alias of component() (backward compatibility).
+     *
+     * @param string $name Name without .php.
+     * @param array $data Variables of the template.
+     * @return string
+     *
+     * @link https://seip25.github.io/LilaPHP/pages.html#layouts
+     */
     public static function partial(string $name, array $data = []): string
     {
         return self::component($name, $data);
@@ -98,6 +138,12 @@ class View
 
     /**
      * Returns HTML from a string or closure (kept for heredoc-style templates).
+     *
+     * @param callable|string $htmlOrCallable HTML, or a function that prints it.
+     * @param array $options Metadata, see page().
+     * @return string
+     *
+     * @link https://seip25.github.io/LilaPHP/pages.html#layouts
      */
     public static function html(string|callable $htmlOrCallable, array $options = []): string
     {
@@ -106,6 +152,12 @@ class View
 
     /**
      * Wraps the page content with the right document shape and sends it.
+     *
+     * @param string $content HTML of the page, without layout.
+     * @param int $status HTTP status.
+     * @return never
+     *
+     * @link https://seip25.github.io/LilaPHP/pages.html#layouts
      */
     public static function sendPage(string $content, int $status = 200): never
     {
@@ -124,7 +176,7 @@ class View
             }
         } else {
             $head = self::head($meta);
-            $bodyAttrs = 'data-layout="' . self::escape($layout) . '" data-ui-theme="' . self::escape(self::themeName()) . '" data-accent="' . self::escape(self::accent()) . '"';
+            $bodyAttrs = 'data-layout="' . self::escape($layout) . '" data-ui-theme="' . self::escape(self::themeName()) . '" data-ui-framework="' . self::framework() . '" data-accent="' . self::escape(self::accent()) . '"';
             $outlet = '<div data-bb-outlet>' . $flash . $content . '</div>';
 
             if (Request::isBluebird() && Request::clientLayout() === $layout) {
@@ -150,6 +202,13 @@ class View
 
     /**
      * Sends rendered (possibly cached) HTML after injecting per-request values.
+     *
+     * @param string $html HTML.
+     * @param int $status HTTP status.
+     * @param bool $cacheHit true when it came from the page cache.
+     * @return never
+     *
+     * @link https://seip25.github.io/LilaPHP/pages.html#layouts
      */
     public static function sendHtml(string $html, int $status = 200, bool $cacheHit = false): never
     {
@@ -165,11 +224,17 @@ class View
 
     /**
      * Replaces per-request placeholders (CSRF token, flash toasts).
+     *
+     * @param string $html HTML.
+     * @return string
+     *
+     * @link https://seip25.github.io/LilaPHP/pages.html#layouts
      */
     public static function finalize(string $html): string
     {
-        if (str_contains($html, self::CSRF_PLACEHOLDER)) {
-            $html = str_replace(self::CSRF_PLACEHOLDER, self::escape(Security::getCsrfToken()), $html);
+        $placeholder = self::csrfPlaceholder();
+        if (str_contains($html, $placeholder)) {
+            $html = str_replace($placeholder, self::escape(Security::getCsrfToken()), $html);
         }
 
         // One-shot marker after login/logout: the client clears prefetched pages in every tab.
@@ -193,7 +258,11 @@ class View
     /**
      * Builds SEO <head> tags from page metadata.
      *
-     * @param array<string, mixed> $meta
+     * @param array<string, mixed> $meta Metadata, see page().
+     * @param bool $minimal Only the tags that change on SPA navigation.
+     * @return string
+     *
+     * @link https://seip25.github.io/LilaPHP/pages.html#page
      */
     public static function head(array $meta, bool $minimal = false): string
     {
@@ -258,15 +327,34 @@ class View
     }
 
     /**
+     * Marker stored in cached pages instead of the CSRF token. It derives from APP_KEY so nobody can guess it:
+     * with a public constant, a comment containing it would be replaced by the token of whoever reads the page.
+     *
+     * @return string
+     */
+    private static function csrfPlaceholder(): string
+    {
+        return '%%LILA_CSRF_' . substr(hash_hmac('sha256', 'csrf-placeholder|' . Config::$DIR_PROJECT, Config::$APP_KEY), 0, 32) . '%%';
+    }
+
+    /**
      * CSRF token for HTML output (placeholder when the page is going to be cached).
+     *
+     * @return string
+     *
+     * @link https://seip25.github.io/LilaPHP/security.html#csrf
      */
     public static function csrfValue(): string
     {
-        return self::$cacheMode ? self::CSRF_PLACEHOLDER : self::escape(Security::getCsrfToken());
+        return self::$cacheMode ? self::csrfPlaceholder() : self::escape(Security::getCsrfToken());
     }
 
     /**
      * Hidden CSRF input for forms.
+     *
+     * @return string
+     *
+     * @link https://seip25.github.io/LilaPHP/security.html#csrf
      */
     public static function csrfField(): string
     {
@@ -276,6 +364,16 @@ class View
     /**
      * Cache-busted public asset URL (`/css/app.css?v=1a2b3c`). Version = file mtime + size,
      * memoized per process, so no file hashing happens on each request.
+     *
+     * @param string $path Path inside public/.
+     * @return string
+     *
+     * @example
+     * ```php
+     * View::asset('/css/app.css');
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/pages.html#layouts
      */
     public static function asset(string $path): string
     {
@@ -291,20 +389,73 @@ class View
         return self::$assetVersions[$clean] = $url;
     }
 
-    /** Active UI theme (`UI_THEME`): material (default) or shadcn. */
+    /**
+     * Cookie written by <x-theme-switch>: `theme|accent|framework|<theme of .env when it was picked>`. Only read in
+     * development, and ignored as soon as the theme of .env changes.
+     */
+    public const THEME_COOKIE = 'lila_theme';
+
+    /**
+     * Theme of this request: the one from .env or, in development, the one picked with <x-theme-switch>.
+     *
+     * @return array{0: string, 1: string, 2: string} [framework, theme, accent]
+     */
+    private static function activeTheme(): array
+    {
+        $configured = Config::resolveTheme(Config::$UI_THEME, Config::$UI_ACCENT, Config::$UI_FRAMEWORK);
+        $picked = Config::isDev() ? ($_COOKIE[self::THEME_COOKIE] ?? null) : null;
+        if (is_string($picked) && $picked !== '') {
+            [$theme, $accent, $framework, $base] = array_pad(explode('|', $picked, 4), 4, '');
+            if ($base === implode('-', $configured)) {
+                return Config::resolveTheme($theme, $accent, $framework);
+            }
+        }
+        return $configured;
+    }
+
+    /**
+     * CSS framework in use (`UI_FRAMEWORK`): tailwind (default) or bootstrap.
+     *
+     * @return string
+     *
+     * @link https://seip25.github.io/LilaPHP/components.html#temas-clases
+     */
+    public static function framework(): string
+    {
+        return self::activeTheme()[0];
+    }
+
+    /**
+     * Active UI theme (`UI_THEME`): lila (default), shadcn, material or bootstrap.
+     *
+     * @return string
+     *
+     * @link https://seip25.github.io/LilaPHP/components.html#temas-clases
+     */
     public static function themeName(): string
     {
-        return in_array(Config::$UI_THEME, Config::UI_THEMES, true) ? Config::$UI_THEME : 'material';
+        return self::activeTheme()[1];
     }
 
-    /** Palette of the active theme (`UI_ACCENT`), applied as `data-accent` on <body>; every palette ships in the CSS. */
+    /**
+     * Palette of the active theme (`UI_ACCENT`), applied as `data-accent` on <body>; every palette ships in the CSS.
+     *
+     * @return string
+     *
+     * @link https://seip25.github.io/LilaPHP/components.html#temas-clases
+     */
     public static function accent(): string
     {
-        $accents = Config::UI_THEME_ACCENTS[self::themeName()];
-        return in_array(Config::$UI_ACCENT, $accents, true) ? Config::$UI_ACCENT : $accents[0];
+        return self::activeTheme()[2];
     }
 
-    /** True when `UI_ICONS=material`: icon() / <x-icon> print Material Icons ligatures. */
+    /**
+     * True when `UI_ICONS=material`: icon() / <x-icon> print Material Icons ligatures.
+     *
+     * @return bool
+     *
+     * @link https://seip25.github.io/LilaPHP/components.html#iconos
+     */
     public static function iconsEnabled(): bool
     {
         return Config::$UI_ICONS === 'material';
@@ -312,16 +463,30 @@ class View
 
     /**
      * Web fonts of the theme:
-     * - Roboto for material (Google Fonts, with system fallback). Skipped in desktop mode (offline) and with `UI_FONT_CDN=false`.
+     * - Inter for lila and shadcn, Roboto for material (Google Fonts, with system fallback). Skipped in desktop mode
+     *   (offline) and with `UI_FONT_CDN=false`. `public/fonts/inter.woff2` or `roboto.woff2` (variable) win if they exist.
      * - Material Icons when `UI_ICONS=material`: served locally from `public/fonts/material-icons.woff2` if that file
      *   exists (works offline, e.g. desktop builds), otherwise from Google Fonts unless `UI_FONT_CDN=false`.
+     *
+     * @return string
+     *
+     * @link https://seip25.github.io/LilaPHP/components.html#temas-clases
      */
     public static function themeFonts(): string
     {
         $cdn = filter_var(env('UI_FONT_CDN', true), FILTER_VALIDATE_BOOL);
         $out = '';
-        if (self::themeName() === 'material' && !Config::isDesktop() && $cdn) {
-            $out .= '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&display=swap">';
+        [$family, $weights] = match (self::themeName()) {
+            'material' => ['Roboto', '300;400;500;700'],
+            'bootstrap' => ['', ''], // plain Bootstrap uses the system font
+            default => ['Inter', '400..800'],
+        };
+        $local = '/fonts/' . strtolower($family) . '.woff2';
+        if ($family !== '' && is_file(Config::$DIR_PUBLIC . $local)) {
+            $out .= '<style>@font-face{font-family:"' . $family . '";font-style:normal;font-weight:100 900;font-display:swap;'
+                . 'src:url("' . self::escape(self::asset($local)) . '") format("woff2")}</style>';
+        } elseif ($family !== '' && !Config::isDesktop() && $cdn) {
+            $out .= '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=' . $family . ':wght@' . $weights . '&amp;display=swap">';
         }
         if (self::iconsEnabled()) {
             if (is_file(Config::$DIR_PUBLIC . '/fonts/material-icons.woff2')) {
@@ -338,6 +503,14 @@ class View
         return $out;
     }
 
+    /**
+     * Path of the CSS of a theme inside the framework.
+     *
+     * @param string|null $theme Theme. Default: the active one.
+     * @return string|null
+     *
+     * @link https://seip25.github.io/LilaPHP/components.html#temas-clases
+     */
     public static function themeCssPath(?string $theme = null): ?string
     {
         $name = $theme ?? self::themeName();
@@ -346,39 +519,203 @@ class View
     }
 
     /**
-     * Tailwind tags for layouts.
+     * Applies the saved light/dark mode before the first paint, for Tailwind (`.dark`, `data-theme`) and Bootstrap
+     * (`data-bs-theme`). Without a saved choice it keeps what <html> says.
+     *
+     * @return string
+     */
+    private static function colorModeScript(): string
+    {
+        return '<script>(()=>{const h=document.documentElement;let t=null;try{t=localStorage.getItem("bluebird-theme")}catch(e){}'
+            . 'if(t!=="dark"&&t!=="light")t=h.dataset.theme||(h.classList.contains("dark")?"dark":"light");'
+            . 'h.classList.toggle("dark",t==="dark");h.dataset.theme=h.dataset.bsTheme=t})()</script>';
+    }
+
+    /** Bootstrap files: URL on the CDN, local copy used instead when it exists in public/, and integrity hash. */
+    private const BOOTSTRAP_ASSETS = [
+        'bootstrap' => [
+            ['bootstrap@5.3.3/dist/css/bootstrap.min.css', '/css/bootstrap.min.css', 'QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH'],
+            ['bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js', '/js/bootstrap.bundle.min.js', 'YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz'],
+        ],
+        'material' => [
+            ['@seip/bootstrap-material@1.0.1/dist/mdl-bootstrap.min.css', '/css/mdl-bootstrap.min.css', 'eS1cxva2UWymdWWaGJpp0q6maxM8R+Ib2X8jTtedUPNrBSjtDTtF3WR3xgCMQBCO'],
+            ['@seip/bootstrap-material@1.0.1/dist/mdl-bootstrap.min.js', '/js/mdl-bootstrap.min.js', 'HZy9gTIne26cwjdfRoBe/sAeg7oEGwmqwl27Y0HlWVodxHN++NTrCTP9BcPAn7i5'],
+        ],
+    ];
+
+    /**
+     * Bootstrap files: local copy in public/ when it exists, else the CDN.
+     *
+     * @param string $theme Theme. Default: the active one.
+     * @return string
+     */
+    private static function bootstrapTags(string $theme): string
+    {
+        $css = $js = '';
+        foreach (array_merge(self::BOOTSTRAP_ASSETS['bootstrap'], $theme === 'material' ? self::BOOTSTRAP_ASSETS['material'] : []) as [$cdn, $local, $hash]) {
+            $isLocal = is_file(Config::$DIR_PUBLIC . $local);
+            $url = self::escape($isLocal ? self::asset($local) : 'https://cdn.jsdelivr.net/npm/' . $cdn);
+            $integrity = $isLocal ? '' : ' integrity="sha384-' . $hash . '" crossorigin="anonymous"';
+            if (str_ends_with($local, '.css')) {
+                $css .= '<link rel="stylesheet" href="' . $url . '"' . $integrity . '>';
+            } else {
+                $js .= '<script src="' . $url . '"' . $integrity . ' defer data-persist="true"></script>';
+            }
+        }
+        return $css . $js;
+    }
+
+    /**
+     * CSS added on top of Bootstrap: material palettes, the bridge for LilaPHP classes and the few utilities it uses.
+     *
+     * @param string|null $theme Theme. Default: the active one.
+     * @return string
+     *
+     * @link https://seip25.github.io/LilaPHP/components.html#bootstrap
+     */
+    public static function bootstrapCss(?string $theme = null): string
+    {
+        $dir = Config::$DIR_CORE . '/assets/themes/';
+        $css = (string) file_get_contents($dir . 'bootstrap.css') . "\n" . (string) file_get_contents($dir . 'bootstrap-utilities.css');
+        if (($theme ?? self::themeName()) === 'material') {
+            // Only its variables (everything before the Tailwind layers).
+            $css = explode("\n@layer", (string) file_get_contents($dir . 'material.css'), 2)[0] . "\n" . $css;
+        }
+        return $css;
+    }
+
+    /**
+     * User CSS: app/ui/assets/app.css or app/assets/app.css, without comments or build-only Tailwind directives.
+     *
+     * @return string
+     *
+     * @link https://seip25.github.io/LilaPHP/frontend.html#tailwind-temas
+     */
+    public static function userCss(): string
+    {
+        $uiCss = Config::$DIR_APP . '/ui/assets/app.css';
+        $source = is_file($uiCss) ? $uiCss : (Config::$DIR_APP . '/assets/app.css');
+        $css = is_file($source) ? (string) file_get_contents($source) : '';
+        return trim((string) preg_replace(['#/\*.*?\*/#s', '/^\s*@(import\s+["\']tailwindcss["\']|source\s).*$/m'], '', $css));
+    }
+
+    /**
+     * Every CSS/JS tag the active theme needs: put it inside <head> of the layout.
      *
      * Production with a compiled `public/css/app.css` (php cli.php css:build) → <link>.
-     * Otherwise → browser build `public/js/tailwind.js` + active core theme CSS + app.css inlined as text/tailwindcss.
+     * Otherwise → Tailwind: browser build `public/js/tailwind.js` + theme CSS + app.css. Bootstrap: Bootstrap 5.3 from
+     * `public/` or the CDN + theme CSS + app.css.
+     *
+     * @return string
+     *
+     * @example
+     * ```php
+     * <?= \Core\View::styles() ?>
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/frontend.html#tailwind-temas
+     */
+    public static function styles(): string
+    {
+        [$framework, $theme] = self::activeTheme();
+        $head = self::colorModeScript() . self::themeFonts();
+        $useCompiled = !Config::isDev() && self::hasCompiledCss();
+
+        if ($framework === 'bootstrap') {
+            return $head . self::bootstrapTags($theme) . ($useCompiled
+                ? '<link rel="stylesheet" href="' . self::escape(self::asset('/css/app.css')) . '">'
+                : "\n    <style>" . self::bootstrapCss($theme) . "\n" . self::userCss() . '</style>');
+        }
+        return $head . self::tailwindTags($theme, $useCompiled);
+    }
+
+    /**
+     * css:build signs the file with its theme: after changing UI_THEME without compiling again, the page falls back to
+     * the uncompiled styles instead of looking broken. Older files have no signature: their variables tell which theme they hold.
+     *
+     * @param string $file
+     * @param string $signature
+     * @return bool
+     */
+    private static function isCompiledFor(string $file, string $signature): bool
+    {
+        static $known = [];
+        $key = $file . '|' . (int) @filemtime($file);
+        if (!isset($known[$key])) {
+            $tail = (string) @file_get_contents($file, false, null, max(0, (int) @filesize($file) - 80));
+            if (preg_match('#/\*! lila-theme:([\w/]+) \*/\s*$#', $tail, $m)) {
+                $known = [$key => $m[1]];
+            } else {
+                // Compiled before themes were signed: only material and shadcn existed, and their variables tell which.
+                $css = (string) @file_get_contents($file);
+                $known = [$key => str_contains($css, '--mdl-') ? 'tailwind/material' : (str_contains($css, '--lila-') ? 'tailwind/shadcn' : '')];
+            }
+        }
+        // No signature and no theme variables: the project's own CSS, from when only material and shadcn existed.
+        return $known[$key] === $signature
+            || ($known[$key] === '' && in_array($signature, ['tailwind/material', 'tailwind/shadcn'], true));
+    }
+
+    /**
+     * True when public/css/app.css was compiled for the theme in use. Production ignores it otherwise.
+     *
+     * @return bool
+     *
+     * @link https://seip25.github.io/LilaPHP/frontend.html#tailwind-temas
+     */
+    public static function hasCompiledCss(): bool
+    {
+        $file = Config::$DIR_PUBLIC . '/css/app.css';
+        return is_file($file) && self::isCompiledFor($file, self::framework() . '/' . self::themeName());
+    }
+
+    /**
+     * Same as styles(); the name used by layouts written before 2.7.
+     *
+     * @return string
+     *
+     * @link https://seip25.github.io/LilaPHP/frontend.html#tailwind-temas
      */
     public static function tailwind(): string
     {
-        $fonts = self::themeFonts();
-        $compiled = Config::$DIR_PUBLIC . '/css/app.css';
-        if (!Config::isDev() && is_file($compiled)) {
-            return $fonts . '<link rel="stylesheet" href="' . self::escape(self::asset('/css/app.css')) . '">';
+        return self::styles();
+    }
+
+    /**
+     * Compiled CSS, or the browser build of Tailwind with the theme.
+     *
+     * @param string $theme Theme. Default: the active one.
+     * @param bool $useCompiled
+     * @return string
+     */
+    private static function tailwindTags(string $theme, bool $useCompiled): string
+    {
+        if ($useCompiled) {
+            return '<link rel="stylesheet" href="' . self::escape(self::asset('/css/app.css')) . '">';
         }
 
-        $theme = self::themeName();
         /** @var array<string, string> $inlineCache */
         static $inlineCache = [];
         if (!isset($inlineCache[$theme]) || Config::isDev()) {
             $themeFile = self::themeCssPath($theme);
             $themeCss = $themeFile !== null ? trim((string) file_get_contents($themeFile)) : '';
-
-            $uiCss = Config::$DIR_APP . '/ui/assets/app.css';
-            $source = is_file($uiCss) ? $uiCss : (Config::$DIR_APP . '/assets/app.css');
-            $css = is_file($source) ? (string) file_get_contents($source) : '';
-            // The browser build already includes Tailwind and scans the DOM: drop build-only directives.
-            $css = (string) preg_replace(['#/\*.*?\*/#s', '/^\s*@(import\s+["\']tailwindcss["\']|source\s).*$/m'], '', $css);
-            $inlineCache[$theme] = trim($themeCss . "\n\n" . trim($css));
+            // The browser build already includes Tailwind and scans the DOM.
+            $inlineCache[$theme] = trim($themeCss . "\n\n" . self::userCss());
         }
 
         $inline = $inlineCache[$theme];
-        return $fonts . '<script src="' . self::escape(self::asset('/js/tailwind.js')) . '" data-persist="true"></script>'
+        return '<script src="' . self::escape(self::asset('/js/tailwind.js')) . '" data-persist="true"></script>'
             . ($inline !== '' ? "\n    <style type=\"text/tailwindcss\">{$inline}</style>" : '');
     }
 
+    /**
+     * Escapes text for HTML. Same as e().
+     *
+     * @param mixed $value Any value.
+     * @return string
+     *
+     * @link https://seip25.github.io/LilaPHP/pages.html#layouts
+     */
     public static function escape(mixed $value): string
     {
         if ($value === null || is_array($value) || is_object($value) && !method_exists($value, '__toString')) {
@@ -390,6 +727,13 @@ class View
     /**
      * Sends an error response: JSON for API routes / fetch clients, otherwise the
      * `app/pages/_{status}.php` (or `_error.php`) page inside its layout.
+     *
+     * @param int $status HTTP status.
+     * @param string $message Text for the visitor.
+     * @param array|null $errors Errors by field.
+     * @return never
+     *
+     * @link https://seip25.github.io/LilaPHP/pages.html#errores
      */
     public static function error(int $status, string $message = '', ?array $errors = null): never
     {
@@ -423,6 +767,14 @@ class View
         );
     }
 
+    /**
+     * Text of an HTTP status, e.g. "Not Found".
+     *
+     * @param int $status HTTP status.
+     * @return string
+     *
+     * @link https://seip25.github.io/LilaPHP/pages.html#layouts
+     */
     public static function statusText(int $status): string
     {
         return match ($status) {
@@ -446,7 +798,11 @@ class View
     /**
      * Evaluates a PHP template in an isolated scope and returns its output.
      *
-     * @param array<string, mixed> $__vars
+     * @param string $__file File to run.
+     * @param array<string, mixed> $__vars Variables of the file.
+     * @return string
+     *
+     * @link https://seip25.github.io/LilaPHP/pages.html#layouts
      */
     public static function evaluate(string $__file, array $__vars = []): string
     {
@@ -467,6 +823,11 @@ class View
 
     /**
      * Resolves a template name to a file in app/pages, app/components or legacy app/views.
+     *
+     * @param string $name Name without .php.
+     * @return string
+     *
+     * @link https://seip25.github.io/LilaPHP/pages.html#layouts
      */
     public static function resolveTemplate(string $name): string
     {
@@ -488,7 +849,10 @@ class View
     }
 
     /**
-     * @param array<string, mixed> $meta
+     * @param array<string, mixed> $meta Metadata, see page().
+     * @return string|null
+     *
+     * @link https://seip25.github.io/LilaPHP/pages.html#layouts
      */
     public static function resolveLayoutName(array $meta): ?string
     {
@@ -500,6 +864,14 @@ class View
         return is_file(self::layoutFile($layout)) ? $layout : null;
     }
 
+    /**
+     * Path of a layout (app/ui/layouts, else app/layouts).
+     *
+     * @param string $layout Name without .php.
+     * @return string
+     *
+     * @link https://seip25.github.io/LilaPHP/pages.html#layouts
+     */
     public static function layoutFile(string $layout): string
     {
         $uiFile = Config::$DIR_APP . '/ui/layouts/' . $layout . '.php';
@@ -509,6 +881,12 @@ class View
         return Config::$DIR_APP . '/layouts/' . $layout . '.php';
     }
 
+    /**
+     * Rejects names that try to leave the folder.
+     *
+     * @param string $name Name without .php.
+     * @return string
+     */
     private static function safeName(string $name): string
     {
         $name = trim(str_replace('\\', '/', $name), '/');

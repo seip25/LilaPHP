@@ -15,6 +15,8 @@ namespace Core;
  * Static matches beat dynamic ones (`[id].php`), and pages beat routes at the same level.
  * Route files also accept trailing segments as parameters (`/api/users/5` → users.php, param `id` = 5).
  * When no handler of a route file matches the HTTP verb, a 405 with `Allow` is sent automatically.
+ *
+ * @link https://seip25.github.io/LilaPHP/pages.html#rutas-por-archivo
  */
 class Dispatcher
 {
@@ -24,6 +26,13 @@ class Dispatcher
     /** @var array<string, array<int, string>> Directory listing cache (per process). */
     private static array $dirCache = [];
 
+    /**
+     * Finds the page or route of the current URL and runs it (404 when there is none).
+     *
+     * @return never
+     *
+     * @link https://seip25.github.io/LilaPHP/pages.html#rutas-por-archivo
+     */
     public static function dispatch(): never
     {
         self::$context = null;
@@ -35,7 +44,7 @@ class Dispatcher
 
         $segments = $path === '/' ? [] : explode('/', ltrim($path, '/'));
         foreach ($segments as $seg) {
-            if ($seg === '' || $seg[0] === '.' || $seg[0] === '_' || str_contains($seg, '..') || str_contains($seg, "\0")) {
+            if (!self::isPublicSegment($seg)) {
                 View::error(404, 'Not Found');
             }
         }
@@ -56,10 +65,27 @@ class Dispatcher
     }
 
     /**
+     * False for empty, hidden (`.x`) and private (`_x`) segments, and for `\`, which Windows reads as a folder separator
+     * (`/admin%5Cusers` would skip `_private` folders and the exclusions of `desktop/routes.php`).
+     *
+     * @param string $segment One part of the URL.
+     * @return bool
+     *
+     * @link https://seip25.github.io/LilaPHP/pages.html#rutas-por-archivo
+     */
+    public static function isPublicSegment(string $segment): bool
+    {
+        return $segment !== '' && $segment[0] !== '.' && $segment[0] !== '_'
+            && !str_contains($segment, '..') && strpbrk($segment, "\\\0") === false;
+    }
+
+    /**
      * Finds the file serving the given path segments.
      *
      * @param array<int, string> $segments
      * @return array{0: string, 1: string, 2: array<string, string>}|null [tree, file, params]
+     *
+     * @link https://seip25.github.io/LilaPHP/pages.html#rutas-por-archivo
      */
     public static function resolve(array $segments): ?array
     {
@@ -132,6 +158,7 @@ class Dispatcher
     /**
      * Recursive matcher for one tree.
      *
+     * @param string $dir
      * @param array<int, string> $segments
      * @param array<string, string> $params
      * @return array{0: string, 1: array<string, string>}|null
@@ -188,6 +215,7 @@ class Dispatcher
     /**
      * Lists `[param].php`, `[param]/` and `[...slug].php` entries of a directory.
      *
+     * @param string $dir
      * @return array<int, string>
      */
     private static function listDynamic(string $dir): array
@@ -208,7 +236,9 @@ class Dispatcher
     /**
      * Runs a route file and applies the automatic 405 handling.
      *
+     * @param string $file
      * @param array<string, string> $params
+     * @return never
      */
     private static function runRouteFile(string $file, array $params): never
     {
@@ -239,6 +269,9 @@ class Dispatcher
 
     /**
      * Framework endpoints under `/_lila/`.
+     *
+     * @param string $path
+     * @return never
      */
     private static function internal(string $path): never
     {
@@ -315,6 +348,8 @@ class Dispatcher
      * Latest modification time of watched files (hot reload).
      *
      * @return array{views: int, assets: int}
+     *
+     * @link https://seip25.github.io/LilaPHP/pages.html#rutas-por-archivo
      */
     public static function devStamp(): array
     {

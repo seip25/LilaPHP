@@ -18,11 +18,26 @@ use Core\Config;
  *
  * `--run` executes the builder (requires Docker, or `FRANKENPHP_SRC=/path/to/frankenphp` with Go
  * on Linux/macOS). Without it, the exact commands are printed.
+ *
+ * @link https://seip25.github.io/LilaPHP/desktop.html#binario-unico
  */
 class BuildBinary extends Command
 {
     private const EXCLUDE = ['.git', '.github', 'build', 'deploy', 'docs', 'desktop', 'node_modules', 'bin', 'tests', '.env', '.env.bak', '.idea', '.vscode'];
 
+    /**
+     * Runs `php cli.php build:binary`.
+     *
+     * @param array $args Arguments after the command name.
+     * @return int 0 when everything went well.
+     *
+     * @example
+     * ```php
+     * // php cli.php build:binary
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/desktop.html#binario-unico
+     */
     public function run(array $args): int
     {
         $project = Config::$DIR_PROJECT;
@@ -85,6 +100,10 @@ DOCKER);
 
     /**
      * Copies the project to build/app/ with a production .env. Returns the path.
+     *
+     * @return string
+     *
+     * @link https://seip25.github.io/LilaPHP/desktop.html#binario-unico
      */
     public function prepareApp(): string
     {
@@ -109,6 +128,10 @@ DOCKER);
 
     /**
      * Recursive delete in PHP (works on Windows too).
+     *
+     * @param string $dir Folder to delete.
+     *
+     * @link https://seip25.github.io/LilaPHP/desktop.html#binario-unico
      */
     public static function removeTree(string $dir): void
     {
@@ -122,6 +145,12 @@ DOCKER);
         @rmdir($dir);
     }
 
+    /**
+     * Copies a folder without development files.
+     *
+     * @param string $from
+     * @param string $to
+     */
     private function copyTree(string $from, string $to): void
     {
         $it = new \RecursiveIteratorIterator(
@@ -152,6 +181,12 @@ DOCKER);
         }
     }
 
+    /**
+     * Name for files: lower case letters, numbers and dashes.
+     *
+     * @param string $value
+     * @return string
+     */
     private function slug(string $value): string
     {
         return strtolower(trim((string) preg_replace('/[^a-z0-9]+/i', '-', $value), '-')) ?: 'app';

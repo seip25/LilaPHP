@@ -14,6 +14,8 @@ namespace Core;
  *       'links' => [['label' => 'Panel', 'url' => '/panel']],
  *       'actions' => ['backup' => ['label' => 'Backup', 'handler' => fn () => Desktop::backupDatabase('admin')]],
  *   ]);
+ *
+ * @link https://seip25.github.io/LilaPHP/security.html#admin-panel
  */
 class Admin
 {
@@ -21,6 +23,11 @@ class Admin
     private static array $config = [];
     private static bool $loaded = false;
 
+    /**
+     * Clears the registry (called by App on every request).
+     *
+     * @link https://seip25.github.io/LilaPHP/security.html#admin-panel
+     */
     public static function reset(): void
     {
         self::$config = [];
@@ -29,6 +36,13 @@ class Admin
 
     /**
      * @param array<string, mixed> $config
+     *
+     * @example
+     * ```php
+     * Admin::register(['require2fa' => true, 'models' => [Models\User::class => ['label' => 'Usuarios']]]);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/security.html#admin-panel
      */
     public static function register(array $config): void
     {
@@ -37,7 +51,11 @@ class Admin
     }
 
     /**
+     * Active configuration: what register() received merged with the defaults.
+     *
      * @return array<string, mixed>
+     *
+     * @link https://seip25.github.io/LilaPHP/security.html#admin-panel
      */
     public static function config(): array
     {
@@ -56,6 +74,13 @@ class Admin
 
     /**
      * Requires authenticated admin user with active 2FA (unless `require2fa => false` or desktop loopback).
+     *
+     * @example
+     * ```php
+     * page(['middleware' => [fn () => Admin::guard()]]);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/security.html#admin-panel
      */
     public static function guard(): void
     {
@@ -92,6 +117,13 @@ class Admin
      * Returns CPU, RAM, Disk, PHP/OPcache/APCu, SQLite and Queue telemetry.
      *
      * @return array<string, mixed>
+     *
+     * @example
+     * ```php
+     * $cpu = Admin::metrics();
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/security.html#admin-panel
      */
     public static function metrics(): array
     {
@@ -158,12 +190,19 @@ class Admin
      * Purges application cache, compiled `<x-*>` views, compiled `.env`, and OPcache.
      *
      * @return array<string, int|bool>
+     *
+     * @example
+     * ```php
+     * Admin::purgeCache();
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/security.html#admin-panel
      */
     public static function purgeCache(): array
     {
         $views = Template::clearCache();
         $envCleared = Config::clearCache();
-        $dataCleared = Cache::clear();
+        $dataCleared = Cache::flush();
         $opcacheReset = function_exists('opcache_reset') ? @opcache_reset() : false;
 
         return [
@@ -175,7 +214,11 @@ class Admin
     }
 
     /**
+     * Models shown in the panel, by class name.
+     *
      * @return array<string, array<string, mixed>>
+     *
+     * @link https://seip25.github.io/LilaPHP/security.html#admin-panel
      */
     public static function registeredModels(): array
     {
@@ -184,7 +227,11 @@ class Admin
     }
 
     /**
+     * Extra menu links of the panel.
+     *
      * @return array<int, array<string, mixed>>
+     *
+     * @link https://seip25.github.io/LilaPHP/security.html#admin-panel
      */
     public static function registeredLinks(): array
     {
@@ -193,7 +240,11 @@ class Admin
     }
 
     /**
+     * Buttons of the panel, by action name.
+     *
      * @return array<string, array<string, mixed>>
+     *
+     * @link https://seip25.github.io/LilaPHP/security.html#admin-panel
      */
     public static function registeredActions(): array
     {
@@ -204,7 +255,16 @@ class Admin
     /**
      * Safely reads rows for a registered Model class, hiding sensitive fields.
      *
+     * @param string $modelClass Class registered in `models`.
+     * @param int $limit Maximum number of rows.
      * @return array<int, array<string, mixed>>
+     *
+     * @example
+     * ```php
+     * $users = Admin::modelRows(Models\User::class, 50);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/security.html#admin-panel
      */
     public static function modelRows(string $modelClass, int $limit = 100): array
     {
@@ -212,13 +272,7 @@ class Admin
             return [];
         }
         $items = $modelClass::all('1=1 ORDER BY id DESC LIMIT ' . max(1, $limit));
-        $hidden = ['password', 'totp_secret', 'recovery_codes', 'token'];
-        return array_map(static function (Model $m) use ($hidden): array {
-            $row = $m->toArray();
-            foreach ($hidden as $k) {
-                unset($row[$k]);
-            }
-            return $row;
-        }, $items);
+        $hidden = array_flip(Auth::SENSITIVE);
+        return array_map(static fn (Model $m): array => array_diff_key($m->toArray(), $hidden), $items);
     }
 }

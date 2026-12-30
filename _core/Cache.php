@@ -10,6 +10,8 @@ namespace Core;
  * The default driver is CACHE_DRIVER from .env (`file` if unset). A driver that is not available
  * falls back to `file`, so cached data is always shared between requests and processes.
  * Redis is only contacted when it is explicitly configured (CACHE_DRIVER=redis or driver: 'redis').
+ *
+ * @link https://seip25.github.io/LilaPHP/reference.html#cache
  */
 class Cache
 {
@@ -20,6 +22,19 @@ class Cache
 
     /**
      * Returns the cached value or computes, stores and returns it.
+     *
+     * @param string $key Name of the entry.
+     * @param int $ttl Lifetime in seconds (0 = never expires).
+     * @param callable $callback Computes the value when it is not cached.
+     * @param string|null $driver file, apcu, redis or memory. Default: CACHE_DRIVER.
+     * @return mixed
+     *
+     * @example
+     * ```php
+     * $rate = Cache::remember('dolar', 600, fn () => Http::get('https://api.ejemplo/dolar')['json']);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/reference.html#cache
      */
     public static function remember(string $key, int $ttl, callable $callback, ?string $driver = null): mixed
     {
@@ -32,18 +47,59 @@ class Cache
         return $value;
     }
 
-    /** @deprecated Use remember(). APCu/RAM tier. */
+    /**
+     * @param string $key Name of the entry.
+     * @param callable $callback Computes the value when it is not cached.
+     * @param int $ttl Lifetime in seconds (0 = never expires).
+     * @return mixed
+     * @deprecated Use remember(). APCu/RAM tier.
+     *
+     * @example
+     * ```php
+     * $rate = Cache::api('dolar', fn () => Http::get('https://api.ejemplo/dolar')['json'], 600);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/reference.html#cache
+     */
     public static function api(string $key, callable $callback, int $ttl = 300): mixed
     {
         return self::remember($key, $ttl, $callback, 'apcu');
     }
 
-    /** @deprecated Use remember(). Redis tier with fallback. */
+    /**
+     * @param string $key Name of the entry.
+     * @param callable $callback Computes the value when it is not cached.
+     * @param int $ttl Lifetime in seconds (0 = never expires).
+     * @return mixed
+     * @deprecated Use remember(). Redis tier with fallback.
+     *
+     * @example
+     * ```php
+     * $total = Cache::db('total-ventas', fn () => DB::fetchColumn('SELECT SUM(total) FROM sales'));
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/reference.html#cache
+     */
     public static function db(string $key, callable $callback, int $ttl = 300): mixed
     {
         return self::remember($key, $ttl, $callback, 'redis');
     }
 
+    /**
+     * Reads a value from the cache.
+     *
+     * @param string $key Name of the entry.
+     * @param mixed $default Returned when the entry does not exist or expired.
+     * @param string|null $driver file, apcu, redis or memory. Default: CACHE_DRIVER.
+     * @return mixed
+     *
+     * @example
+     * ```php
+     * Cache::get('clave', 'default');
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/reference.html#cache
+     */
     public static function get(string $key, mixed $default = null, ?string $driver = null): mixed
     {
         switch (self::resolve($driver)) {
@@ -75,6 +131,19 @@ class Cache
 
     /**
      * Stores a value. TTL 0 = no expiration.
+     *
+     * @param string $key Name of the entry.
+     * @param mixed $value Any serializable value.
+     * @param int $ttl Lifetime in seconds (0 = never expires).
+     * @param string|null $driver file, apcu, redis or memory. Default: CACHE_DRIVER.
+     * @return bool
+     *
+     * @example
+     * ```php
+     * Cache::set('clave', $valor, 300);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/reference.html#cache
      */
     public static function set(string $key, mixed $value, int $ttl = 300, ?string $driver = null): bool
     {
@@ -102,6 +171,18 @@ class Cache
 
     /**
      * Atomically increments a counter (rate limits, stats) and returns the new value.
+     *
+     * @param string $key Name of the entry.
+     * @param int $ttl Lifetime of the counter, set by the first increment.
+     * @param string|null $driver file, apcu, redis or memory. Default: CACHE_DRIVER.
+     * @return int
+     *
+     * @example
+     * ```php
+     * if (Cache::increment('export:' . Auth::id(), 60) > 5) { abort(429); }
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/reference.html#cache
      */
     public static function increment(string $key, int $ttl = 60, ?string $driver = null): int
     {
@@ -148,6 +229,19 @@ class Cache
         return $count;
     }
 
+    /**
+     * Removes one entry from every tier.
+     *
+     * @param string $key Name of the entry.
+     * @param string|null $driver file, apcu, redis or memory. Default: CACHE_DRIVER.
+     *
+     * @example
+     * ```php
+     * Cache::delete('clave');
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/reference.html#cache
+     */
     public static function delete(string $key, ?string $driver = null): void
     {
         $resolved = self::resolve($driver);
@@ -168,6 +262,13 @@ class Cache
 
     /**
      * Flushes every cache tier owned by this app.
+     *
+     * @example
+     * ```php
+     * Cache::clear();
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/reference.html#cache
      */
     public static function clear(): void
     {
@@ -195,6 +296,13 @@ class Cache
         }
     }
 
+    /**
+     * Alias of clear().
+     *
+     * @return bool Always true.
+     *
+     * @link https://seip25.github.io/LilaPHP/reference.html#cache
+     */
     public static function flush(): bool
     {
         self::clear();
@@ -203,6 +311,10 @@ class Cache
 
     /**
      * Removes expired file cache entries (run from cron or `php cli.php cache:clear --expired`).
+     *
+     * @return int Number of files removed.
+     *
+     * @link https://seip25.github.io/LilaPHP/reference.html#cache
      */
     public static function prune(): int
     {
@@ -220,6 +332,16 @@ class Cache
     // File driver
     // ------------------------------------------------------------------
 
+    /**
+     * Writes to the file driver, whatever CACHE_DRIVER says.
+     *
+     * @param string $key Name of the entry.
+     * @param mixed $value Any serializable value.
+     * @param int $ttl Lifetime in seconds (0 = never expires).
+     * @return bool
+     *
+     * @link https://seip25.github.io/LilaPHP/reference.html#cache
+     */
     public static function fileSet(string $key, mixed $value, int $ttl = 300): bool
     {
         $file = self::filePath($key);
@@ -231,6 +353,15 @@ class Cache
         return @rename($tmp, $file);
     }
 
+    /**
+     * Reads from the file driver, whatever CACHE_DRIVER says.
+     *
+     * @param string $key Name of the entry.
+     * @param mixed $default Returned when the entry does not exist or expired.
+     * @return mixed
+     *
+     * @link https://seip25.github.io/LilaPHP/reference.html#cache
+     */
     public static function fileGet(string $key, mixed $default = null): mixed
     {
         $file = self::filePath($key, false);
@@ -249,6 +380,13 @@ class Cache
         return $data['payload'];
     }
 
+    /**
+     * File that stores a key. Creates the folder when needed.
+     *
+     * @param string $key Name of the entry.
+     * @param bool $ensureDir
+     * @return string
+     */
     private static function filePath(string $key, bool $ensureDir = true): string
     {
         $dir = Config::storage('cache/data');
@@ -264,6 +402,11 @@ class Cache
 
     /**
      * Resolves the effective driver, falling back to `file` when one is unavailable.
+     *
+     * @param string|null $driver file, apcu, redis or memory. Default: CACHE_DRIVER.
+     * @return string Driver that will really be used (falls back to file).
+     *
+     * @link https://seip25.github.io/LilaPHP/reference.html#cache
      */
     public static function resolve(?string $driver = null): string
     {
@@ -284,6 +427,13 @@ class Cache
         return 'file';
     }
 
+    /**
+     * True when the APCu extension is loaded and enabled.
+     *
+     * @return bool
+     *
+     * @link https://seip25.github.io/LilaPHP/reference.html#cache
+     */
     public static function apcuEnabled(): bool
     {
         static $enabled = null;
@@ -292,6 +442,10 @@ class Cache
 
     /**
      * Lazily connects to Redis (once per process). Returns null when unavailable.
+     *
+     * @return \Redis|null Connection shared by the process, or null when Redis is not available.
+     *
+     * @link https://seip25.github.io/LilaPHP/reference.html#cache
      */
     public static function getRedis(): ?\Redis
     {

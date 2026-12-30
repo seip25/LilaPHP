@@ -10,6 +10,8 @@ namespace Cli;
  * Every script is `vars()` (quoted values) + static blocks, and runs as root under `set -euo pipefail`.
  * Expected variables: SERVICE, APP_USER, RUNTIME, PHP_VER, DB_TYPE, STAGING (generated files),
  * STATE_DIR (what was applied last time) and, for Nginx, DOMAIN, CERTBOT, CERTBOT_ARGS.
+ *
+ * @link https://seip25.github.io/LilaPHP/deploy.html#archivos-generados
  */
 final class ServerScripts
 {
@@ -18,6 +20,11 @@ final class ServerScripts
 
     /**
      * POSIX single quotes. escapeshellarg() is wrong here: on Windows it emits cmd.exe quoting.
+     *
+     * @param string $value Any text.
+     * @return string
+     *
+     * @link https://seip25.github.io/LilaPHP/deploy.html#archivos-generados
      */
     public static function quote(string $value): string
     {
@@ -25,7 +32,10 @@ final class ServerScripts
     }
 
     /**
-     * @param array<string, string|int|bool> $vars
+     * @param array<string, string|int|bool> $vars Name => value.
+     * @return string
+     *
+     * @link https://seip25.github.io/LilaPHP/deploy.html#archivos-generados
      */
     public static function vars(array $vars): string
     {
@@ -38,6 +48,11 @@ final class ServerScripts
 
     /**
      * Own Linux user per app, so one site cannot read another site's .env or database.
+     *
+     * @param string $service SERVICE_NAME of the app.
+     * @return string
+     *
+     * @link https://seip25.github.io/LilaPHP/deploy.html#archivos-generados
      */
     public static function appUser(string $service): string
     {
@@ -46,6 +61,11 @@ final class ServerScripts
 
     /**
      * Half of the RAM for this app's pool (ondemand: children only exist while there is traffic).
+     *
+     * @param int $ramMb Memory of the server.
+     * @return int
+     *
+     * @link https://seip25.github.io/LilaPHP/deploy.html#archivos-generados
      */
     public static function maxChildren(int $ramMb): int
     {
@@ -54,6 +74,9 @@ final class ServerScripts
 
     /**
      * @param array{service: string, user: string, data_dir: string, max_children?: int, upload_mb?: int} $c
+     * @return string
+     *
+     * @link https://seip25.github.io/LilaPHP/deploy.html#archivos-generados
      */
     public static function fpmPool(array $c): string
     {
@@ -101,6 +124,9 @@ INI;
      * HTTP site. Certbot adds the HTTPS server block and the redirect to the installed copy.
      *
      * @param array{domain: string, with_www: bool, public: string, runtime: string, service: string, port: int, upload_mb?: int} $c
+     * @return string
+     *
+     * @link https://seip25.github.io/LilaPHP/deploy.html#archivos-generados
      */
     public static function nginxSite(array $c): string
     {
@@ -146,6 +172,12 @@ server {
 NGINX;
     }
 
+    /**
+     * Nginx block for PHP-FPM.
+     *
+     * @param string $sock
+     * @return string
+     */
     private static function nginxFpm(string $sock): string
     {
         return <<<NGINX
@@ -170,6 +202,12 @@ NGINX;
 NGINX;
     }
 
+    /**
+     * Nginx block for a local port.
+     *
+     * @param int $port
+     * @return string
+     */
     private static function nginxProxy(int $port): string
     {
         return <<<NGINX
@@ -198,6 +236,19 @@ NGINX;
 NGINX;
     }
 
+    /**
+     * systemd unit of the queue worker (`task:work`).
+     *
+     * @param string $service SERVICE_NAME of the app.
+     * @param string $user Linux user.
+     * @param string $group Linux group.
+     * @param string $dir Folder of the app.
+     * @param string $php PHP command.
+     * @param string $dataDir DATA_DIR, when it is not storage/.
+     * @return string
+     *
+     * @link https://seip25.github.io/LilaPHP/deploy.html#archivos-generados
+     */
     public static function workerUnit(string $service, string $user, string $group, string $dir, string $php, string $dataDir = ''): string
     {
         $env = $dataDir !== '' ? "\nEnvironment=DATA_DIR={$dataDir}" : '';
@@ -223,6 +274,18 @@ WantedBy=multi-user.target
 UNIT;
     }
 
+    /**
+     * systemd unit that runs `db:backup`.
+     *
+     * @param string $service SERVICE_NAME of the app.
+     * @param string $user Linux user.
+     * @param string $dir Folder of the app.
+     * @param string $php PHP command.
+     * @param string $dataDir DATA_DIR, when it is not storage/.
+     * @return string
+     *
+     * @link https://seip25.github.io/LilaPHP/deploy.html#archivos-generados
+     */
     public static function backupService(string $service, string $user, string $dir, string $php, string $dataDir = ''): string
     {
         $env = $dataDir !== '' ? "\nEnvironment=DATA_DIR={$dataDir}" : '';
@@ -239,6 +302,14 @@ ExecStart={$php} cli.php db:backup --keep=14
 UNIT;
     }
 
+    /**
+     * systemd timer of the daily backup.
+     *
+     * @param string $service SERVICE_NAME of the app.
+     * @return string
+     *
+     * @link https://seip25.github.io/LilaPHP/deploy.html#archivos-generados
+     */
     public static function backupTimer(string $service): string
     {
         return <<<UNIT

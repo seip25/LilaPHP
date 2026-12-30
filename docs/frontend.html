@@ -26,7 +26,7 @@
 <h1>Bluebird: SPA sin escribir JavaScript</h1>
 <p class="lead"><code>public/js/bluebird-client.js</code> convierte tus páginas PHP en una SPA: links, formularios y botones funcionan sin recargar, y el servidor sigue renderizando todo el HTML.</p>
 
-<h2>Cómo funciona</h2>
+<h2 id="como-funciona">Cómo funciona</h2>
 <ol class="steps">
   <li>Hacés click en un link interno. Bluebird hace <code>fetch</code> con el header <code>X-Bluebird-Layout: app</code> (el layout que ya está montado).</li>
   <li>Si la página nueva usa el mismo layout, el servidor responde un documento mínimo: los tags del <code>&lt;head&gt;</code> y el contenido. Si usa otro layout, responde el documento completo.</li>
@@ -35,7 +35,7 @@
 </ol>
 <p>Al pasar el mouse por un link se precarga (30 s de vida). Solo se guardan páginas HTML sin redirección, y la caché se vacía al volver a la pestaña o cuando otra pestaña inicia o cierra sesión, así nunca ves contenido de una sesión vieja. Si JavaScript falla o está desactivado, todo sigue funcionando como un sitio PHP clásico.</p>
 
-<h3>Protocolo (por si querés depurar)</h3>
+<h3 id="protocolo">Protocolo (por si querés depurar)</h3>
 <table>
   <tr><th>Header del cliente</th><th>Respuesta del servidor</th></tr>
   <tr><td><code>X-Bluebird-Client-Router: 1</code> + <code>X-Bluebird-Layout: app</code></td><td>Documento "shell" si el layout coincide; documento completo si no</td></tr>
@@ -46,7 +46,7 @@
   <tr><td>—</td><td><code>X-Bluebird-Session: changed</code> (login/logout) → todas las pestañas descartan sus páginas precargadas</td></tr>
 </table>
 
-<h2>Links</h2>
+<h2 id="links">Links</h2>
 <table>
   <tr><th>Atributo</th><th>Efecto</th></tr>
   <tr><td>(ninguno)</td><td>Links internos navegan sin recargar y se precargan al hover</td></tr>
@@ -59,7 +59,7 @@
   <tr><td><code>data-active-class</code> / <code>data-inactive-class</code></td><td>Clases según si el link es la página actual (<code>data-exact="false"</code> = por prefijo)</td></tr>
 </table>
 
-<h2>Formularios</h2>
+<h2 id="formularios">Formularios</h2>
 <p>Con <code>UI::form()</code> no escribís atributos a mano, pero esto es lo que genera:</p>
 <div class="code" data-lang="html"><textarea>
 <form method="post" data-bb-form data-bb-action="crear" data-bb-reset="true" data-bb-loading-text="Guardando...">
@@ -87,7 +87,7 @@
 </table>
 <p>Los archivos (<code>&lt;input type="file"&gt;</code>) se envían como <code>multipart/form-data</code> automáticamente. Los errores <code>422</code> marcan cada campo con <code>aria-invalid="true"</code> y llenan <code>[data-bb-error-for]</code>.</p>
 
-<h3>Slots de estado</h3>
+<h3 id="slots-estado">Slots de estado</h3>
 <div class="code" data-lang="html"><textarea>
 <form data-bb-form action="/api/newsletter">
   <input name="email">
@@ -98,7 +98,7 @@
 </form>
 </textarea></div>
 
-<h2>Botones con acciones</h2>
+<h2 id="acciones">Botones con acciones</h2>
 <div class="code" data-lang="php"><textarea>
 <?= UI::button('Archivar', [
     'action' => 'archivar',
@@ -111,7 +111,7 @@
 <p>Genera <code>&lt;button data-bb-button="true" data-bb-btn-action="archivar" data-bb-payload='{"id":5}' ...&gt;</code>. Con <code>'url' => '/api/x', 'method' => 'DELETE'</code> llama a una ruta en vez de una acción.</p>
 <p>Versión mínima sin estado de carga: <code>&lt;button data-action="archivar" data-args='{"id":5}'&gt;</code>.</p>
 
-<h2>Widgets declarativos</h2>
+<h2 id="widgets">Widgets declarativos</h2>
 <table>
   <tr><th>Atributo</th><th>Efecto</th></tr>
   <tr><td><code>data-modal-target="id"</code></td><td>Abre el <code>&lt;dialog id="id"&gt;</code>. Cerrar: <code>data-close-modal</code>. Click afuera cierra si tiene <code>data-bb-modal="true"</code></td></tr>
@@ -130,7 +130,7 @@
   <tr><td><code>data-auto-drawer</code> / <code>main &gt; aside</code></td><td>Convierte la barra lateral en drawer automático en pantallas móviles</td></tr>
 </table>
 
-<h2>Secciones que cargan solas</h2>
+<h2 id="secciones">Secciones que cargan solas</h2>
 <p>Útil para bloques lentos (estadísticas, gráficos): la página se muestra al instante y el bloque se completa después.</p>
 <div class="code" data-lang="html" data-title="app/pages/panel/index.php"><textarea>
 <div data-bb-fetch="/fragments/stats" data-bb-interval="30000">
@@ -144,7 +144,7 @@ Core\Request::GET([Middleware\Auth::class], fn () => Core\UI::stat('Ventas hoy',
 </textarea></div>
 <p>Opciones: <code>data-bb-interval</code> (ms), <code>data-bb-refresh-event="ventas:actualizadas"</code> (recarga con <code>Bluebird.emit()</code>).</p>
 
-<h2>Scripts en las páginas</h2>
+<h2 id="scripts">Scripts en las páginas</h2>
 <p>Los <code>&lt;script&gt;</code> inline de una página se ejecutan cada vez que se navega a ella (aislados para que <code>const</code> no choque). Para código que tiene que correr al cargar cada página usá:</p>
 <div class="code" data-lang="javascript"><textarea>
 Bluebird.onPageLoad(({ url, initial }) => {
@@ -153,7 +153,7 @@ Bluebird.onPageLoad(({ url, initial }) => {
 </textarea></div>
 <p>Elementos con <code>data-persist="true"</code> e <code>id</code> sobreviven a la navegación (un reproductor de audio, un chat). Los scripts del layout llevan <code>data-persist="true"</code> para no re-ejecutarse.</p>
 
-<h2>API JavaScript</h2>
+<h2 id="api-js">API JavaScript</h2>
 <table>
   <tr><th>Función</th><th>Uso</th></tr>
   <tr><td><code>Bluebird.navigate(url, {replace, scroll})</code></td><td>Navegar por código</td></tr>
@@ -170,7 +170,7 @@ Bluebird.onPageLoad(({ url, initial }) => {
 </table>
 <p>Eventos del <code>window</code>: <code>bluebird:navigate</code>, <code>bluebird:page-load</code>, <code>bluebird:partial-load</code>.</p>
 
-<h3>Componentes de cliente (el 10% que necesita JS)</h3>
+<h3 id="componentes-cliente">Componentes de cliente (el 10% que necesita JS)</h3>
 <p>Para interactividad pura de cliente (un contador, un carrito local) hay un mini motor reactivo con hooks, sin compilación:</p>
 <div class="code" data-lang="html"><textarea>
 <div id="contador"></div>
@@ -201,12 +201,12 @@ $user = Core\Auth::user();
 </textarea></div>
 <p><code>Core\Vite</code> inyecta automáticamente los tags de Vite (HMR o manifest de producción) y expone <code>window.__LILA__</code> con <code>appName</code>, <code>lang</code>, <code>isDesktop</code>, <code>desktopVersion</code>, <code>csrf</code> y <code>user</code>. Además, <code>react:init</code> agrega <code>resources/react</code> como <code>@source</code> en tu <code>app.css</code> para que Tailwind compile sus clases, y <code>desktop:build</code> excluye <code>public/hot</code> automáticamente para que las apps de escritorio carguen <code>public/build/</code> offline. En navegación SPA, <code>resources/react/main.tsx</code> monta y desmonta raíces al dispararse <code>bluebird:page-load</code> y <code>bluebird:partial-load</code>.</p>
 
-<h2>Tailwind CSS y temas (Material / shadcn)</h2>
-<p>Los layouts usan <code>&lt;?= \Core\View::tailwind() ?&gt;</code>, que inyecta el tema del core (<code>UI_THEME=material</code> por defecto, o <code>shadcn</code>) antes de tu CSS, y con material también Roboto. La paleta sale de <code>UI_ACCENT</code> vía <code>&lt;body data-ui-theme="..." data-accent="..."&gt;</code> (material: <code>indigo</code>, <code>soft</code>, <code>pastel</code>, <code>deep-purple</code>, <code>teal</code>; shadcn: <code>black</code>, <code>blue</code>, <code>indigo</code>, <code>teal</code>, <code>pink</code>, <code>violet</code>, <code>orange</code>):</p>
+<h2 id="tailwind-temas">Tailwind CSS y temas</h2>
+<p>Los layouts usan <code>&lt;?= \Core\View::styles() ?&gt;</code> (<code>View::tailwind()</code> sigue funcionando), que carga el tema activo, su tipografía y tu CSS, y aplica el modo claro u oscuro antes de pintar la página. Los temas, las paletas y el modo Bootstrap están en <a href="components.html#temas-clases">Componentes → Temas</a>. Con Tailwind:</p>
 <ul>
-  <li><strong>Desarrollo</strong>: carga <code>public/js/tailwind.js</code> (build de navegador) + <code>_core/assets/themes/{material|shadcn}.css</code> + tu <code>app/ui/assets/app.css</code> (con fallback a <code>app/assets/app.css</code>).</li>
+  <li><strong>Desarrollo</strong>: carga <code>public/js/tailwind.js</code> (build de navegador) + <code>_core/assets/themes/{lila|shadcn|material}.css</code> + tu <code>app/ui/assets/app.css</code> (con fallback a <code>app/assets/app.css</code>).</li>
   <li><strong>Producción</strong>: <code>php cli.php css:build</code> compila Tailwind junto con el tema activo en <code>public/css/app.css</code> minificado (sin necesitar Node). El layout lo usa automáticamente cuando <code>APP_DEBUG=false</code>.</li>
-  <li><strong>Personalización</strong>: podés redefinir tokens (material: <code>--mdl-primary</code>, <code>--mdl-primary-rgb</code>, <code>--mdl-accent</code>; shadcn: <code>--lila-accent</code>, <code>--lila-border</code>) dentro de <code>app.css</code>, o combinar clases semánticas (<code>.btn</code>, <code>.card</code>, <code>.input</code>) con cualquier utilidad de Tailwind.</li>
+  <li><strong>Personalización</strong>: podés redefinir tokens (lila y shadcn: <code>--lila-accent</code>, <code>--lila-border</code>; material: <code>--mdl-primary</code>, <code>--mdl-primary-rgb</code>, <code>--mdl-accent</code>) dentro de <code>app.css</code>, o combinar clases semánticas (<code>.btn</code>, <code>.card</code>, <code>.input</code>) con cualquier utilidad de Tailwind.</li>
 </ul>
 <div class="code" data-lang="css" data-title="app/ui/assets/app.css"><textarea>
 @import "tailwindcss";

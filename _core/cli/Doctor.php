@@ -11,11 +11,26 @@ use Core\Database;
 /**
  * `php cli.php doctor` — checks PHP, extensions, configuration, storage, database and runtime.
  * `php cli.php doctor --security [--runtime=php-fpm|frankenphp]` — only PHP2Shell; exit code 1 when vulnerable (deploys).
+ *
+ * @link https://seip25.github.io/LilaPHP/cli.html#produccion
  */
 class Doctor extends Command
 {
     private int $problems = 0;
 
+    /**
+     * Runs `php cli.php doctor`.
+     *
+     * @param array $args Arguments after the command name.
+     * @return int 0 when everything went well.
+     *
+     * @example
+     * ```php
+     * // php cli.php doctor
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/cli.html#produccion
+     */
     public function run(array $args): int
     {
         if ($this->hasFlag($args, 'security')) {
@@ -95,7 +110,10 @@ class Doctor extends Command
             );
         }
         if (is_file(Config::$DIR_PUBLIC . '/css/app.css')) {
-            $this->soft(true, 'Tailwind ' . $this->t('compilado', 'compiled') . ' (public/css/app.css)', '');
+            $this->soft(\Core\View::hasCompiledCss(), $this->t('CSS compilado', 'Compiled CSS') . ' (public/css/app.css)', $this->t(
+                'public/css/app.css es de otro tema y no se usa: php cli.php css:build',
+                'public/css/app.css belongs to another theme and is not used: php cli.php css:build'
+            ));
         } elseif (Config::isDev()) {
             $this->soft(is_file(Config::$DIR_PUBLIC . '/js/tailwind.js'), 'Tailwind (dev: tailwind.js)', 'public/js/tailwind.js ' . $this->t('no existe', 'missing'));
         } else {
@@ -138,6 +156,12 @@ class Doctor extends Command
         return 1;
     }
 
+    /**
+     * Security checks.
+     *
+     * @param bool $franken
+     * @return int
+     */
     private function security(bool $franken): int
     {
         $bin = $franken ? self::findFrankenPhp($this->which('frankenphp')) : null;
@@ -151,6 +175,13 @@ class Doctor extends Command
         return $this->problems === 0 ? 0 : 1;
     }
 
+    /**
+     * Prints ✔, or ✖ and counts a problem.
+     *
+     * @param bool $ok
+     * @param string $label
+     * @param string $problem
+     */
     private function check(bool $ok, string $label, string $problem): void
     {
         if ($ok) {
@@ -161,6 +192,13 @@ class Doctor extends Command
         $this->error($problem);
     }
 
+    /**
+     * Prints ✔, or ⚠ without counting a problem.
+     *
+     * @param bool $ok
+     * @param string $label
+     * @param string $warning
+     */
     private function soft(bool $ok, string $label, string $warning): void
     {
         $ok ? $this->success($label) : $this->warning($warning);
@@ -173,6 +211,11 @@ class Doctor extends Command
 
     /**
      * Returns the minimum patched version when `$version` is vulnerable, or null when it is safe.
+     *
+     * @param string $version PHP version, e.g. '8.4.27'.
+     * @return string|null
+     *
+     * @link https://seip25.github.io/LilaPHP/cli.html#produccion
      */
     public static function securePhpMinimum(string $version): ?string
     {
@@ -193,6 +236,10 @@ class Doctor extends Command
      * Returns where the fix was confirmed, or null.
      *   - PHP_SECURITY_PATCHED=true in .env / environment (manual confirmation)
      *   - the CVE ids in the Debian/Ubuntu package changelog
+     *
+     * @return string|null
+     *
+     * @link https://seip25.github.io/LilaPHP/cli.html#produccion
      */
     public static function distroPatchSource(): ?string
     {
@@ -214,6 +261,10 @@ class Doctor extends Command
     /**
      * Minimum patched version when the *system* PHP running this command is vulnerable
      * (taking distro backports into account), or null when it is safe.
+     *
+     * @return string|null
+     *
+     * @link https://seip25.github.io/LilaPHP/cli.html#produccion
      */
     public static function systemPhpVulnerable(): ?string
     {
@@ -221,6 +272,13 @@ class Doctor extends Command
         return $min !== null && self::distroPatchSource() === null ? $min : null;
     }
 
+    /**
+     * PDO extension needed by DB_TYPE.
+     *
+     * @return string
+     *
+     * @link https://seip25.github.io/LilaPHP/cli.html#produccion
+     */
     public static function driverExtension(): string
     {
         return ['sqlite' => 'pdo_sqlite', 'mysql' => 'pdo_mysql', 'pgsql' => 'pdo_pgsql'][\Core\Config::$DB_TYPE] ?? 'pdo_sqlite';
@@ -228,6 +286,11 @@ class Doctor extends Command
 
     /**
      * Checks directory writability reliably on both POSIX and Windows.
+     *
+     * @param string $path Folder.
+     * @return bool
+     *
+     * @link https://seip25.github.io/LilaPHP/cli.html#produccion
      */
     public static function isDirWritable(string $path): bool
     {
@@ -245,6 +308,14 @@ class Doctor extends Command
         return $ok;
     }
 
+    /**
+     * Path of FrankenPHP, or null.
+     *
+     * @param string|null $fromWhich Result of `which`, when it is already known.
+     * @return string|null
+     *
+     * @link https://seip25.github.io/LilaPHP/cli.html#produccion
+     */
     public static function findFrankenPhp(?string $fromWhich = null): ?string
     {
         if ($fromWhich !== null && $fromWhich !== '') {
@@ -261,7 +332,10 @@ class Doctor extends Command
     /**
      * Extensions LilaPHP needs that FrankenPHP's own PHP does not have.
      *
+     * @param string $binary Path of FrankenPHP.
      * @return array<int, string>
+     *
+     * @link https://seip25.github.io/LilaPHP/cli.html#produccion
      */
     public static function frankenphpMissingExtensions(string $binary): array
     {
@@ -284,6 +358,11 @@ class Doctor extends Command
 
     /**
      * PHP version embedded in a FrankenPHP binary (`frankenphp version`), or null if unknown.
+     *
+     * @param string $binary Path of FrankenPHP.
+     * @return string|null
+     *
+     * @link https://seip25.github.io/LilaPHP/cli.html#produccion
      */
     public static function frankenphpPhpVersion(string $binary): ?string
     {
@@ -291,6 +370,15 @@ class Doctor extends Command
         return preg_match('/PHP\s+(\d+\.\d+\.\d+)/', $out, $m) ? $m[1] : null;
     }
 
+    /**
+     * True when something is listening on the port.
+     *
+     * @param int $port Port.
+     * @param string $host Host.
+     * @return bool
+     *
+     * @link https://seip25.github.io/LilaPHP/cli.html#produccion
+     */
     public static function isPortOccupied(int $port, string $host = '127.0.0.1'): bool
     {
         $conn = @fsockopen($host, $port, $errno, $errstr, 0.2);

@@ -8,9 +8,24 @@ use Core\Config;
 
 /**
  * `lila react:init [--force]` — scaffolds optional React + Vite support for islands or `/dashboard`.
+ *
+ * @link https://seip25.github.io/LilaPHP/frontend.html#react-vite
  */
 class ReactInit extends Command
 {
+    /**
+     * Runs `php cli.php react:init`.
+     *
+     * @param array $args Arguments after the command name.
+     * @return int 0 when everything went well.
+     *
+     * @example
+     * ```php
+     * // php cli.php react:init
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/frontend.html#react-vite
+     */
     public function run(array $args): int
     {
         $force = $this->hasFlag($args, 'force');
@@ -53,6 +68,12 @@ class ReactInit extends Command
         return 0;
     }
 
+    /**
+     * Text of package.json.
+     *
+     * @param string $name
+     * @return string
+     */
     private function packageJson(string $name): string
     {
         return json_encode([
@@ -77,6 +98,11 @@ class ReactInit extends Command
         ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n";
     }
 
+    /**
+     * Code of the Vite configuration.
+     *
+     * @return string
+     */
     private function viteConfig(): string
     {
         return <<<'TS'
@@ -138,6 +164,11 @@ export default defineConfig({
 TS . "\n";
     }
 
+    /**
+     * Text of tsconfig.json.
+     *
+     * @return string
+     */
     private function tsconfig(): string
     {
         return json_encode([
@@ -159,6 +190,11 @@ TS . "\n";
         ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n";
     }
 
+    /**
+     * Code of resources/react/main.tsx.
+     *
+     * @return string
+     */
     private function mainTsx(): string
     {
         return <<<'TSX'
@@ -239,6 +275,11 @@ window.addEventListener('bluebird:partial-load', mountIslands);
 TSX . "\n";
     }
 
+    /**
+     * Code of the example component.
+     *
+     * @return string
+     */
     private function appTsx(): string
     {
         return <<<'TSX'
@@ -275,6 +316,11 @@ export default function App({ title = 'Panel React' }: AppProps) {
 TSX . "\n";
     }
 
+    /**
+     * Makes Tailwind scan resources/react.
+     *
+     * @param string $root
+     */
     private function ensureTailwindReactSource(string $root): void
     {
         $candidates = [
@@ -299,6 +345,11 @@ TSX . "\n";
         }
     }
 
+    /**
+     * Ignores node_modules and the Vite files.
+     *
+     * @param string $file
+     */
     private function updateGitignore(string $file): void
     {
         $entries = ['node_modules/', 'public/build/', 'public/hot'];

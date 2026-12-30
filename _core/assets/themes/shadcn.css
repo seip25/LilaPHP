@@ -632,8 +632,10 @@
     padding: 1.25rem;
     color: var(--lila-text);
     box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
-    transition: transform 0.3s ease;
+    transition: transform 0.3s ease, translate 0.3s ease;
   }
+  /* Closed: out of sight for the keyboard and screen readers too, and without its shadow on the page edge. */
+  .drawer:not(.open, .active) { visibility: hidden; transition: transform 0.3s ease, translate 0.3s ease, visibility 0s linear 0.3s; }
 
   .drawer-header {
     margin-bottom: 1rem;
@@ -736,7 +738,70 @@
     background-color: var(--lila-surface-hover);
   }
 
-  /* Shared helpers (same class names as the material theme) */
+  /* Hero */
+  .hero { padding-block: 4rem; text-align: center; }
+  .hero-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    border-radius: 9999px;
+    background-color: var(--lila-surface-muted);
+    padding: 0.35rem 0.95rem;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--lila-text);
+  }
+  .hero-title {
+    max-width: 54rem;
+    margin: 1.5rem auto 0;
+    font-size: clamp(2.375rem, 1.4rem + 4vw, 4rem);
+    line-height: 1.06;
+    font-weight: 800;
+    letter-spacing: -0.045em;
+    text-wrap: balance;
+    color: var(--lila-text);
+  }
+  .hero-lead {
+    max-width: 44rem;
+    margin: 1.5rem auto 0;
+    font-size: clamp(1.0625rem, 1rem + 0.35vw, 1.25rem);
+    line-height: 1.65;
+    text-wrap: pretty;
+    color: var(--lila-text-muted);
+  }
+  .hero-actions { margin-top: 2.25rem; display: flex; flex-wrap: wrap; justify-content: center; gap: 0.75rem; }
+  .gradient-text {
+    background-image: linear-gradient(90deg, #8b5cf6, #0c93d1);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .dark .gradient-text,
+  [data-theme="dark"] .gradient-text { background-image: linear-gradient(90deg, #a78bfa, #38bdf8); }
+
+  /* Black accent (default): stronger type and roomier, softer-cornered buttons. */
+  [data-accent="black"] { --lila-text-muted: #52525b; --lila-bg-subtle: #ffffff; }
+  .dark [data-accent="black"],
+  [data-theme="dark"] [data-accent="black"] { --lila-text-muted: #a1a1aa; --lila-bg-subtle: #09090b; }
+  [data-accent="black"] .btn {
+    border-radius: 0.625rem;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+  [data-accent="black"] .btn-sm { border-radius: 0.5rem; padding: 0.4rem 0.8rem; }
+  [data-accent="black"] .btn-md { padding: 0.55rem 1.125rem; }
+  [data-accent="black"] .btn-lg { padding: 0.8rem 1.5rem; font-size: 1rem; }
+  [data-accent="black"] .btn-fab,
+  [data-accent="black"] .btn-icon { border-radius: 9999px; padding: 0; }
+  [data-accent="black"] :is(.btn-outline, .btn-secondary) { box-shadow: none; }
+  [data-accent="black"] :is(.input, .page-link, .app-nav-btn, .app-nav-link, .table-wrap) { border-radius: 0.625rem; }
+  [data-accent="black"] .card,
+  [data-accent="black"] .stat { border-radius: 0.875rem; }
+  [data-accent="black"] .badge { border-color: transparent; font-weight: 600; }
+  [data-accent="black"] .page-title { font-weight: 800; letter-spacing: -0.04em; }
+  [data-accent="black"] .card-title { font-weight: 700; }
+
+  /* Shared helpers (same class names in every theme) */
   .page-title {
     font-size: 1.5rem;
     font-weight: 700;
@@ -923,3 +988,8 @@
 .auth-icon .material-icons { font-size: 1.75rem; }
 .app-nav-btn .material-icons { font-size: 1.25rem; }
 .app-nav-link .material-icons { font-size: 1.25rem; }
+
+@media (forced-colors: active) {
+  .btn, .page-link { border-color: ButtonBorder; }
+  .gradient-text { background: none; color: CanvasText; }
+}

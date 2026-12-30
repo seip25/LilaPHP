@@ -2,6 +2,12 @@
 
 declare(strict_types=1);
 
+/**
+ * @param bool $condition
+ * @param string $message Text.
+ *
+ * @link https://seip25.github.io/LilaPHP/cli.html#desarrollo
+ */
 function assert_true(bool $condition, string $message = 'Expected condition to be true'): void
 {
     if (!$condition) {
@@ -9,6 +15,13 @@ function assert_true(bool $condition, string $message = 'Expected condition to b
     }
 }
 
+/**
+ * @param mixed $expected Expected value.
+ * @param mixed $actual Value to check.
+ * @param string $message Text.
+ *
+ * @link https://seip25.github.io/LilaPHP/cli.html#desarrollo
+ */
 function assert_eq(mixed $expected, mixed $actual, string $message = ''): void
 {
     if ($expected !== $actual) {
@@ -18,6 +31,13 @@ function assert_eq(mixed $expected, mixed $actual, string $message = ''): void
     }
 }
 
+/**
+ * @param string $needle
+ * @param string $haystack
+ * @param string $message Text.
+ *
+ * @link https://seip25.github.io/LilaPHP/cli.html#desarrollo
+ */
 function assert_contains(string $needle, string $haystack, string $message = ''): void
 {
     if (!str_contains($haystack, $needle)) {
@@ -25,6 +45,12 @@ function assert_contains(string $needle, string $haystack, string $message = '')
     }
 }
 
+/**
+ * @param mixed $actual Value to check.
+ * @param string $message Text.
+ *
+ * @link https://seip25.github.io/LilaPHP/cli.html#desarrollo
+ */
 function assert_null(mixed $actual, string $message = 'Expected null'): void
 {
     if ($actual !== null) {
@@ -32,6 +58,13 @@ function assert_null(mixed $actual, string $message = 'Expected null'): void
     }
 }
 
+/**
+ * @param string $exceptionClass
+ * @param callable $fn
+ * @param string $message Text.
+ *
+ * @link https://seip25.github.io/LilaPHP/cli.html#desarrollo
+ */
 function assert_throws(string $exceptionClass, callable $fn, string $message = ''): void
 {
     try {

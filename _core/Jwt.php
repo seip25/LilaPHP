@@ -6,21 +6,28 @@ namespace Core;
 
 /**
  * High-Performance Zero-Dependency JSON Web Token (JWT) Helper.
- * 
+ *
  * Provides HMAC-SHA256 (HS256) token generation, verification, and payload extraction
  * without external Composer dependencies.
- * 
- * @package Core
+ *
+ * @link https://seip25.github.io/LilaPHP/security.html#api-keys
  */
 class Jwt
 {
     /**
      * Encodes a payload dictionary into a signed JWT token string.
-     * 
+     *
      * @param array $payload Claims and user data dictionary
      * @param int $ttlSeconds Token lifetime in seconds (default: 86400 = 24 hours)
      * @param string|null $secret Custom secret key (defaults to Config::$APP_KEY)
      * @return string Signed JWT token string (Header.Payload.Signature)
+     *
+     * @example
+     * ```php
+     * $token = Jwt::encode(['sub' => $user['id']], 3600);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/security.html#api-keys
      */
     public static function encode(array $payload, int $ttlSeconds = 86400, ?string $secret = null): string
     {
@@ -52,10 +59,17 @@ class Jwt
 
     /**
      * Decodes and verifies a JWT token.
-     * 
+     *
      * @param string $token JWT token string
      * @param string|null $secret Custom secret key (defaults to Config::$APP_KEY)
      * @return array|false Returns payload array on success, false if expired or signature invalid
+     *
+     * @example
+     * ```php
+     * $claims = Jwt::decode(Request::bearerToken() ?? '') ?: abort(401);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/security.html#api-keys
      */
     public static function decode(string $token, ?string $secret = null): array|false
     {
@@ -98,6 +112,9 @@ class Jwt
 
     /**
      * Base64URL encoding helper.
+     *
+     * @param string|null $secret
+     * @return string
      */
     private static function secret(?string $secret): string
     {
@@ -108,6 +125,12 @@ class Jwt
         return $key;
     }
 
+    /**
+     * Base64 for URLs, without padding.
+     *
+     * @param string $data
+     * @return string
+     */
     private static function base64UrlEncode(string $data): string
     {
         return str_replace(['+', '/', '='], ['-', '_', ''], base64_encode($data));
@@ -115,6 +138,9 @@ class Jwt
 
     /**
      * Base64URL decoding helper.
+     *
+     * @param string $data
+     * @return string
      */
     private static function base64UrlDecode(string $data): string
     {

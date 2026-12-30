@@ -14,6 +14,8 @@ namespace Core;
  *   - `checkUpdate()` / `downloadUpdate()` / `pendingUpdate()`: verified updates applied by the launcher
  *   - `preferences()` / `setPreference()`: persistent JSON preferences in DATA_DIR
  *   - `pickFolder()` / `pickFile()`: native OS file/folder dialogs without CGO/Rust
+ *
+ * @link https://seip25.github.io/LilaPHP/desktop.html#desktop-helpers
  */
 class Desktop
 {
@@ -21,6 +23,11 @@ class Desktop
     private static ?array $config = null;
     private static bool $booted = false;
 
+    /**
+     * Clears the per-request state (called by App on every request).
+     *
+     * @link https://seip25.github.io/LilaPHP/desktop.html#desktop-helpers
+     */
     public static function reset(): void
     {
         self::$booted = false;
@@ -31,6 +38,10 @@ class Desktop
 
     /**
      * True only when running in desktop mode from a direct loopback client (no proxy headers).
+     *
+     * @return bool
+     *
+     * @link https://seip25.github.io/LilaPHP/desktop.html#desktop-helpers
      */
     public static function isLoopback(): bool
     {
@@ -46,6 +57,8 @@ class Desktop
      * Reads `desktop/desktop.json` merged with sensible defaults.
      *
      * @return array<string, mixed>
+     *
+     * @link https://seip25.github.io/LilaPHP/desktop.html#desktop-helpers
      */
     public static function config(): array
     {
@@ -83,6 +96,11 @@ class Desktop
 
     /**
      * Persistent OS AppData folder (`%APPDATA%\<slug>` on Windows) that survives app updates.
+     *
+     * @param string|null $slug Folder name. Default: the one of the app.
+     * @return string
+     *
+     * @link https://seip25.github.io/LilaPHP/desktop.html#desktop-helpers
      */
     public static function dataDir(?string $slug = null): string
     {
@@ -107,6 +125,8 @@ class Desktop
 
     /**
      * Runs desktop startup hooks once per request (`autoLogin`, `desktop/bootstrap.php`).
+     *
+     * @link https://seip25.github.io/LilaPHP/desktop.html#desktop-helpers
      */
     public static function boot(): void
     {
@@ -128,6 +148,12 @@ class Desktop
 
     /**
      * Automatically authenticates the local desktop user when on loopback.
+     *
+     * @param callable|null $resolver Returns the row of the user to sign in. Default: the user of the local database.
+     * @param Database|null $db Connection to use.
+     * @return bool
+     *
+     * @link https://seip25.github.io/LilaPHP/desktop.html#desktop-helpers
      */
     public static function autoAuth(?callable $resolver = null, ?Database $db = null): bool
     {
@@ -201,6 +227,16 @@ class Desktop
 
     /**
      * Creates a consistent SQLite backup (`VACUUM INTO`) inside `storage/backups/`.
+     *
+     * @param string|null $label Suffix of the file name.
+     * @return string|null Path of the copy, or null when there is nothing to copy.
+     *
+     * @example
+     * ```php
+     * Desktop::backupDatabase('antes-de-importar');
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/desktop.html#desktop-helpers
      */
     public static function backupDatabase(?string $label = null): ?string
     {
@@ -237,6 +273,11 @@ class Desktop
 
     /**
      * Automatically backs up the SQLite database when the desktop app version changes.
+     *
+     * @param string|null $appVersion Version that is about to migrate.
+     * @return string|null
+     *
+     * @link https://seip25.github.io/LilaPHP/desktop.html#desktop-helpers
      */
     public static function backupBeforeMigration(?string $appVersion = null): ?string
     {
@@ -261,7 +302,16 @@ class Desktop
     /**
      * Checks a remote `latest.json` manifest (`{version, url, sha256, notes}`) for updates.
      *
+     * @param string|null $updateUrl URL of latest.json. Default: the one of desktop/.
+     * @param string|null $currentVersion Installed version. Default: the one of the app.
      * @return array<string, mixed>
+     *
+     * @example
+     * ```php
+     * $update = Desktop::checkUpdate();
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/desktop.html#desktop-helpers
      */
     public static function checkUpdate(?string $updateUrl = null, ?string $currentVersion = null): array
     {
@@ -271,6 +321,11 @@ class Desktop
 
         if ($url === '') {
             return ['available' => false, 'current' => $current, 'reason' => 'no_update_url'];
+        }
+        // The manifest carries the hash of the installer: over plain http anyone on the network could replace both.
+        $host = strtolower((string) parse_url($url, PHP_URL_HOST));
+        if (stripos($url, 'https://') !== 0 && !in_array($host, ['127.0.0.1', 'localhost', '[::1]'], true)) {
+            return ['available' => false, 'current' => $current, 'reason' => 'insecure_update_url'];
         }
 
         try {
@@ -303,7 +358,11 @@ class Desktop
      * window closes (installer `.exe`/`.msi` silently, or a portable `.zip` replacing `app/`) and
      * reopens the app. Requires HTTPS (plain HTTP only for loopback test servers) and a checksum.
      *
+     * @param string|null $updateUrl URL of latest.json. Default: the one of desktop/.
+     * @param string|null $currentVersion Installed version. Default: the one of the app.
      * @return array<string, mixed> `status`: ready | up_to_date | error (+ `reason`)
+     *
+     * @link https://seip25.github.io/LilaPHP/desktop.html#desktop-helpers
      */
     public static function downloadUpdate(?string $updateUrl = null, ?string $currentVersion = null): array
     {
@@ -363,6 +422,12 @@ class Desktop
     /**
      * Why a manifest's package must not be downloaded (null when acceptable): HTTPS only (plain HTTP
      * just for loopback test servers), a SHA-256 is mandatory and only .exe/.msi/.zip are applied.
+     *
+     * @param string $url URL of the package.
+     * @param string $sha256 Expected hash.
+     * @return string|null Reason to reject it, or null when it is acceptable.
+     *
+     * @link https://seip25.github.io/LilaPHP/desktop.html#desktop-helpers
      */
     public static function updatePackageProblem(string $url, string $sha256): ?string
     {
@@ -382,6 +447,8 @@ class Desktop
      * Update staged by downloadUpdate() and waiting for the window to close, or null.
      *
      * @return array<string, mixed>|null
+     *
+     * @link https://seip25.github.io/LilaPHP/desktop.html#desktop-helpers
      */
     public static function pendingUpdate(): ?array
     {
@@ -392,6 +459,12 @@ class Desktop
 
     /**
      * Verifies a downloaded installer against its expected SHA-256 checksum.
+     *
+     * @param string $filePath File to check.
+     * @param string $expectedSha256 Expected hash.
+     * @return bool
+     *
+     * @link https://seip25.github.io/LilaPHP/desktop.html#desktop-helpers
      */
     public static function verifyFileHash(string $filePath, string $expectedSha256): bool
     {
@@ -405,6 +478,17 @@ class Desktop
 
     /**
      * Reads desktop preferences from `DATA_DIR/desktop_preferences.json`.
+     *
+     * @param string|null $key Name of the preference, or null for all of them.
+     * @param mixed $default Returned when it was never saved.
+     * @return mixed
+     *
+     * @example
+     * ```php
+     * Desktop::preferences('impresora', 'PDF');
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/desktop.html#desktop-helpers
      */
     public static function preferences(?string $key = null, mixed $default = null): mixed
     {
@@ -418,6 +502,16 @@ class Desktop
 
     /**
      * Saves a preference key into `DATA_DIR/desktop_preferences.json`.
+     *
+     * @param string $key Name of the preference.
+     * @param mixed $value Any JSON value.
+     *
+     * @example
+     * ```php
+     * Desktop::setPreference('impresora', 'EPSON');
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/desktop.html#desktop-helpers
      */
     public static function setPreference(string $key, mixed $value): void
     {
@@ -430,6 +524,16 @@ class Desktop
 
     /**
      * Opens a native OS folder picker dialog (loopback desktop only).
+     *
+     * @param string $title Title of the dialog.
+     * @return string|null Chosen folder, or null when cancelled.
+     *
+     * @example
+     * ```php
+     * $folder = Desktop::pickFolder('Elegí dónde guardar');
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/desktop.html#desktop-helpers
      */
     public static function pickFolder(string $title = 'Elegir carpeta'): ?string
     {
@@ -459,6 +563,17 @@ class Desktop
 
     /**
      * Opens a native OS file picker dialog (loopback desktop only).
+     *
+     * @param string $title Title of the dialog.
+     * @param string $filter Windows filter: 'Description|*.ext'.
+     * @return string|null Chosen file, or null when cancelled.
+     *
+     * @example
+     * ```php
+     * $file = Desktop::pickFile('Importar', 'CSV|*.csv');
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/desktop.html#desktop-helpers
      */
     public static function pickFile(string $title = 'Elegir archivo', string $filter = 'Todos (*.*)|*.*'): ?string
     {
@@ -490,7 +605,11 @@ class Desktop
     /**
      * Builds a sanitized `.secrets` config for desktop apps from `.env` (strips server/DB/API secrets).
      *
+     * @param string $sourceEnvFile File to read.
      * @param array<string, string> $overrides
+     * @return string
+     *
+     * @link https://seip25.github.io/LilaPHP/desktop.html#modo-liviano
      */
     public static function buildSafeSecrets(string $sourceEnvFile, array $overrides = []): string
     {
@@ -505,6 +624,13 @@ class Desktop
         ];
         foreach ($strip as $key) {
             unset($parsed[$key]);
+        }
+        // The web .env may hold any other secret (STRIPE_SECRET, DATABASE_URL...) and this file ships to every PC.
+        // What the developer wrote by hand in desktop/.secrets is deliberate and stays.
+        if (basename($sourceEnvFile) !== '.secrets') {
+            $parsed = array_filter($parsed, static fn (mixed $value, string $key): bool =>
+                !preg_match('/SECRET|PASSW|PWD|TOKEN|PRIVATE|CREDENTIAL|(^|_)KEY$|_DSN$|WEBHOOK/i', $key)
+                && !preg_match('#^[a-z][a-z0-9+.-]*://[^/\s]*@#i', (string) $value), ARRAY_FILTER_USE_BOTH);
         }
 
         $parsed['APP_NAME'] = (string) ($parsed['APP_NAME'] ?? (Config::$APP_NAME ?: 'LilaApp'));
@@ -540,6 +666,8 @@ class Desktop
      * Reads desktop route include/exclude policy (`desktop/routes.php` or `desktop.json`).
      *
      * @return array{include: array<int, string>, exclude: array<int, string>}
+     *
+     * @link https://seip25.github.io/LilaPHP/desktop.html#desktop-helpers
      */
     public static function routePolicy(): array
     {
@@ -562,6 +690,16 @@ class Desktop
 
     /**
      * Checks whether a web `app/` URL path is allowed in Desktop mode.
+     *
+     * @param string $path URL path.
+     * @return bool
+     *
+     * @example
+     * ```php
+     * Desktop::allowsRoute('/admin');
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/desktop.html#desktop-helpers
      */
     public static function allowsRoute(string $path): bool
     {
@@ -581,6 +719,13 @@ class Desktop
         return false;
     }
 
+    /**
+     * True when the path matches a pattern with `*`.
+     *
+     * @param string $value
+     * @param string $pattern
+     * @return bool
+     */
     private static function matchGlob(string $value, string $pattern): bool
     {
         if ($pattern === '*') {
@@ -596,6 +741,10 @@ class Desktop
 
     /**
      * Runs `desktop/seed.php` once per database (flag stored in `lila_desktop_meta`) after migrations.
+     *
+     * @return bool True when desktop/seed.php ran now.
+     *
+     * @link https://seip25.github.io/LilaPHP/desktop.html#desktop-helpers
      */
     public static function autoSeedOnce(): bool
     {
@@ -632,6 +781,13 @@ class Desktop
         }
     }
 
+    /**
+     * Text of desktop/manual.md.
+     *
+     * @return string
+     *
+     * @link https://seip25.github.io/LilaPHP/desktop.html#desktop-helpers
+     */
     public static function manualMarkdown(): string
     {
         $file = Config::$DIR_PROJECT . '/desktop/manual.md';
@@ -642,6 +798,13 @@ class Desktop
         return "# Manual de {$name}\n\nAgregá el contenido del manual en `desktop/manual.md`.";
     }
 
+    /**
+     * Text of desktop/about.md.
+     *
+     * @return string
+     *
+     * @link https://seip25.github.io/LilaPHP/desktop.html#desktop-helpers
+     */
     public static function aboutMarkdown(): string
     {
         $file = Config::$DIR_PROJECT . '/desktop/about.md';
@@ -656,6 +819,11 @@ class Desktop
 
     /**
      * Minimal safe Markdown-to-HTML converter (escapes raw HTML first).
+     *
+     * @param string $markdown Basic Markdown. HTML inside it is escaped.
+     * @return string
+     *
+     * @link https://seip25.github.io/LilaPHP/desktop.html#desktop-helpers
      */
     public static function renderMarkdown(string $markdown): string
     {

@@ -25,14 +25,4 @@
     .dark {
         color-scheme: dark;
     }
-
-    ::selection {
-        background-color: var(--color-zinc-900);
-        color: var(--color-zinc-50);
-    }
-
-    .dark ::selection {
-        background-color: var(--color-zinc-50);
-        color: var(--color-zinc-900);
-    }
 }

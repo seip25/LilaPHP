@@ -12,12 +12,19 @@ namespace Core;
  * - The cookie name is unique per project, so several apps on `localhost:3000`,
  *   `localhost:3001`... never overwrite each other's session (cookies ignore ports).
  * - Lazy: a session is only started when something reads or writes it.
+ *
+ * @link https://seip25.github.io/LilaPHP/security.html#sesiones
  */
 class Session
 {
     /** @var array{errors: array<string, mixed>, old: array<string, mixed>}|null */
     private static ?array $previous = null;
 
+    /**
+     * Opens the session. The rest of the methods call it when needed.
+     *
+     * @link https://seip25.github.io/LilaPHP/security.html#sesiones
+     */
     public static function start(): void
     {
         if (session_status() === PHP_SESSION_ACTIVE || PHP_SAPI === 'cli') {
@@ -46,6 +53,10 @@ class Session
 
     /**
      * Unique cookie name for this project.
+     *
+     * @return string
+     *
+     * @link https://seip25.github.io/LilaPHP/security.html#sesiones
      */
     public static function cookieName(): string
     {
@@ -58,36 +69,94 @@ class Session
 
     /**
      * True when the browser sent this app's session cookie.
+     *
+     * @return bool
+     *
+     * @link https://seip25.github.io/LilaPHP/security.html#sesiones
      */
     public static function hasCookie(): bool
     {
         return isset($_COOKIE[self::cookieName()]);
     }
 
+    /**
+     * Id of the current session.
+     *
+     * @return string
+     *
+     * @link https://seip25.github.io/LilaPHP/security.html#sesiones
+     */
     public static function id(): string
     {
         self::start();
         return (string) session_id();
     }
 
+    /**
+     * Reads a value.
+     *
+     * @param string $key Name of the value.
+     * @param mixed $default Returned when it does not exist.
+     * @return mixed
+     *
+     * @example
+     * ```php
+     * Session::get('carrito', []);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/security.html#sesiones
+     */
     public static function get(string $key, mixed $default = null): mixed
     {
         self::start();
         return $_SESSION[$key] ?? $default;
     }
 
+    /**
+     * Saves a value.
+     *
+     * @param string $key Name of the value.
+     * @param mixed $value Any serializable value.
+     *
+     * @example
+     * ```php
+     * Session::set('carrito', $items);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/security.html#sesiones
+     */
     public static function set(string $key, mixed $value): void
     {
         self::start();
         $_SESSION[$key] = $value;
     }
 
+    /**
+     * True when the value exists.
+     *
+     * @param string $key Name of the value.
+     * @return bool
+     *
+     * @link https://seip25.github.io/LilaPHP/security.html#sesiones
+     */
     public static function has(string $key): bool
     {
         self::start();
         return isset($_SESSION[$key]);
     }
 
+    /**
+     * Deletes a value.
+     *
+     * @param string $key Name of the value.
+     *
+     * @example
+     * ```php
+     * Session::forget('carrito');
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/security.html#sesiones
+     */
     public static function forget(string $key): void
     {
         self::start();
@@ -96,6 +165,17 @@ class Session
 
     /**
      * Reads and removes a value.
+     *
+     * @param string $key Name of the value.
+     * @param mixed $default Returned when it does not exist.
+     * @return mixed
+     *
+     * @example
+     * ```php
+     * $step = Session::pull('paso');
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/security.html#sesiones
      */
     public static function pull(string $key, mixed $default = null): mixed
     {
@@ -107,6 +187,8 @@ class Session
 
     /**
      * Regenerates the session id (call after login to prevent session fixation).
+     *
+     * @link https://seip25.github.io/LilaPHP/security.html#sesiones
      */
     public static function regenerate(): void
     {
@@ -118,6 +200,8 @@ class Session
 
     /**
      * Destroys the session (logout).
+     *
+     * @link https://seip25.github.io/LilaPHP/security.html#sesiones
      */
     public static function destroy(): void
     {
@@ -139,6 +223,8 @@ class Session
 
     /**
      * Writes and closes the session (App calls this at the end of every request).
+     *
+     * @link https://seip25.github.io/LilaPHP/security.html#sesiones
      */
     public static function close(): void
     {
@@ -153,6 +239,17 @@ class Session
 
     /**
      * Queues a toast for the next rendered page: success | error | warning | info.
+     *
+     * @param string $type success, info, warning or error.
+     * @param string $message Text of the toast.
+     * @param string|null $title Title of the toast.
+     *
+     * @example
+     * ```php
+     * Session::flash('success', 'Guardado');
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/security.html#sesiones
      */
     public static function flash(string $type, string $message, ?string $title = null): void
     {
@@ -164,6 +261,8 @@ class Session
      * Returns and clears queued flash messages.
      *
      * @return array<int, array{type:string, message:string, title:?string}>
+     *
+     * @link https://seip25.github.io/LilaPHP/security.html#sesiones
      */
     public static function takeFlash(): array
     {
@@ -179,20 +278,41 @@ class Session
     // ------------------------------------------------------------------
 
     /**
-     * @param array<string, mixed> $errors
-     * @param array<string, mixed> $old
+     * @param array<string, mixed> $errors Errors by field.
+     * @param array<string, mixed> $old Values typed by the user. Passwords, codes and cards are dropped.
+     *
+     * @link https://seip25.github.io/LilaPHP/pages.html#errores-sin-js
      */
     public static function flashInput(array $errors, array $old): void
     {
-        unset($old['password'], $old['password_confirmation'], $old['_csrf']);
         self::set('_errors', $errors);
-        self::set('_old', $old);
+        self::set('_old', self::withoutSecrets($old));
+    }
+
+    /**
+     * Drops passwords, tokens and card data so they never reach the session file nor the re-rendered form.
+     *
+     * @param array<string, mixed> $input
+     * @return array<string, mixed>
+     */
+    private static function withoutSecrets(array $input): array
+    {
+        $clean = [];
+        foreach ($input as $key => $value) {
+            if (preg_match('/passw|contrase|secret|token|_csrf|totp|otp_|recovery|card_?(number|num)|cvv|cvc/i', (string) $key)) {
+                continue;
+            }
+            $clean[$key] = is_array($value) ? self::withoutSecrets($value) : $value;
+        }
+        return $clean;
     }
 
     /**
      * Errors/old input from the previous request (consumed once per request).
      *
      * @return array{errors: array<string, mixed>, old: array<string, mixed>}
+     *
+     * @link https://seip25.github.io/LilaPHP/pages.html#errores-sin-js
      */
     public static function previousInput(): array
     {
@@ -210,6 +330,8 @@ class Session
 
     /**
      * Clears per-request state (worker mode).
+     *
+     * @link https://seip25.github.io/LilaPHP/security.html#sesiones
      */
     public static function reset(): void
     {

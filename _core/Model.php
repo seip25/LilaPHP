@@ -13,6 +13,8 @@ use ReflectionProperty;
  *
  * Provides automated CRUD database interaction, schema introspection for migrations,
  * JSON serialization, and integrated validation (`Core\Validate`).
+ *
+ * @link https://seip25.github.io/LilaPHP/database.html#modelos
  */
 abstract class Model implements JsonSerializable
 {
@@ -22,10 +24,20 @@ abstract class Model implements JsonSerializable
     protected array $attributes = [];
     protected bool $softDelete = true;
 
+    /** Model settings: input keys with these names are plain attributes and never change the model itself. */
+    private const RESERVED = ['table', 'primaryKey', 'rules', 'attributes', 'softDelete'];
+
     /**
      * Initializes model instance with optional attribute data.
      *
-     * @param array<string, mixed> $data
+     * @param array<string, mixed> $data Column => value.
+     *
+     * @example
+     * ```php
+     * $note = new Note(['title' => 'Hola']);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/database.html#modelos
      */
     public function __construct(array $data = [])
     {
@@ -40,29 +52,63 @@ abstract class Model implements JsonSerializable
     /**
      * Populates model attributes from an array.
      *
-     * @param array<string, mixed> $data
+     * @param array<string, mixed> $data Column => value. Internal settings of the model are ignored.
+     * @return self
+     *
+     * @example
+     * ```php
+     * $note->fill(validate(['title' => 'required']))->save();
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/database.html#modelos
      */
     public function fill(array $data): self
     {
         foreach ($data as $key => $value) {
-            $this->attributes[$key] = $value;
-            if (property_exists($this, $key)) {
-                $this->$key = $value;
-            }
+            $this->__set((string) $key, $value);
         }
 
         return $this;
     }
 
+    /**
+     * Columns left out of JSON responses. `toArray()` keeps them so `save()` works.
+     * Override it to hide more (or fewer) columns.
+     *
+     * @return array<int, string>
+     *
+     * @link https://seip25.github.io/LilaPHP/database.html#modelos
+     */
+    protected function hiddenFields(): array
+    {
+        return ['password', 'totp_secret', 'recovery_codes', 'remember_token', 'reset_token'];
+    }
+
+    /**
+     * Reads a column that has no declared property.
+     *
+     * @param string $name Column.
+     * @return mixed
+     *
+     * @link https://seip25.github.io/LilaPHP/database.html#modelos
+     */
     public function __get(string $name): mixed
     {
         return $this->attributes[$name] ?? ($this->$name ?? null);
     }
 
+    /**
+     * Sets a column that has no declared property.
+     *
+     * @param string $name Column.
+     * @param mixed $value Value.
+     *
+     * @link https://seip25.github.io/LilaPHP/database.html#modelos
+     */
     public function __set(string $name, mixed $value): void
     {
         $this->attributes[$name] = $value;
-        if (property_exists($this, $name)) {
+        if (!in_array($name, self::RESERVED, true) && property_exists($this, $name)) {
             $this->$name = $value;
         }
     }
@@ -71,6 +117,8 @@ abstract class Model implements JsonSerializable
      * Converts the model attributes into an associative array.
      *
      * @return array<string, mixed>
+     *
+     * @link https://seip25.github.io/LilaPHP/database.html#modelos
      */
     public function toArray(): array
     {
@@ -78,22 +126,31 @@ abstract class Model implements JsonSerializable
         $ref = new ReflectionClass($this);
         foreach ($ref->getProperties(ReflectionProperty::IS_PUBLIC | ReflectionProperty::IS_PROTECTED) as $prop) {
             $name = $prop->getName();
-            if ($name !== 'table' && $name !== 'primaryKey' && $name !== 'rules' && $name !== 'attributes' && $name !== 'softDelete') {
+            if (!in_array($name, self::RESERVED, true)) {
                 $data[$name] = $prop->getValue($this);
             }
         }
         return $data;
     }
 
+    /**
+     * Data for json_encode(), without the columns of hiddenFields().
+     *
+     * @return array<string, mixed> mixed>
+     *
+     * @link https://seip25.github.io/LilaPHP/database.html#modelos
+     */
     public function jsonSerialize(): array
     {
-        return $this->toArray();
+        return array_diff_key($this->toArray(), array_flip($this->hiddenFields()));
     }
 
     /**
      * Validates current model attributes against defined rules.
      *
-     * @return array<string, array<int, string>>
+     * @return array<string, array<int, string>> Errors by field (empty when valid).
+     *
+     * @link https://seip25.github.io/LilaPHP/database.html#modelos
      */
     public function validate(): array
     {
@@ -102,6 +159,8 @@ abstract class Model implements JsonSerializable
 
     /**
      * Validates and halts execution with JSON 422 error if rules fail.
+     *
+     * @link https://seip25.github.io/LilaPHP/database.html#modelos
      */
     public function assertValid(): void
     {
@@ -114,7 +173,10 @@ abstract class Model implements JsonSerializable
     /**
      * Extracts trailing clauses (GROUP BY, ORDER BY, LIMIT) from a WHERE string.
      *
+     * @param string $where Condition with placeholders, without the word WHERE.
      * @return array{0: string, 1: string}
+     *
+     * @link https://seip25.github.io/LilaPHP/database.html#modelos
      */
     protected static function extractClauses(string $where): array
     {
@@ -128,6 +190,17 @@ abstract class Model implements JsonSerializable
 
     /**
      * Finds a record by its primary key ID.
+     *
+     * @param string|int $id Primary key.
+     * @param bool $withTrashed Includes soft-deleted rows.
+     * @return static|null The model, or null.
+     *
+     * @example
+     * ```php
+     * $note = Note::find(5) ?? abort(404);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/database.html#modelos
      */
     public static function find(int|string $id, bool $withTrashed = false): ?static
     {
@@ -147,8 +220,18 @@ abstract class Model implements JsonSerializable
     /**
      * Retrieves all records from the model's table matching optional conditions.
      *
-     * @param array<int, mixed> $params
+     * @param string $where Condition with placeholders, without the word WHERE.
+     * @param array<int, mixed> $params Values for the placeholders.
+     * @param bool $withTrashed Includes soft-deleted rows.
+     * @param int|null $limit Maximum number of rows.
      * @return static[]
+     *
+     * @example
+     * ```php
+     * Note::all('user_id = ?', [Auth::id()], limit: 20);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/database.html#modelos
      */
     public static function all(string $where = '1=1', array $params = [], bool $withTrashed = false, ?int $limit = null): array
     {
@@ -172,8 +255,16 @@ abstract class Model implements JsonSerializable
     /**
      * Retrieves all records including soft-deleted ones.
      *
-     * @param array<int, mixed> $params
+     * @param string $where Condition with placeholders, without the word WHERE.
+     * @param array<int, mixed> $params Values for the placeholders.
      * @return static[]
+     *
+     * @example
+     * ```php
+     * Note::withTrashed();
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/database.html#modelos
      */
     public static function withTrashed(string $where = '1=1', array $params = []): array
     {
@@ -183,8 +274,16 @@ abstract class Model implements JsonSerializable
     /**
      * Retrieves only soft-deleted records.
      *
-     * @param array<int, mixed> $params
+     * @param string $where Condition with placeholders, without the word WHERE.
+     * @param array<int, mixed> $params Values for the placeholders.
      * @return static[]
+     *
+     * @example
+     * ```php
+     * Note::onlyTrashed();
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/database.html#modelos
      */
     public static function onlyTrashed(string $where = '1=1', array $params = []): array
     {
@@ -201,6 +300,15 @@ abstract class Model implements JsonSerializable
 
     /**
      * Saves (inserts or updates) the current model instance in the database.
+     *
+     * @return bool True when it was saved.
+     *
+     * @example
+     * ```php
+     * $note->save();
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/database.html#modelos
      */
     public function save(): bool
     {
@@ -253,8 +361,17 @@ abstract class Model implements JsonSerializable
     /**
      * Paginates records from database with automatic URL query filtering & optional caching.
      *
-     * @param array<string, mixed> $customFilters
+     * @param array<string, mixed> $customFilters Column => value.
+     * @param int $cacheTtl Seconds to cache the result (0 = no cache).
+     * @param bool $withTrashed Includes soft-deleted rows.
      * @return array{data: static[], meta: array<string, mixed>}
+     *
+     * @example
+     * ```php
+     * $page = Note::paginate(['user_id' => Auth::id()]);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/database.html#tablequery
      */
     public static function paginate(array $customFilters = [], int $cacheTtl = 0, bool $withTrashed = false): array
     {
@@ -266,13 +383,18 @@ abstract class Model implements JsonSerializable
         $perPage = min(100, max(1, (int) (Request::input('per_page', 15))));
         $offset = ($page - 1) * $perPage;
 
-        $rawSort = (string) Request::input('sort', $pk);
+        // `?sort[]=x` arrives as an array: anything that is not text falls back to the default.
+        $text = static function (string $key, mixed $default = null): string {
+            $value = Request::input($key, $default);
+            return is_scalar($value) ? (string) $value : '';
+        };
+        $rawSort = $text('sort', $pk);
         $sort = preg_replace('/[^a-zA-Z0-9_]/', '', $rawSort);
         $sortable = array_keys(static::getSchema());
         if ($sort === '' || (count($sortable) > 1 && !in_array($sort, $sortable, true))) {
             $sort = $pk;
         }
-        $order = strtoupper((string) Request::input('order', 'DESC')) === 'ASC' ? 'ASC' : 'DESC';
+        $order = strtoupper($text('order', 'DESC')) === 'ASC' ? 'ASC' : 'DESC';
 
         $where = ['1=1'];
         $params = [];
@@ -281,17 +403,17 @@ abstract class Model implements JsonSerializable
             $where[] = Database::ident('deleted_at') . ' IS NULL';
         }
 
-        $startDate = Request::input('start_date', Request::input('created_at_from'));
-        $endDate = Request::input('end_date', Request::input('created_at_to'));
+        $startDate = $text('start_date', Request::input('created_at_from'));
+        $endDate = $text('end_date', Request::input('created_at_to'));
 
-        if (!empty($startDate)) {
+        if ($startDate !== '') {
             $where[] = Database::ident('created_at') . ' >= ?';
-            $params[] = $startDate . (strlen((string) $startDate) === 10 ? ' 00:00:00' : '');
+            $params[] = $startDate . (strlen($startDate) === 10 ? ' 00:00:00' : '');
         }
 
-        if (!empty($endDate)) {
+        if ($endDate !== '') {
             $where[] = Database::ident('created_at') . ' <= ?';
-            $params[] = $endDate . (strlen((string) $endDate) === 10 ? ' 23:59:59' : '');
+            $params[] = $endDate . (strlen($endDate) === 10 ? ' 23:59:59' : '');
         }
 
         foreach ($customFilters as $col => $val) {
@@ -340,6 +462,16 @@ abstract class Model implements JsonSerializable
 
     /**
      * Deletes the current record (soft delete by default, hard delete if $force is true).
+     *
+     * @param bool $force Deletes the row even when the model uses soft delete.
+     * @return bool
+     *
+     * @example
+     * ```php
+     * $note->delete();
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/database.html#modelos
      */
     public function delete(bool $force = false): bool
     {
@@ -360,11 +492,25 @@ abstract class Model implements JsonSerializable
         return Database::delete($this->table, "{$qPk} = ?", [$id]) > 0;
     }
 
+    /**
+     * Deletes the row for good, also with soft delete.
+     *
+     * @return bool
+     *
+     * @link https://seip25.github.io/LilaPHP/database.html#modelos
+     */
     public function forceDelete(): bool
     {
         return $this->delete(true);
     }
 
+    /**
+     * Brings back a soft-deleted row.
+     *
+     * @return bool
+     *
+     * @link https://seip25.github.io/LilaPHP/database.html#modelos
+     */
     public function restore(): bool
     {
         if (!$this->softDelete) {
@@ -385,6 +531,13 @@ abstract class Model implements JsonSerializable
      * Returns the table schema definition for database migration commands.
      *
      * @return array<string, array<string, mixed>>
+     *
+     * @example
+     * ```php
+     * return ['id' => ['type' => 'int', 'primaryKey' => true, 'autoIncrement' => true], 'title' => ['type' => 'string', 'length' => 150]];
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/database.html#modelos
      */
     public static function getSchema(): array
     {

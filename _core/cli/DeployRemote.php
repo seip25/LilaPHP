@@ -16,6 +16,8 @@ use Core\Config;
  *
  * PHP-FPM (own pool and Linux user per app) is the default runtime; FrankenPHP with --runtime=frankenphp.
  * An existing deploy/config.json keeps its runtime and user.
+ *
+ * @link https://seip25.github.io/LilaPHP/deploy.html#deploy-remoto
  */
 class DeployRemote extends Command
 {
@@ -44,6 +46,19 @@ class DeployRemote extends Command
     /** Inside `deploy`: init is followed by the push. */
     private bool $publishing = false;
 
+    /**
+     * Runs `php cli.php deploy`.
+     *
+     * @param array $args Arguments after the command name.
+     * @return int 0 when everything went well.
+     *
+     * @example
+     * ```php
+     * // php cli.php deploy
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/deploy.html#deploy-remoto
+     */
     public function run(array $args): int
     {
         $raw = strtolower((string) ($_SERVER['argv'][1] ?? 'deploy:init'));
@@ -61,6 +76,9 @@ class DeployRemote extends Command
 
     /**
      * One command for everything: the wizard the first time, deploy:push afterwards.
+     *
+     * @param array $args
+     * @return int
      */
     private function deploy(array $args): int
     {
@@ -99,6 +117,12 @@ class DeployRemote extends Command
     // deploy:init
     // ------------------------------------------------------------------
 
+    /**
+     * `deploy:init`: writes deploy/config.json and the server files.
+     *
+     * @param array $args
+     * @return int
+     */
     private function init(array $args): int
     {
         $this->assumeYes = $this->hasFlag($args, 'yes', 'y');
@@ -159,8 +183,14 @@ class DeployRemote extends Command
     /**
      * Everything has a default: only `--advanced` (or answering "n" to the summary) asks one by one.
      *
+     * @param array $args
+     * @param string $domain
+     * @param string $ssh
+     * @param int $sshPort
+     * @param string $sshKey
      * @param array<string, mixed> $probe
      * @param array<string, mixed>|null $previous
+     * @param bool $advanced
      * @return array<string, mixed>
      */
     private function buildConfig(array $args, string $domain, string $ssh, int $sshPort, string $sshKey, array $probe, ?array $previous, bool $advanced): array
@@ -237,9 +267,7 @@ class DeployRemote extends Command
         ];
     }
 
-    /**
-     * @param array<string, mixed> $c
-     */
+    /** @param array<string, mixed> $c */
     private function summary(array $c): void
     {
         $on = fn (mixed $v): string => $v ? $this->t('sí', 'yes') : 'no';
@@ -293,6 +321,9 @@ class DeployRemote extends Command
 
     /**
      * Writes a generated file keeping the previous one in .bak when it changes.
+     *
+     * @param string $path
+     * @param string $content
      */
     private function writeGenerated(string $path, string $content): void
     {
@@ -307,6 +338,7 @@ class DeployRemote extends Command
 
     /**
      * @param array<string, mixed> $c
+     * @param string $path
      */
     private function writeEnvProduction(array $c, string $path): void
     {
@@ -342,6 +374,12 @@ class DeployRemote extends Command
     // deploy:push
     // ------------------------------------------------------------------
 
+    /**
+     * `deploy:push`: uploads a release and activates it.
+     *
+     * @param array $args
+     * @return int
+     */
     private function push(array $args): int
     {
         $this->assumeYes = $this->hasFlag($args, 'yes', 'y');
@@ -432,7 +470,10 @@ class DeployRemote extends Command
     }
 
     /**
+     * @param string $project
      * @param array<string, mixed> $config
+     * @param bool $dryRun
+     * @return bool
      */
     private function buildAssets(string $project, array $config, bool $dryRun): bool
     {
@@ -491,6 +532,12 @@ class DeployRemote extends Command
     // deploy:rollback
     // ------------------------------------------------------------------
 
+    /**
+     * `deploy:rollback`: returns to the previous healthy release.
+     *
+     * @param array $args
+     * @return int
+     */
     private function rollback(array $args): int
     {
         $dryRun = $this->hasFlag($args, 'dry-run');
@@ -522,6 +569,7 @@ class DeployRemote extends Command
 
     /**
      * @param array<string, mixed> $c
+     * @return string
      */
     private function envProduction(array $c): string
     {
@@ -549,7 +597,7 @@ class DeployRemote extends Command
             'DB_PASSWORD' => '',
         ];
         $env += ['CACHE_DRIVER' => 'file', 'QUEUE_DRIVER' => 'database', 'LOG_ENABLED' => 'true'];
-        foreach (['UI_THEME', 'UI_ACCENT', 'UI_ICONS'] as $key) {
+        foreach (['UI_FRAMEWORK', 'UI_THEME', 'UI_ACCENT', 'UI_ICONS'] as $key) {
             $current = (string) Config::get($key, '');
             if ($current !== '') {
                 $env[$key] = $value($current);
@@ -564,6 +612,7 @@ class DeployRemote extends Command
 
     /**
      * @param array<string, mixed> $c
+     * @return string
      */
     private function caddyfile(array $c): string
     {
@@ -591,6 +640,7 @@ CADDY;
 
     /**
      * @param array<string, mixed> $c
+     * @return string
      */
     private function serviceUnit(array $c): string
     {
@@ -624,6 +674,7 @@ UNIT;
      * Quoted values + helpers shared by the scripts that run on the VPS as root.
      *
      * @param array<string, mixed> $c
+     * @return string
      */
     private function scriptHead(array $c): string
     {
@@ -651,6 +702,7 @@ UNIT;
      * Upload folder: private, inside the SSH user's home, so it also works without being root.
      *
      * @param array<string, mixed> $c
+     * @return string
      */
     private function stagingVar(array $c): string
     {
@@ -661,6 +713,7 @@ UNIT;
      * Runs as the SSH user: checks sudo, creates the upload folder and reports if the VPS needs setup.
      *
      * @param array<string, mixed> $c
+     * @return string
      */
     private function prepareScript(array $c): string
     {
@@ -683,6 +736,7 @@ BASH;
 
     /**
      * @param array<string, mixed> $c
+     * @return string
      */
     private function setupScript(array $c): string
     {
@@ -816,6 +870,9 @@ BASH;
 
     /**
      * @param array<string, mixed> $c
+     * @param string $ts
+     * @param bool $allowVulnerable
+     * @return string
      */
     private function activationScript(array $c, string $ts, bool $allowVulnerable = false): string
     {
@@ -904,6 +961,7 @@ BASH . "\n";
 
     /**
      * @param array<string, mixed> $c
+     * @return string
      */
     private function rollbackScript(array $c): string
     {
@@ -942,6 +1000,13 @@ BASH . "\n";
     // Packaging & SSH helpers
     // ------------------------------------------------------------------
 
+    /**
+     * Packs the project without development files.
+     *
+     * @param string $project
+     * @param string $gzPath
+     * @return int
+     */
     private function createReleaseTarball(string $project, string $gzPath): int
     {
         $tarPath = preg_replace('/\.gz$/', '', $gzPath) ?: ($gzPath . '.tar');
@@ -1015,6 +1080,7 @@ BASH . "\n";
      *
      * @param array<int, string> $files
      * @param array<string, mixed> $c
+     * @return int
      */
     private function scpUpload(array $files, array $c): int
     {
@@ -1026,6 +1092,9 @@ BASH . "\n";
 
     /**
      * @param array<string, mixed> $c
+     * @param string $script
+     * @param bool $asRoot
+     * @return int
      */
     private function ssh(array $c, string $script, bool $asRoot = false): int
     {
@@ -1035,6 +1104,12 @@ BASH . "\n";
     /**
      * Runs a script on the VPS through stdin: as an argument, cmd.exe on Windows would cut it at the first newline.
      *
+     * @param string $ssh
+     * @param int $port
+     * @param string $script
+     * @param string $sshKey
+     * @param bool $asRoot
+     * @param bool $capture
      * @return array{0: int, 1: string} exit code and, with $capture, the output
      */
     private function runSshScript(string $ssh, int $port, string $script, string $sshKey = '', bool $asRoot = false, bool $capture = false): array
@@ -1063,6 +1138,9 @@ BASH . "\n";
     /**
      * Detects PHP-FPM (installed or available in the distro), FrankenPHP and RAM.
      *
+     * @param string $ssh
+     * @param int $port
+     * @param string $sshKey
      * @return array{frankenphp: ?string, fpm_versions: array<int, string>, fpm_candidate: string, ram_mb: int}
      */
     private function probeRemote(string $ssh, int $port, string $sshKey = ''): array
@@ -1108,6 +1186,8 @@ BASH, $sshKey, false, true);
     /**
      * Splits `user@host:port`.
      *
+     * @param string $ssh
+     * @param int $port
      * @return array{0: string, 1: int}
      */
     private function parseSsh(string $ssh, int $port): array
@@ -1118,14 +1198,18 @@ BASH, $sshKey, false, true);
         return [$ssh, max(1, $port)];
     }
 
+    /**
+     * Writes a file with Linux line endings.
+     *
+     * @param string $path
+     * @param string $content
+     */
     private function writeLf(string $path, string $content): void
     {
         file_put_contents($path, str_replace("\r\n", "\n", $content));
     }
 
-    /**
-     * @return array<string, mixed>|null
-     */
+    /** @return array<string, mixed>|null */
     private function loadConfig(): ?array
     {
         $file = Config::$DIR_PROJECT . '/deploy/config.json';
@@ -1171,6 +1255,13 @@ BASH, $sshKey, false, true);
         return $data;
     }
 
+    /**
+     * Asks for the domain until it is valid.
+     *
+     * @param array $args
+     * @param string $previous
+     * @return string|null
+     */
     private function askDomain(array $args, string $previous = ''): ?string
     {
         $default = (string) ($this->option($args, 'domain') ?: $previous);
@@ -1194,6 +1285,12 @@ BASH, $sshKey, false, true);
         }
     }
 
+    /**
+     * Name for services: lower case letters, numbers and dashes.
+     *
+     * @param string $value
+     * @return string
+     */
     private function slug(string $value): string
     {
         $slug = strtolower(trim((string) preg_replace('/[^a-z0-9]+/i', '-', $value), '-'));

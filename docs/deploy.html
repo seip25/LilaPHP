@@ -40,7 +40,7 @@ php cli.php deploy
           RAM, base de datos, puertos), muestra un resumen, prepara el VPS y publica. Las siguientes veces solo sube la
           release nueva.</p>
 
-        <h2>Arquitectura</h2>
+        <h2 id="arquitectura">Arquitectura</h2>
         <div class="code" data-lang="plaintext"><textarea>
 Internet ──► Nginx :80/:443 (HTTPS, archivos estáticos de public/)
                ├── tienda.com   ──► /run/php/tienda.sock  pool PHP-FPM · usuario lila-tienda
@@ -92,7 +92,7 @@ Internet ──► Nginx :80/:443 (HTTPS, archivos estáticos de public/)
           <tr><td><code>--dry-run</code></td><td>Empaqueta y muestra los pasos sin conectarse</td></tr>
         </table>
 
-        <h3>Qué pasa en cada deploy</h3>
+        <h3 id="que-pasa">Qué pasa en cada deploy</h3>
         <ol>
           <li>Empaqueta el proyecto (sin <code>.env</code>, <code>tests/</code>, <code>desktop/</code>, <code>deploy/</code>) y lo sube a <code>releases/&lt;fecha&gt;</code>.</li>
           <li>Verifica que el PHP del VPS no sea vulnerable a PHP2Shell (<code>--allow-vulnerable-php</code> para seguir igual, bajo tu responsabilidad).</li>
@@ -103,7 +103,7 @@ Internet ──► Nginx :80/:443 (HTTPS, archivos estáticos de public/)
         </ol>
         <div class="callout warn"><strong>Las migraciones no se revierten</strong><p>Volver atrás, automático o con <code>deploy:rollback</code>, cambia el código, no la base. Como <code>migrate</code> solo agrega tablas y columnas, el código anterior normalmente sigue funcionando; si no, tenés el backup previo. Con PostgreSQL (o MySQL sin <code>mysqldump</code>) no hay backup previo: el deploy lo avisa y sigue.</p></div>
 
-        <h3>Estructura en el VPS</h3>
+        <h3 id="estructura-vps">Estructura en el VPS</h3>
         <div class="code" data-lang="plaintext"><textarea>
 /opt/tienda/
 ├── releases/20260101120000/   # código de cada versión (quedan las últimas 5)
@@ -126,7 +126,7 @@ php cli.php deploy:push --setup
 </textarea></div>
         <p>Para pasar de FrankenPHP a PHP-FPM agregá <code>--runtime=php-fpm</code> al primer comando: el setup quita el servicio anterior.</p>
 
-        <h2>Asistente local: deploy:setup</h2>
+        <h2 id="deploy-setup">Asistente local: deploy:setup</h2>
         <p>Desde la raíz del proyecto en el servidor (Ubuntu/Debian, también RHEL):</p>
         <div class="code" data-lang="bash" data-title="Terminal (VPS)"><textarea>
 cd /srv/tienda
@@ -173,7 +173,7 @@ sudo php cli.php deploy:setup
 <div class="callout danger"><strong>Versiones de PHP seguras (PHP2Shell)</strong><p>Las versiones anteriores a <strong>8.3.36</strong>, <strong>8.4.27</strong> y <strong>8.5.12</strong> son vulnerables a PHP2Shell (CVE-2026-109618 y CVE-2026-109619), salvo que tu distribución haya aplicado el parche: Ubuntu y Debian lo hacen sin cambiar el número de versión (por ejemplo <code>8.5.4-0ubuntu1.5</code>). <code>php cli.php doctor</code> y <code>deploy:setup</code> lo verifican leyendo el changelog del paquete. Revisá también el PHP que trae FrankenPHP (<code>frankenphp version</code>) y el PHP estático del escritorio.</p></div>
 <p>Si el PHP elegido (el del sistema para PHP-FPM y <code>php -S</code>, o el que trae FrankenPHP según <code>frankenphp version</code>) es vulnerable, el asistente lo avisa y por defecto no sigue. Para actualizar FrankenPHP volvé a correr <code>curl https://frankenphp.dev/install.sh | sh</code> y reemplazá <code>/usr/local/bin/frankenphp</code>; para PHP del sistema, <code>apt upgrade</code> (o el PPA de Ondřej Surý en Ubuntu).</p>
 
-<h2>Actualizar</h2>
+<h2 id="actualizar">Actualizar</h2>
 <div class="code" data-lang="bash"><textarea>
 sudo php cli.php deploy:update
 </textarea></div>
@@ -183,7 +183,7 @@ sudo php cli.php deploy:update
           <code>releases/</code>: si la versión nueva no responde, muestra el comando para volver al commit anterior.
         </p>
 
-<h2>Gestionar la app</h2>
+<h2 id="gestionar">Gestionar la app</h2>
 <p>Desde la carpeta del proyecto (usan <code>SERVICE_NAME</code> y <code>APP_URL</code> del <code>.env</code>, así que solo tocan esta app). Si publicaste con <code>deploy</code> desde tu PC (Windows, macOS o Linux), los mismos comandos se ejecutan <strong>en el VPS por SSH</strong> usando <code>deploy/config.json</code>, sin <code>sudo</code> local. Con PHP-FPM, <code>deploy:status</code> muestra el pool (workers y RAM; con <code>ondemand</code> es normal ver 0 en reposo), <code>deploy:restart</code> hace un <code>reload</code> sin cortes de <code>php&lt;ver&gt;-fpm</code> y <code>stop</code>/<code>start</code> no aplican (el servicio se comparte entre apps).</p>
 <div class="code" data-lang="bash"><textarea>
 php cli.php deploy:status            # estado, RAM, si responde en su puerto, sitio de Nginx
@@ -192,14 +192,14 @@ sudo php cli.php deploy:stop         # la detiene (deploy:start la vuelve a leva
 php cli.php deploy:logs              # journalctl en vivo (sin terminal interactiva: últimas líneas y termina)
 </textarea></div>
 
-<h3>Quitar una app del servidor</h3>
+<h3 id="quitar-app">Quitar una app del servidor</h3>
 <div class="code" data-lang="bash"><textarea>
 sudo php cli.php deploy:remove                  # pregunta antes
 sudo php cli.php deploy:remove --yes --delete-cert
 </textarea></div>
 <p>Detiene y borra sus servicios de systemd (app, worker y backup), quita su sitio de Nginx (verifica con <code>nginx -t</code> y recarga) y opcionalmente borra el certificado de Let's Encrypt. <strong>No borra</strong> el proyecto, el <code>.env</code>, la base de datos ni los backups: si querés eliminar todo, después hacés <code>rm -rf</code> de la carpeta.</p>
 
-<h2>PHP-FPM, FrankenPHP o php -S</h2>
+<h2 id="runtimes">PHP-FPM, FrankenPHP o php -S</h2>
 <table>
   <tr><th></th><th>PHP-FPM (por defecto)</th><th>FrankenPHP</th><th>PHP built-in (<code>php -S</code>)</th></tr>
   <tr><td>Instalación</td><td>Paquetes de la distro (el asistente los instala), con sus parches de seguridad</td><td>Un binario: <code>curl https://frankenphp.dev/install.sh | sh</code> (el asistente lo hace)</td><td>Viene con PHP</td></tr>
@@ -224,16 +224,16 @@ php cli.php doctor              # lista las que faltan
 <p><code>php cli.php serve</code> y <code>deploy:setup</code> avisan si falta alguna antes de arrancar.</p>
 <div class="callout tip"><strong>PHP del sistema vs PHP de FrankenPHP</strong><p>Puede pasar que el sitio funcione (FrankenPHP tiene sus extensiones) pero el <code>php</code> de la terminal no tenga <code>pdo_sqlite</code> o <code>mbstring</code>. En ese caso <code>cli.php</code> se re-ejecuta solo con <code>frankenphp php-cli</code>, así <code>migrate</code>, los backups y el worker usan el mismo PHP que el sitio. Verás el aviso "usando el PHP de FrankenPHP". Para forzar el PHP del sistema: <code>--system-php</code>.</p></div>
 
-<h3>Ajustar el pool de PHP-FPM</h3>
+<h3 id="pool-fpm">Ajustar el pool de PHP-FPM</h3>
 <p>Editá <code>deploy/&lt;servicio&gt;-fpm.conf</code> y publicá con <code>deploy:push --setup</code>. Los requests de más de 5 segundos quedan en <code>/var/log/&lt;servicio&gt;-slow.log</code> con su stack trace. Todos los pools comparten el proceso maestro de <code>php&lt;ver&gt;-fpm</code>: se recarga (nunca se reinicia) y espera hasta 10 segundos a que terminen los requests en curso.</p>
 
-        <h3>Worker mode</h3>
+        <h3 id="worker-mode">Worker mode</h3>
         <p>Con worker mode FrankenPHP arranca el framework una vez y lo reutiliza entre requests
           (<code>worker.php</code>). LilaPHP está preparado: no usa <code>exit()</code> y resetea su estado en cada
           request. Tu código también tiene que evitar guardar datos del usuario en variables <code>static</code> o
           globales. Si algo se comporta raro, desactivalo: el modo clásico ya es rápido con OPcache.</p>
 
-        <h2>Archivos generados</h2>
+        <h2 id="archivos-generados">Archivos generados</h2>
         <div class="code" data-lang="ini" data-title="deploy/tienda-fpm.conf (resumido)"><textarea>
 [tienda]
 user = lila-tienda
@@ -321,7 +321,7 @@ server {
 }
 </textarea></div>
 
-<h2>Operación diaria</h2>
+<h2 id="operacion">Operación diaria</h2>
 <table>
   <tr><th>Comando</th><th>Para qué</th></tr>
   <tr><td><code>php cli.php deploy:logs</code></td><td>Logs en vivo (error log, slowlog y servicio)</td></tr>
@@ -331,7 +331,7 @@ server {
   <tr><td><code>php cli.php doctor</code></td><td>Chequeo de configuración, permisos y base</td></tr>
 </table>
 
-<h2>Checklist de producción</h2>
+<h2 id="checklist">Checklist de producción</h2>
 <ul>
   <li>PHP parcheado contra PHP2Shell (8.3.36+ / 8.4.27+ / 8.5.12+ o paquete de la distro actualizado), también el de FrankenPHP: <code>php cli.php doctor</code>.</li>
   <li><code>APP_DEBUG=false</code>, <code>APP_ENV=production</code>, <code>APP_URL</code> con https.</li>

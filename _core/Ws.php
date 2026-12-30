@@ -4,11 +4,11 @@ namespace Core;
 
 /**
  * Real-Time WebSockets Engine & Redis Pub/Sub Bridge (`Core\Ws`).
- * 
+ *
  * Provides Socket.IO style real-time event broadcasting and room management
  * powered by Workerman (`workerman/workerman`) and dual-tier Redis Pub/Sub.
- * 
- * @package Core
+ *
+ * @link https://seip25.github.io/LilaPHP/frontend.html#api-js
  */
 class Ws
 {
@@ -16,12 +16,18 @@ class Ws
 
     /**
      * Broadcasts an event to connected WebSocket clients from any PHP-FPM API route via Redis.
-     * 
+     *
      * @param string      $event Event name (e.g., 'item_created', 'chat_message')
      * @param mixed       $data  Payload data
      * @param string|null $room  Optional room name to target specific subscribed clients
      * @return bool True if published to Redis channel successfully
-     * @example \Core\Ws::publish('order_placed', ['id' => 104], 'orders_room');
+     *
+     * @example
+     * ```php
+     * \Core\Ws::publish('order_placed', ['id' => 104], 'orders_room');
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/frontend.html#api-js
      */
     public static function publish(string $event, mixed $data = [], ?string $room = null): bool
     {
@@ -49,24 +55,22 @@ class Ws
 
     /**
      * Boots the Workerman WebSocket server listening on the specified port (`php cli.php ws:serve`).
-     * 
+     *
      * @param int $port Port to listen on (default: 8001)
-     * @return void
+     *
+     * @link https://seip25.github.io/LilaPHP/frontend.html#api-js
      */
     public static function serve(int $port = 8001): void
     {
         if (!class_exists(\Workerman\Worker::class)) {
             echo "\n [ERROR] Workerman library is not installed.\n";
-            echo "Please install it via Composer inside the container or host:\n";
+            echo "Install it with Composer:\n";
             echo "   composer require workerman/workerman\n\n";
             return;
         }
 
         if (!extension_loaded('pcntl') && DIRECTORY_SEPARATOR !== '\\') {
-            echo "\n [ERROR] PHP `pcntl` extension is not enabled in this container/system.\n";
-            echo "To install and enable `pcntl` instantly in the running Docker container, run:\n";
-            echo "   docker compose --env-file ./.env exec php docker-php-ext-install pcntl posix\n";
-            echo "Or rebuild your containers (`docker compose build`) as `pcntl` and `posix` are now pre-configured in our Dockerfiles.\n\n";
+            echo "\n [ERROR] The PHP `pcntl` extension is not enabled. It comes with the PHP CLI packages of Debian/Ubuntu (`php-cli`).\n\n";
             return;
         }
 
@@ -203,6 +207,14 @@ class Ws
 
     /**
      * Helper to broadcast JSON payload to matching sockets (`Workerman\Worker::$connections`).
+     *
+     * @param object $worker Workerman worker.
+     * @param string $event Event name.
+     * @param mixed $data Data of the event.
+     * @param string|null $room Only the connections in this room.
+     * @param string|int|null $excludeSocketId Connection that does not receive it.
+     *
+     * @link https://seip25.github.io/LilaPHP/frontend.html#api-js
      */
     public static function broadcastToConnections(object $worker, string $event, mixed $data, ?string $room = null, string|int|null $excludeSocketId = null): void
     {

@@ -13,9 +13,24 @@ use Core\Desktop;
  *   lila desktop:init [--mode=app|tauri] [--auto-login] [--start=/dashboard] [--update-url=...]
  *   lila desktop:dev     launches local PHP + Edge/Chrome `--app` window (no Rust/Go needed)
  *   lila desktop:build   packages `dist/desktop/` + Inno Setup script (or builds Tauri if present)
+ *
+ * @link https://seip25.github.io/LilaPHP/desktop.html#modo-liviano
  */
 class DesktopInit extends Command
 {
+    /**
+     * Runs `php cli.php desktop:init`.
+     *
+     * @param array $args Arguments after the command name.
+     * @return int 0 when everything went well.
+     *
+     * @example
+     * ```php
+     * // php cli.php desktop:init --mode=app
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/desktop.html#modo-liviano
+     */
     public function run(array $args): int
     {
         $command = strtolower((string) ($_SERVER['argv'][1] ?? 'desktop:init'));
@@ -30,6 +45,12 @@ class DesktopInit extends Command
     // desktop:init
     // ------------------------------------------------------------------
 
+    /**
+     * `desktop:init`.
+     *
+     * @param array $args
+     * @return int
+     */
     private function init(array $args): int
     {
         $this->assumeYes = $this->hasFlag($args, 'yes', 'y');
@@ -167,6 +188,12 @@ class DesktopInit extends Command
     // desktop:dev
     // ------------------------------------------------------------------
 
+    /**
+     * `desktop:dev`.
+     *
+     * @param array $args
+     * @return int
+     */
     private function dev(array $args): int
     {
         $project = Config::$DIR_PROJECT;
@@ -189,6 +216,12 @@ class DesktopInit extends Command
     // desktop:build
     // ------------------------------------------------------------------
 
+    /**
+     * `desktop:build`.
+     *
+     * @param array $args
+     * @return int
+     */
     private function build(array $args): int
     {
         $this->assumeYes = $this->hasFlag($args, 'yes', 'y');
@@ -358,6 +391,11 @@ class DesktopInit extends Command
     // Lightweight mode templates
     // ------------------------------------------------------------------
 
+    /**
+     * Code of the desktop bootstrap file.
+     *
+     * @return string
+     */
     private function bootstrapHook(): string
     {
         return <<<'PHP'
@@ -375,6 +413,11 @@ declare(strict_types=1);
 PHP . "\n";
     }
 
+    /**
+     * Code of the launcher (PHP server + browser window).
+     *
+     * @return string
+     */
     private function launcherScript(): string
     {
         return <<<'PHP'
@@ -808,6 +851,14 @@ UPDATER);
 PHP . "\n";
     }
 
+    /**
+     * Script of the Windows installer.
+     *
+     * @param string $name
+     * @param string $slug
+     * @param string $version
+     * @return string
+     */
     private function innoSetupScript(string $name, string $slug, string $version): string
     {
         // Stable GUID per app slug: Inno Setup recognizes later installers as updates of the same app.
@@ -858,6 +909,11 @@ Filename: "wscript.exe"; Parameters: """{app}\\start.vbs"""; Flags: nowait; Chec
 ISS . "\n";
     }
 
+    /**
+     * Launcher for Windows without a console window.
+     *
+     * @return string
+     */
     private function startVbs(): string
     {
         return <<<'VBS'
@@ -885,6 +941,13 @@ shell.Run cmd, 0, False
 VBS . "\r\n";
     }
 
+    /**
+     * Code of desktop/routes.php.
+     *
+     * @param bool $autoLogin
+     * @param bool $hasAdmin
+     * @return string
+     */
     private function routesPolicyStub(bool $autoLogin, bool $hasAdmin = false): string
     {
         $exclude = [];
@@ -913,6 +976,11 @@ return [
 PHP . "\n";
     }
 
+    /**
+     * Code of desktop/seed.php.
+     *
+     * @return string
+     */
     private function seedStub(): string
     {
         return <<<'PHP'
@@ -925,6 +993,12 @@ PHP . "\n";
 PHP . "\n";
     }
 
+    /**
+     * Text of desktop/manual.md.
+     *
+     * @param string $name
+     * @return string
+     */
     private function manualStub(string $name): string
     {
         return <<<MD
@@ -941,6 +1015,13 @@ PHP . "\n";
 MD . "\n";
     }
 
+    /**
+     * Text of desktop/about.md.
+     *
+     * @param string $name
+     * @param string $version
+     * @return string
+     */
     private function aboutStub(string $name, string $version): string
     {
         return <<<MD
@@ -951,6 +1032,11 @@ MD . "\n";
 MD . "\n";
     }
 
+    /**
+     * Path of the Inno Setup compiler, or null.
+     *
+     * @return string|null
+     */
     private function findInnoSetup(): ?string
     {
         if (PHP_OS_FAMILY !== 'Windows') {
@@ -968,6 +1054,11 @@ MD . "\n";
         return $this->which('ISCC');
     }
 
+    /**
+     * Launcher for Windows with a console.
+     *
+     * @return string
+     */
     private function startBat(): string
     {
         return <<<'BAT'
@@ -981,6 +1072,11 @@ if exist "php\php.exe" (
 BAT . "\r\n";
     }
 
+    /**
+     * Launcher for macOS and Linux.
+     *
+     * @return string
+     */
     private function startSh(): string
     {
         return <<<'SH'
@@ -997,6 +1093,13 @@ fi
 SH . "\n";
     }
 
+    /**
+     * README of the packaged app.
+     *
+     * @param string $name
+     * @param string $slug
+     * @return string
+     */
     private function appReadme(string $name, string $slug): string
     {
         return <<<MD
@@ -1026,6 +1129,12 @@ Las actualizaciones reemplazan el código del programa, nunca esa carpeta de dat
 MD . "\n";
     }
 
+    /**
+     * Copies the app without server or development files.
+     *
+     * @param string $from
+     * @param string $to
+     */
     private function copyAppForDesktop(string $from, string $to): void
     {
         // Dev-only folders/files never ship inside the installed desktop app.
@@ -1073,6 +1182,10 @@ MD . "\n";
 
     /**
      * Zips the contents of `$dir` (paths relative to it). ZipArchive when available, PharData otherwise.
+     *
+     * @param string $dir
+     * @param string $zipPath
+     * @return bool
      */
     private function zipDirectory(string $dir, string $zipPath): bool
     {
@@ -1103,6 +1216,12 @@ MD . "\n";
         }
     }
 
+    /**
+     * Copies a folder.
+     *
+     * @param string $from
+     * @param string $to
+     */
     private function copyDirectory(string $from, string $to): void
     {
         $it = new \RecursiveIteratorIterator(
@@ -1124,6 +1243,12 @@ MD . "\n";
     // Tauri v2 mode (--mode=tauri)
     // ------------------------------------------------------------------
 
+    /**
+     * `desktop:init --mode=tauri`.
+     *
+     * @param array $args
+     * @return int
+     */
     private function initTauri(array $args): int
     {
         $root = Config::$DIR_PROJECT . '/desktop';
@@ -1161,6 +1286,12 @@ MD . "\n";
         return 0;
     }
 
+    /**
+     * Builds the Tauri bundle.
+     *
+     * @param array $args
+     * @return int
+     */
     private function buildTauri(array $args): int
     {
         $this->banner('desktop:build (tauri)');
@@ -1210,6 +1341,11 @@ MD . "\n";
         return $this->execShell('cd ' . escapeshellarg($tauri) . ' && cargo tauri build');
     }
 
+    /**
+     * php.ini of the bundled PHP.
+     *
+     * @return string
+     */
     private function portableIni(): string
     {
         return <<<'INI'
@@ -1231,6 +1367,12 @@ post_max_size=25M
 INI;
     }
 
+    /**
+     * Cargo.toml.
+     *
+     * @param string $slug
+     * @return string
+     */
     private function cargo(string $slug): string
     {
         return <<<TOML
@@ -1255,6 +1397,13 @@ opt-level = "s"
 TOML;
     }
 
+    /**
+     * tauri.conf.json.
+     *
+     * @param string $name
+     * @param string $identifier
+     * @return string
+     */
     private function tauriConf(string $name, string $identifier): string
     {
         $conf = [
@@ -1274,6 +1423,12 @@ TOML;
         return json_encode($conf, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n";
     }
 
+    /**
+     * Rust entry point.
+     *
+     * @param string $name
+     * @return string
+     */
     private function mainRs(string $name): string
     {
         $title = addslashes($name);
@@ -1404,6 +1559,12 @@ fn main() {
 RUST;
     }
 
+    /**
+     * README of the Tauri project.
+     *
+     * @param string $name
+     * @return string
+     */
     private function readme(string $name): string
     {
         return <<<MD

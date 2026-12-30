@@ -11,6 +11,8 @@ namespace Core;
  * - In production (`public/build/.vite/manifest.json`), emits hashed CSS and ES module tags.
  * - `<x-react name="App" :props="$data" />` or `react_island('App', $data)` mounts React
  *   islands and passes safe server context via `window.__LILA__`.
+ *
+ * @link https://seip25.github.io/LilaPHP/frontend.html#react-vite
  */
 class Vite
 {
@@ -19,6 +21,11 @@ class Vite
     /** @var array<string, mixed>|null */
     private static ?array $manifest = null;
 
+    /**
+     * Clears the per-request state (called by App on every request).
+     *
+     * @link https://seip25.github.io/LilaPHP/frontend.html#react-vite
+     */
     public static function reset(): void
     {
         self::$tagsEmitted = false;
@@ -30,6 +37,10 @@ class Vite
 
     /**
      * Returns the running Vite dev server URL when `public/hot` exists, or null otherwise.
+     *
+     * @return string|null
+     *
+     * @link https://seip25.github.io/LilaPHP/frontend.html#react-vite
      */
     public static function devServerUrl(): ?string
     {
@@ -43,6 +54,16 @@ class Vite
 
     /**
      * Emits Vite dev HMR scripts or production manifest `<link>` / `<script>` tags.
+     *
+     * @param string $entry Entry file of Vite.
+     * @return string
+     *
+     * @example
+     * ```php
+     * <?= vite() ?>
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/frontend.html#react-vite
      */
     public static function tags(string $entry = 'resources/react/main.tsx'): string
     {
@@ -94,6 +115,10 @@ class Vite
 
     /**
      * Emits `window.__LILA__` with safe runtime metadata (user, CSRF, desktop mode, lang).
+     *
+     * @return string
+     *
+     * @link https://seip25.github.io/LilaPHP/frontend.html#react-vite
      */
     public static function contextScript(): string
     {
@@ -120,8 +145,17 @@ class Vite
      * Renders a React mount container (`<div data-lila-react="...">`) with serialized props,
      * emitting `window.__LILA__` and Vite tags automatically once per request.
      *
-     * @param array<string, mixed> $props
-     * @param array<string, mixed> $options
+     * @param string $component Name of the component in resources/react/.
+     * @param array<string, mixed> $props Props (JSON).
+     * @param array<string, mixed> $options id, class, entry, autoTags, persist.
+     * @return string
+     *
+     * @example
+     * ```php
+     * echo Vite::island('Chart', ['data' => $rows]);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/frontend.html#react-vite
      */
     public static function island(string $component, array $props = [], array $options = []): string
     {
@@ -151,9 +185,7 @@ class Vite
         return $prefix . '<div' . UI::attrs($attrs) . '></div>' . $suffix;
     }
 
-    /**
-     * @return array<string, mixed>|null
-     */
+    /** @return array<string, mixed>|null */
     private static function loadManifest(): ?array
     {
         if (self::$manifest !== null && !Config::isDev()) {

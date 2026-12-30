@@ -14,6 +14,8 @@ namespace Core;
  *
  * Protect pages with `page(['middleware' => [Middleware\Auth::class]])`.
  * Brute force protection: 5 failed attempts per email+IP lock the login for 60 seconds.
+ *
+ * @link https://seip25.github.io/LilaPHP/security.html#login
  */
 class Auth
 {
@@ -22,6 +24,11 @@ class Auth
     /** @var array<string, array<int, string>> App-level role → permissions map. */
     private static array $permissions = [];
 
+    /**
+     * Clears the per-request state (called by App on every request).
+     *
+     * @link https://seip25.github.io/LilaPHP/security.html#login
+     */
     public static function reset(): void
     {
         self::$user = null;
@@ -30,13 +37,30 @@ class Auth
 
     /**
      * Verifies credentials and logs the user in.
+     *
+     * @param string $email E-mail as typed by the user.
+     * @param string $password Plain password.
+     * @param string $table Users table.
+     * @param int $maxAttempts Failed attempts allowed before locking.
+     * @param int $lockSeconds Length of the lock, in seconds.
+     * @return bool true when the credentials are valid (the user is now signed in).
+     *
+     * @example
+     * ```php
+     * if (!Auth::attempt($data['email'], $data['password'])) {
+     *     fail('Email o contraseña incorrectos.');
+     * }
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/security.html#login
      */
     public static function attempt(string $email, string $password, string $table = 'users', int $maxAttempts = 5, int $lockSeconds = 60): bool
     {
         $email = strtolower(trim($email));
         $throttleKey = 'login:' . sha1($email . '|' . Request::ip());
+        $ipKey = 'login-ip:' . sha1(Request::ip()); // one IP trying many emails; generous because offices share an IP
 
-        if ((int) Cache::get($throttleKey, 0) >= $maxAttempts) {
+        if ((int) Cache::get($throttleKey, 0) >= $maxAttempts || (int) Cache::get($ipKey, 0) >= $maxAttempts * 10) {
             throw new HttpException(429, Config::$APP_LANG === 'en'
                 ? "Too many attempts. Try again in {$lockSeconds} seconds."
                 : "Demasiados intentos. Probá de nuevo en {$lockSeconds} segundos.");
@@ -45,11 +69,13 @@ class Auth
         $row = Database::fetch('SELECT * FROM ' . Database::ident($table) . ' WHERE LOWER(email) = ? LIMIT 1', [$email]);
         $hash = (string) ($row['password'] ?? '');
 
-        // Always run password_verify to keep timing similar for unknown emails.
-        $valid = password_verify($password, $hash !== '' ? $hash : '$2y$10$usesomesillystringforsalt$1234567890123456789012345');
+        // Unknown emails run the same work as real ones; otherwise the response time tells which emails exist.
+        $decoy = sprintf('$2y$%02d$', PASSWORD_BCRYPT_DEFAULT_COST) . str_repeat('lilaPHP0', 6) . 'decoy';
+        $valid = password_verify($password, $hash !== '' ? $hash : $decoy) && $hash !== '';
 
         if ($row === null || !$valid || !empty($row['deleted_at'])) {
             Cache::increment($throttleKey, $lockSeconds);
+            Cache::increment($ipKey, $lockSeconds);
             return false;
         }
 
@@ -59,15 +85,13 @@ class Auth
             Database::update($table, ['password' => password_hash($password, PASSWORD_DEFAULT)], 'id = ?', [$row['id']]);
         }
 
-        self::login($row);
+        self::login($row, $table);
         return true;
     }
 
-    /**
-     * Logs a user in (regenerates the session id to prevent fixation).
-     *
-     * @param array<string, mixed> $user
-     */
+    /** Seconds between checks that the signed-in user still exists (see user()). */
+    private const RECHECK_SECONDS = 60;
+
     /**
      * Columns never kept in the session nor exposed by Auth::user() (and so never in window.__LILA__.user).
      * Read them from the database when needed (login 2FA step, profile).
@@ -83,22 +107,49 @@ class Auth
         return array_diff_key($user, array_flip(self::SENSITIVE));
     }
 
-    public static function login(array $user): void
+    /**
+     * Logs a user in (regenerates the session id to prevent fixation).
+     *
+     * @param array<string, mixed> $user Row of the user. Passwords, 2FA secrets and tokens are not stored in the session.
+     * @param string|null $table When given, the session follows the row: once a minute it picks up role changes and
+     *                           signs out users that were deleted.
+     *
+     * @example
+     * ```php
+     * Auth::login($user, 'users');
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/security.html#login
+     */
+    public static function login(array $user, ?string $table = null): void
     {
         $user = self::withoutSecrets($user);
         Session::regenerate();
         Session::set('_auth_id', $user['id'] ?? null);
         Session::set('_auth_user', $user);
+        Session::set('_auth_table', $table);
+        Session::set('_auth_checked', time());
         Session::set('_session_changed', true);
         Response::header('X-Bluebird-Session', 'changed');
         self::$user = $user;
         self::$loaded = true;
     }
 
+    /**
+     * Signs the user out and renews the session id.
+     *
+     * @example
+     * ```php
+     * Auth::logout();
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/security.html#login
+     */
     public static function logout(): void
     {
-        Session::forget('_auth_id');
-        Session::forget('_auth_user');
+        foreach (['_auth_id', '_auth_user', '_auth_table', '_auth_checked'] as $key) {
+            Session::forget($key);
+        }
         Session::regenerate();
         Session::set('_session_changed', true);
         Response::header('X-Bluebird-Session', 'changed');
@@ -108,6 +159,13 @@ class Auth
 
     /**
      * @return array<string, mixed>|null
+     *
+     * @example
+     * ```php
+     * $name = Auth::user()['name'] ?? 'Invitado';
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/security.html#login
      */
     public static function user(): ?array
     {
@@ -115,17 +173,71 @@ class Auth
             self::$loaded = true;
             if (Session::hasCookie()) {
                 $user = Session::get('_auth_user');
-                self::$user = is_array($user) ? self::withoutSecrets($user) : null; // also cleans pre-2.3.4 sessions
+                self::$user = is_array($user) ? self::recheck(self::withoutSecrets($user)) : null; // also cleans pre-2.3.4 sessions
             }
         }
         return self::$user;
     }
 
+    /**
+     * Without this, a deleted or demoted user would keep the old access until the session expires.
+     *
+     * @param array<string, mixed> $user
+     * @return array<string, mixed>|null
+     */
+    private static function recheck(array $user): ?array
+    {
+        $table = Session::get('_auth_table');
+        if (!is_string($table) || !isset($user['id']) || time() - (int) Session::get('_auth_checked', 0) < self::RECHECK_SECONDS) {
+            return $user;
+        }
+        try {
+            $row = Database::fetch('SELECT * FROM ' . Database::ident($table) . ' WHERE id = ? LIMIT 1', [$user['id']]);
+        } catch (\Throwable $e) {
+            Logger::warning('Auth recheck skipped: ' . $e->getMessage());
+            return $user; // a database hiccup must not sign everyone out
+        }
+        if ($row === null || !empty($row['deleted_at'])) {
+            foreach (['_auth_id', '_auth_user', '_auth_table', '_auth_checked'] as $key) {
+                Session::forget($key);
+            }
+            return null;
+        }
+        $user = array_merge($user, self::withoutSecrets($row));
+        Session::set('_auth_user', $user);
+        Session::set('_auth_checked', time());
+        return $user;
+    }
+
+    /**
+     * Id of the signed-in user, or null.
+     *
+     * @return string|int|null
+     *
+     * @example
+     * ```php
+     * DB::fetchAll('SELECT * FROM notes WHERE user_id = ?', [Auth::id()]);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/security.html#login
+     */
     public static function id(): int|string|null
     {
         return self::user()['id'] ?? null;
     }
 
+    /**
+     * True when somebody is signed in.
+     *
+     * @return bool
+     *
+     * @example
+     * ```php
+     * if (Auth::check()) { redirect('/panel'); }
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/security.html#login
+     */
     public static function check(): bool
     {
         return self::user() !== null;
@@ -134,7 +246,14 @@ class Auth
     /**
      * Refreshes the cached user data in the session (after editing the profile).
      *
-     * @param array<string, mixed> $fields
+     * @param array<string, mixed> $fields Columns to change in the session copy of the user.
+     *
+     * @example
+     * ```php
+     * Auth::refresh(['name' => $data['name']]);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/security.html#login
      */
     public static function refresh(array $fields): void
     {
@@ -145,6 +264,15 @@ class Auth
 
     /**
      * Ends the request with 401 (API) or a redirect to the login page (HTML).
+     *
+     * @param string $loginUrl Where to send a visitor who has not signed in.
+     *
+     * @example
+     * ```php
+     * Auth::require('/login');
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/security.html#middleware
      */
     public static function require(string $loginUrl = '/login'): void
     {
@@ -163,6 +291,16 @@ class Auth
 
     /**
      * URL the user wanted before being sent to the login page.
+     *
+     * @param string $default Used when the visitor was not sent to login from another page.
+     * @return string
+     *
+     * @example
+     * ```php
+     * redirect(Auth::intended('/panel'), '¡Bienvenido!');
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/security.html#login
      */
     public static function intended(string $default = '/'): string
     {
@@ -172,6 +310,15 @@ class Auth
 
     /**
      * Current authenticated user's role, or null when not signed in.
+     *
+     * @return string|null
+     *
+     * @example
+     * ```php
+     * Auth::role(); // 'admin'
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/security.html#roles-permisos
      */
     public static function role(): ?string
     {
@@ -182,7 +329,15 @@ class Auth
     /**
      * True when the current user has one of the given roles (case-insensitive).
      *
-     * @param string|array<int, string> $roles
+     * @param string|array<int, string> $roles One role or a list (any of them is enough).
+     * @return bool
+     *
+     * @example
+     * ```php
+     * Auth::hasRole(['admin', 'editor']);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/security.html#roles-permisos
      */
     public static function hasRole(string|array $roles): bool
     {
@@ -198,7 +353,14 @@ class Auth
      * Registers permissions per role, e.g.:
      *   Auth::definePermissions(['admin' => ['*'], 'accountant' => ['entries.*', 'reports.view']]);
      *
-     * @param array<string, array<int, string>> $map
+     * @param array<string, array<int, string>> $map Permissions of each role. `*` allows everything and `prefix.*` a whole group.
+     *
+     * @example
+     * ```php
+     * Auth::definePermissions(['admin' => ['*'], 'ventas' => ['invoices.*', 'clients.view']]);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/security.html#roles-permisos
      */
     public static function definePermissions(array $map): void
     {
@@ -209,6 +371,16 @@ class Auth
 
     /**
      * True when the current user holds the given permission (supports `*` and `prefix.*` wildcards).
+     *
+     * @param string $permission Permission name, e.g. 'invoices.edit'.
+     * @return bool
+     *
+     * @example
+     * ```php
+     * if (Auth::can('invoices.edit')) { echo 'puede editar'; }
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/security.html#roles-permisos
      */
     public static function can(string $permission): bool
     {
@@ -244,7 +416,15 @@ class Auth
     /**
      * Requires authentication and one of the allowed roles (403 otherwise).
      *
-     * @param string|array<int, string> $roles
+     * @param string|array<int, string> $roles One role or a list (any of them is enough).
+     * @param string $loginUrl Where to send a visitor who has not signed in.
+     *
+     * @example
+     * ```php
+     * Auth::requireRole('admin');
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/security.html#roles-permisos
      */
     public static function requireRole(string|array $roles, string $loginUrl = '/login'): void
     {
@@ -256,6 +436,16 @@ class Auth
 
     /**
      * Requires authentication and a specific permission (403 otherwise).
+     *
+     * @param string $permission Permission name, e.g. 'invoices.edit'.
+     * @param string $loginUrl Where to send a visitor who has not signed in.
+     *
+     * @example
+     * ```php
+     * Auth::requirePermission('invoices.edit');
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/security.html#roles-permisos
      */
     public static function requirePermission(string $permission, string $loginUrl = '/login'): void
     {
@@ -265,6 +455,11 @@ class Auth
         }
     }
 
+    /**
+     * Answers 403 (JSON or error page).
+     *
+     * @return never
+     */
     private static function denyAccess(): never
     {
         $msg = Config::$APP_LANG === 'en' ? 'Forbidden' : 'No tenés permisos para acceder.';

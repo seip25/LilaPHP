@@ -8,39 +8,91 @@ use Core\Config;
 
 /**
  * Base CLI command: colored output, options parsing and interactive prompts.
+ *
+ * @link https://seip25.github.io/LilaPHP/cli.html#comandos-propios
  */
 abstract class Command
 {
     /** Accept every default without asking (--yes / -y). */
     protected bool $assumeYes = false;
 
+    /**
+     * Runs the command.
+     *
+     * @param array $args Arguments after the command name.
+     * @return int 0 when everything went well.
+     *
+     * @link https://seip25.github.io/LilaPHP/cli.html#comandos-propios
+     */
     abstract public function run(array $args): int;
 
+    /**
+     * Prints a › line.
+     *
+     * @param string $message Text.
+     *
+     * @link https://seip25.github.io/LilaPHP/cli.html#comandos-propios
+     */
     protected function info(string $message): void
     {
         echo "\033[36m›\033[0m {$message}" . PHP_EOL;
     }
 
+    /**
+     * Prints a green ✔ line.
+     *
+     * @param string $message Text.
+     *
+     * @link https://seip25.github.io/LilaPHP/cli.html#comandos-propios
+     */
     protected function success(string $message): void
     {
         echo "\033[32m✔\033[0m {$message}" . PHP_EOL;
     }
 
+    /**
+     * Prints a yellow ⚠ line.
+     *
+     * @param string $message Text.
+     *
+     * @link https://seip25.github.io/LilaPHP/cli.html#comandos-propios
+     */
     protected function warning(string $message): void
     {
         echo "\033[33m⚠\033[0m  {$message}" . PHP_EOL;
     }
 
+    /**
+     * Prints a red ✖ line.
+     *
+     * @param string $message Text.
+     *
+     * @link https://seip25.github.io/LilaPHP/cli.html#comandos-propios
+     */
     protected function error(string $message): void
     {
         fwrite(STDERR, "\033[31m✖ {$message}\033[0m" . PHP_EOL);
     }
 
+    /**
+     * Prints a plain line.
+     *
+     * @param string $message Text.
+     *
+     * @link https://seip25.github.io/LilaPHP/cli.html#comandos-propios
+     */
     protected function line(string $message = ''): void
     {
         echo $message . PHP_EOL;
     }
 
+    /**
+     * Prints the title of the command.
+     *
+     * @param string $title Title.
+     *
+     * @link https://seip25.github.io/LilaPHP/cli.html#comandos-propios
+     */
     protected function banner(string $title): void
     {
         echo PHP_EOL . "\033[1;35m🌸 {$title}\033[0m" . PHP_EOL . PHP_EOL;
@@ -48,6 +100,17 @@ abstract class Command
 
     /**
      * Translates between Spanish and English according to APP_LANG.
+     *
+     * @param string $es Text in Spanish.
+     * @param string $en Text in English.
+     * @return string
+     *
+     * @example
+     * ```php
+     * $this->info($this->t('Listo', 'Done'));
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/cli.html#comandos-propios
      */
     protected function t(string $es, string $en): string
     {
@@ -56,6 +119,17 @@ abstract class Command
 
     /**
      * Reads `--name=value` or `--name value`. Returns true for bare flags, null if absent.
+     *
+     * @param array $args Arguments of the command.
+     * @param string $name Name without dashes.
+     * @return string|bool|null
+     *
+     * @example
+     * ```php
+     * $keep = (int) ($this->option($args, 'keep') ?: 14);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/cli.html#comandos-propios
      */
     protected function option(array $args, string $name): string|bool|null
     {
@@ -71,6 +145,20 @@ abstract class Command
         return null;
     }
 
+    /**
+     * True when one of the flags is present.
+     *
+     * @param array $args Arguments of the command.
+     * @param string ...$names Names without dashes.
+     * @return bool
+     *
+     * @example
+     * ```php
+     * $force = $this->hasFlag($args, 'force', 'f');
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/cli.html#comandos-propios
+     */
     protected function hasFlag(array $args, string ...$names): bool
     {
         foreach ($names as $name) {
@@ -83,6 +171,17 @@ abstract class Command
 
     /**
      * Asks a question; Enter accepts the default.
+     *
+     * @param string $question Question.
+     * @param string $default Used when the user presses Enter, with --yes or without a terminal.
+     * @return string
+     *
+     * @example
+     * ```php
+     * $name = $this->ask('Nombre', 'LilaApp');
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/cli.html#comandos-propios
      */
     protected function ask(string $question, string $default = ''): string
     {
@@ -98,6 +197,17 @@ abstract class Command
 
     /**
      * Yes/No question. Accepts s/si/y/yes and n/no.
+     *
+     * @param string $question Question.
+     * @param bool $default Used when the user presses Enter, with --yes or without a terminal.
+     * @return bool
+     *
+     * @example
+     * ```php
+     * if (!$this->confirm('¿Borrar?', false)) { return 0; }
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/cli.html#comandos-propios
      */
     protected function confirm(string $question, bool $default = true): bool
     {
@@ -124,7 +234,17 @@ abstract class Command
     /**
      * Pick one option by number or value.
      *
+     * @param string $question Question.
      * @param array<string, string> $options value => label
+     * @param string $default Used when the user presses Enter, with --yes or without a terminal.
+     * @return string
+     *
+     * @example
+     * ```php
+     * $db = $this->choice('Base', ['sqlite' => 'SQLite', 'mysql' => 'MySQL'], 'sqlite');
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/cli.html#comandos-propios
      */
     protected function choice(string $question, array $options, string $default): string
     {
@@ -144,6 +264,13 @@ abstract class Command
         return in_array($answer, $values, true) ? $answer : $default;
     }
 
+    /**
+     * True when somebody can answer (a real terminal, not a pipe or CI).
+     *
+     * @return bool
+     *
+     * @link https://seip25.github.io/LilaPHP/cli.html#comandos-propios
+     */
     protected function interactive(): bool
     {
         // stream_isatty() also works on Windows (posix_* does not exist there), so piped/CI runs never block on prompts.
@@ -155,6 +282,12 @@ abstract class Command
 
     /**
      * Runs a shell command printing it first. Returns the exit code.
+     *
+     * @param string $command Command line.
+     * @param bool $echo Prints the command first.
+     * @return int Exit code.
+     *
+     * @link https://seip25.github.io/LilaPHP/cli.html#comandos-propios
      */
     protected function execShell(string $command, bool $echo = true): int
     {
@@ -168,6 +301,10 @@ abstract class Command
     /**
      * Shell prefix to run PHP CLI scripts with the same PHP that runs this command
      * (`'/usr/bin/php8.4'` or `'/usr/bin/frankenphp' php-cli`).
+     *
+     * @return string
+     *
+     * @link https://seip25.github.io/LilaPHP/cli.html#comandos-propios
      */
     protected function phpCommand(): string
     {
@@ -177,6 +314,10 @@ abstract class Command
 
     /**
      * Same as phpCommand() but without shell quotes, for systemd ExecStart lines.
+     *
+     * @return string
+     *
+     * @link https://seip25.github.io/LilaPHP/cli.html#comandos-propios
      */
     protected function phpExec(): string
     {
@@ -185,6 +326,11 @@ abstract class Command
 
     /**
      * True when a binary exists in PATH.
+     *
+     * @param string $binary Program name.
+     * @return string|null Its path, or null.
+     *
+     * @link https://seip25.github.io/LilaPHP/cli.html#comandos-propios
      */
     protected function which(string $binary): ?string
     {
@@ -196,7 +342,15 @@ abstract class Command
     /**
      * Updates (or appends) KEY=value lines in the project .env.
      *
-     * @param array<string, string> $values
+     * @param array<string, string> $values Variable => value.
+     * @param bool $backup Saves .env.bak first.
+     *
+     * @example
+     * ```php
+     * $this->writeEnv(['APP_ENV' => 'production']);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/cli.html#comandos-propios
      */
     protected function writeEnv(array $values, bool $backup = false): void
     {

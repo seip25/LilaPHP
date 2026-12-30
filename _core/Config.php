@@ -12,6 +12,8 @@ namespace Core;
  *
  * Values live in a private static array instead of `$_ENV`, so they survive between
  * requests in long-running runtimes (FrankenPHP worker mode) where superglobals are reset.
+ *
+ * @link https://seip25.github.io/LilaPHP/reference.html#env
  */
 class Config
 {
@@ -28,12 +30,23 @@ class Config
     public static string $APP_URL = 'http://localhost:8000';
     public static string $APP_LANG = 'es';
     public static string $APP_MODE = 'web';
-    /** UI theme (`UI_THEME` in .env): material (default, Material Design Lite look) or shadcn (zinc minimal). */
-    public static string $UI_THEME = 'material';
+    /** CSS framework (`UI_FRAMEWORK` in .env): tailwind (default) or bootstrap (5.3, no Tailwind at all). */
+    public static string $UI_FRAMEWORK = 'tailwind';
+    /** UI theme (`UI_THEME` in .env), see UI_FRAMEWORK_THEMES: lila (default, square glass), shadcn, material or bootstrap. */
+    public static string $UI_THEME = 'lila';
     /** Palette of the active theme (`UI_ACCENT` in .env), see UI_THEME_ACCENTS. The first one is the default. */
-    public static string $UI_ACCENT = 'indigo';
-    public const UI_THEMES = ['material', 'shadcn'];
+    public static string $UI_ACCENT = 'blue';
+    /** Themes of each framework; the first one is the default. */
+    public const UI_FRAMEWORK_THEMES = [
+        'tailwind' => ['lila', 'shadcn', 'material'],
+        'bootstrap' => ['material', 'bootstrap'],
+    ];
+    public const UI_THEMES = ['lila', 'shadcn', 'material', 'bootstrap'];
     public const UI_THEME_ACCENTS = [
+        // Soft fills and the gradient of .gradient-text.
+        'lila' => ['blue', 'violet', 'teal', 'rose', 'graphite'],
+        // Plain Bootstrap: its own --bs-* variables are the palette.
+        'bootstrap' => ['default'],
         // Primary + Pink accent, like bootstrap-material's palette switcher.
         'material' => ['indigo', 'soft', 'pastel', 'deep-purple', 'teal'],
         // Only the primary button changes; everything else stays zinc.
@@ -92,6 +105,13 @@ class Config
 
     /**
      * Loads configuration once per process.
+     *
+     * @example
+     * ```php
+     * Config::load();
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/reference.html#env
      */
     public static function load(): void
     {
@@ -125,7 +145,7 @@ class Config
                 $vars[$key] = self::castValue($real);
             }
         }
-        foreach (['APP_MODE', 'UI_THEME', 'UI_ACCENT', 'UI_ICONS', 'DATA_DIR', 'PORT', 'HOST', 'APP_ENV', 'APP_DEBUG', 'DESKTOP_TOKEN', 'DB_FILE', 'APP_URL'] as $key) {
+        foreach (['APP_MODE', 'UI_FRAMEWORK', 'UI_THEME', 'UI_ACCENT', 'UI_ICONS', 'DATA_DIR', 'PORT', 'HOST', 'APP_ENV', 'APP_DEBUG', 'DESKTOP_TOKEN', 'DB_FILE', 'APP_URL'] as $key) {
             $real = getenv($key);
             if ($real !== false && $real !== '' && !array_key_exists($key, $vars)) {
                 $vars[$key] = self::castValue($real);
@@ -139,6 +159,17 @@ class Config
 
     /**
      * Returns a configuration value from the loaded environment.
+     *
+     * @param string $key Variable name, e.g. 'APP_NAME'.
+     * @param mixed $default Returned when the variable is missing.
+     * @return mixed
+     *
+     * @example
+     * ```php
+     * Config::get('STRIPE_KEY');
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/reference.html#env
      */
     public static function get(string $key, mixed $default = null): mixed
     {
@@ -151,6 +182,16 @@ class Config
 
     /**
      * Overrides a value at runtime (tests, desktop shell...).
+     *
+     * @param string $key Variable name, e.g. 'APP_NAME'.
+     * @param mixed $value New value for this process (.env is not modified).
+     *
+     * @example
+     * ```php
+     * Config::set('CACHE_DRIVER', 'memory');
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/reference.html#env
      */
     public static function set(string $key, mixed $value): void
     {
@@ -160,6 +201,16 @@ class Config
 
     /**
      * Absolute path inside the writable storage directory.
+     *
+     * @param string $path Path relative to storage/ (or DATA_DIR).
+     * @return string
+     *
+     * @example
+     * ```php
+     * Config::storage('exports/clientes.csv');
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/reference.html#env
      */
     public static function storage(string $path = ''): string
     {
@@ -168,6 +219,15 @@ class Config
 
     /**
      * True when the app runs as a desktop sidecar (APP_MODE=desktop).
+     *
+     * @return bool
+     *
+     * @example
+     * ```php
+     * if (Config::isDesktop()) { echo 'app de escritorio'; }
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/desktop.html#detectar-modo
      */
     public static function isDesktop(): bool
     {
@@ -176,12 +236,28 @@ class Config
 
     /**
      * True for development environments with debug on (hot reload, verbose errors).
+     *
+     * @return bool
+     *
+     * @example
+     * ```php
+     * if (Config::isDev()) { dd($data); }
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/reference.html#env
      */
     public static function isDev(): bool
     {
         return self::$DEBUG && in_array(strtolower(self::$APP_ENV), ['dev', 'development', 'local'], true);
     }
 
+    /**
+     * Absolute path of the .env of the project.
+     *
+     * @return string
+     *
+     * @link https://seip25.github.io/LilaPHP/reference.html#env
+     */
     public static function envFile(): string
     {
         if (self::$DIR_PROJECT === '') {
@@ -192,6 +268,10 @@ class Config
 
     /**
      * Path to the desktop-only `.secrets` file (never `.env`).
+     *
+     * @return string
+     *
+     * @link https://seip25.github.io/LilaPHP/desktop.html#modo-liviano
      */
     public static function desktopSecretsFile(): string
     {
@@ -222,6 +302,10 @@ class Config
 
     /**
      * Active configuration source: `desktop/.secrets` (or `DATA_DIR/.secrets`) in desktop mode, `.env` otherwise.
+     *
+     * @return string
+     *
+     * @link https://seip25.github.io/LilaPHP/desktop.html#modo-liviano
      */
     public static function activeConfigFile(): string
     {
@@ -238,6 +322,7 @@ class Config
         return self::envFile();
     }
 
+    /** Finds the folders of the package and of the project. */
     private static function initPaths(): void
     {
         self::$DIR_CORE = __DIR__;
@@ -260,6 +345,7 @@ class Config
             : self::$DIR_PROJECT . '/storage';
     }
 
+    /** Copies the loaded variables to the typed properties of this class. */
     private static function apply(): void
     {
         $e = self::$env;
@@ -276,15 +362,7 @@ class Config
         self::$APP_URL = rtrim($str('APP_URL', 'http://localhost:8000'), '/');
         self::$APP_LANG = $str('APP_LANG', $str('LANG_DEFAULT', 'es'));
         self::$APP_MODE = strtolower($str('APP_MODE', 'web'));
-        $theme = strtolower(trim($str('UI_THEME', '')));
-        $accent = strtolower(trim($str('UI_ACCENT', '')));
-        if (!in_array($theme, self::UI_THEMES, true)) {
-            // 2.4 projects only wrote UI_ACCENT (shadcn was the only style): keep them on shadcn.
-            $theme = $theme === '' && $accent !== '' ? 'shadcn' : 'material';
-        }
-        $accents = self::UI_THEME_ACCENTS[$theme];
-        self::$UI_THEME = $theme;
-        self::$UI_ACCENT = in_array($accent, $accents, true) ? $accent : $accents[0];
+        [self::$UI_FRAMEWORK, self::$UI_THEME, self::$UI_ACCENT] = self::resolveTheme($str('UI_THEME'), $str('UI_ACCENT'), $str('UI_FRAMEWORK'));
         self::$UI_ICONS = strtolower(trim($str('UI_ICONS', 'none'))) === 'material' ? 'material' : 'none';
         self::$HOST = $str('HOST', '127.0.0.1');
         self::$PORT = (int) ($e['PORT'] ?? $e['HTTP_PORT'] ?? 8000);
@@ -338,6 +416,11 @@ class Config
 
     /**
      * Resolves a path relative to the project root.
+     *
+     * @param string $path Path of the file or folder.
+     * @return string Absolute path, resolved from the project folder.
+     *
+     * @link https://seip25.github.io/LilaPHP/reference.html#env
      */
     public static function absolute(string $path): string
     {
@@ -353,7 +436,10 @@ class Config
     /**
      * Parses a .env file without external dependencies.
      *
-     * @return array<string, string|bool|int|float>
+     * @param string $path Path of the file or folder.
+     * @return array<string, string|bool|int|float> Variables by name.
+     *
+     * @link https://seip25.github.io/LilaPHP/reference.html#env
      */
     public static function parseEnvFile(string $path): array
     {
@@ -390,6 +476,42 @@ class Config
         return $parsed;
     }
 
+    /**
+     * Turns the UI_* values into a valid combination.
+     *
+     * @param string $theme lila, shadcn, material or bootstrap ('' = default of the framework).
+     * @param string $accent Palette of the theme ('' = its first one).
+     * @param string $framework tailwind or bootstrap ('' = deduced from the theme).
+     * @return array{0: string, 1: string, 2: string} [framework, theme, accent]
+     *
+     * @example
+     * ```php
+     * [$framework, $theme, $accent] = Config::resolveTheme('shadcn', 'blue');
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/components.html#temas-clases
+     */
+    public static function resolveTheme(string $theme, string $accent = '', string $framework = ''): array
+    {
+        [$theme, $accent, $framework] = array_map(static fn (string $v): string => strtolower(trim($v)), [$theme, $accent, $framework]);
+        if (!isset(self::UI_FRAMEWORK_THEMES[$framework])) {
+            $framework = $theme === 'bootstrap' ? 'bootstrap' : 'tailwind';
+        }
+        if (!in_array($theme, self::UI_FRAMEWORK_THEMES[$framework], true)) {
+            // 2.4 projects only wrote UI_ACCENT (shadcn was the only style): keep them on shadcn.
+            $legacy = $theme === '' && $accent !== '' && $framework === 'tailwind';
+            $theme = $legacy ? 'shadcn' : self::UI_FRAMEWORK_THEMES[$framework][0];
+        }
+        $accents = self::UI_THEME_ACCENTS[$theme];
+        return [$framework, $theme, in_array($accent, $accents, true) ? $accent : $accents[0]];
+    }
+
+    /**
+     * Converts true/false and whole numbers, only when the original text is not lost.
+     *
+     * @param string $value
+     * @return string|int|float|bool
+     */
     private static function castValue(string $value): string|bool|int|float
     {
         $lower = strtolower($value);
@@ -402,14 +524,24 @@ class Config
         if ($lower === 'null') {
             return '';
         }
-        if (is_numeric($value) && ($value === '0' || !str_starts_with($value, '0') || str_starts_with($value, '0.'))) {
-            return str_contains($value, '.') ? (float) $value : (int) $value;
+        // Only cast what survives the round trip: passwords, phones and ids such as "1e5" or "123.450" stay as text.
+        if ((string) (int) $value === $value) {
+            return (int) $value;
+        }
+        if (is_numeric($value) && (string) (float) $value === $value) {
+            return (float) $value;
         }
         return $value;
     }
 
     /**
      * Writes a PHP array file that OPcache can keep in shared memory.
+     *
+     * @param string $path Path of the file or folder.
+     * @param array $data Values to compile.
+     * @return bool
+     *
+     * @link https://seip25.github.io/LilaPHP/reference.html#env
      */
     public static function saveCache(string $path, array $data): bool
     {
@@ -419,11 +551,17 @@ class Config
         }
         $tmp = $path . '.' . bin2hex(random_bytes(4)) . '.tmp';
         $ok = @file_put_contents($tmp, "<?php\n\nreturn " . var_export($data, true) . ";\n", LOCK_EX) !== false;
+        @chmod($tmp, 0600); // holds the secrets of .env
         return $ok && @rename($tmp, $path);
     }
 
     /**
      * Compiles .env into storage/cache/env.php (php cli.php optimize).
+     *
+     * @param string|null $envFile File to compile. Default: the active one.
+     * @return bool True when the compiled file was written.
+     *
+     * @link https://seip25.github.io/LilaPHP/reference.html#env
      */
     public static function cache(?string $envFile = null): bool
     {
@@ -434,6 +572,13 @@ class Config
         return self::saveCache(self::$DIR_STORAGE . '/cache/env.php', self::parseEnvFile($envFile));
     }
 
+    /**
+     * Deletes the compiled configuration (`php cli.php cache:clear`).
+     *
+     * @return bool
+     *
+     * @link https://seip25.github.io/LilaPHP/reference.html#env
+     */
     public static function clearCache(): bool
     {
         if (self::$DIR_STORAGE === '') {
@@ -445,6 +590,8 @@ class Config
 
     /**
      * Reloads configuration from disk (used by CLI after editing .env).
+     *
+     * @link https://seip25.github.io/LilaPHP/reference.html#env
      */
     public static function reload(): void
     {

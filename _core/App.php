@@ -10,17 +10,34 @@ namespace Core;
  * `App::handle()` serves exactly one request and leaves no state behind, so it can be called:
  *   - once per process (php -S, php-fpm, FrankenPHP classic mode) → public/index.php
  *   - in a loop (FrankenPHP worker mode)                           → public/worker.php
+ *
+ * @link https://seip25.github.io/LilaPHP/index.html#como-encaja
  */
 class App
 {
     /** @var array<int, callable> Callbacks executed at the end of each request. */
     private static array $terminating = [];
 
+    /**
+     * Entry point of public/index.php: handles the request and sends the response.
+     *
+     * @example
+     * ```php
+     * Core\App::run();
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/index.html#como-encaja
+     */
     public static function run(): void
     {
         self::handle();
     }
 
+    /**
+     * Handles one request. Resets the per-request state, applies security and dispatches the route. worker.php calls it in a loop.
+     *
+     * @link https://seip25.github.io/LilaPHP/index.html#como-encaja
+     */
     public static function handle(): void
     {
         if (!defined('LILAPHP_START_TIME')) {
@@ -71,6 +88,15 @@ class App
 
     /**
      * Registers a callback that runs after the response (logging, cleanup...).
+     *
+     * @param callable $callback Runs once, after the response was sent.
+     *
+     * @example
+     * ```php
+     * App::terminating(fn () => Logger::info('respuesta enviada'));
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/index.html#como-encaja
      */
     public static function terminating(callable $callback): void
     {
@@ -79,6 +105,10 @@ class App
 
     /**
      * Logs an uncaught exception and sends a 500 (JSON or HTML) response.
+     *
+     * @param \Throwable $e Exception to turn into an error page (HTML) or JSON.
+     *
+     * @link https://seip25.github.io/LilaPHP/index.html#como-encaja
      */
     public static function renderException(\Throwable $e): void
     {
@@ -119,6 +149,12 @@ class App
         }
     }
 
+    /**
+     * Error page of development, with message, file and trace.
+     *
+     * @param \Throwable $e
+     * @return string
+     */
     private static function debugPage(\Throwable $e): string
     {
         $esc = static fn (string $s): string => htmlspecialchars($s, ENT_QUOTES, 'UTF-8');

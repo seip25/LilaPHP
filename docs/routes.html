@@ -26,7 +26,7 @@
 <h1>Rutas y APIs</h1>
 <p class="lead"><code>app/routes</code> es para todo lo que no es una página: APIs JSON, webhooks, descargas, endpoints internos. La carpeta es la URL.</p>
 
-<h2>Archivo = URL</h2>
+<h2 id="archivo-url">Archivo = URL</h2>
 <table>
   <tr><th>Archivo</th><th>URL</th></tr>
   <tr><td><code>app/routes/api/index.php</code></td><td><code>/api</code></td></tr>
@@ -40,7 +40,7 @@
 
 <div class="callout tip"><strong>Versioná tu API y evitá colisiones</strong><p>Si tenés clientes que no se actualizan solos (apps de escritorio, móviles), organizá tus rutas en <code>app/routes/api/v1/...</code> y <code>app/routes/webhooks/...</code>. Corré <code>php cli.php routes</code> para listar todas las URLs y detectar si una ruta en <code>app/routes</code> colisiona con una página de <code>app/pages</code>.</p></div>
 
-<h2>Handlers por verbo</h2>
+<h2 id="verbos">Handlers por verbo</h2>
 <div class="code" data-lang="php" data-title="app/routes/api/products.php"><textarea>
 <?php
 use Core\Request;
@@ -73,7 +73,7 @@ Request::DELETE(function () {
   <li>También: <code>Request::PUT</code>, <code>PATCH</code>, <code>OPTIONS</code>, <code>Request::match(['GET', 'POST'], fn)</code>, <code>Request::any(fn)</code>.</li>
 </ul>
 
-<h2>Opciones y middleware</h2>
+<h2 id="opciones">Opciones y middleware</h2>
 <div class="code" data-lang="php"><textarea>
 // Caché de la respuesta 60 segundos (GET/HEAD, desactivada en desarrollo)
 Request::GET(['cache' => 60], fn () => ['rates' => Cotizaciones::hoy()]);
@@ -91,15 +91,15 @@ Request::GET(fn () => Core\Security::verifyApiKey(), fn () => ['ok' => true]);
 <table>
   <tr><th>Opción</th><th>Efecto</th></tr>
   <tr><td><code>cache</code> (int)</td><td>Segundos de caché de la respuesta completa</td></tr>
-  <tr><td><code>by_session</code></td><td>Separa la caché por sesión/token</td></tr>
+  <tr><td><code>by_session</code></td><td>Sin esta opción hay una copia por usuario o token. <code>true</code>: una por sesión. <code>false</code>: la misma para todos</td></tr>
   <tr><td><code>driver</code></td><td><code>file</code> | <code>apcu</code> | <code>redis</code></td></tr>
   <tr><td><code>csrf</code></td><td><code>false</code> desactiva la verificación CSRF de ese handler</td></tr>
 </table>
 
-<h3>¿Cuándo se pide CSRF en una ruta?</h3>
+<h3 id="csrf-rutas">¿Cuándo se pide CSRF en una ruta?</h3>
 <p>Solo en verbos que modifican (<code>POST</code>, <code>PUT</code>, <code>PATCH</code>, <code>DELETE</code>) <strong>cuando la request trae la cookie de sesión</strong> de la app y no trae <code>Authorization: Bearer</code> ni <code>X-API-Key</code>. Es decir: el navegador logueado necesita el token (Bluebird lo manda solo), un cliente máquina con token no.</p>
 
-<h2>Leer la request</h2>
+<h2 id="request">Leer la request</h2>
 <table>
   <tr><th>Código</th><th>Devuelve</th></tr>
   <tr><td><code>input('email')</code></td><td>Valor sanitizado (JSON, POST o query)</td></tr>
@@ -116,7 +116,7 @@ Request::GET(fn () => Core\Security::verifyApiKey(), fn () => ['ok' => true]);
   <tr><td><code>Request::isBluebird()</code>, <code>wantsJson()</code></td><td>Tipo de cliente</td></tr>
 </table>
 
-<h2>Respuestas</h2>
+<h2 id="respuestas">Respuestas</h2>
 <p>Todas terminan la request (no hace falta <code>return</code> ni <code>exit</code>).</p>
 <table>
   <tr><th>Código</th><th>Respuesta</th></tr>
@@ -133,7 +133,7 @@ Request::GET(fn () => Core\Security::verifyApiKey(), fn () => ['ok' => true]);
 
 <div class="callout warn"><strong>Detalle técnico: no hay exit()</strong><p>Las respuestas lanzan una excepción interna (<code>Core\HaltResponse</code>) que el framework atrapa. Así el mismo código funciona en FrankenPHP worker mode. Si envolvés código que responde en un <code>try { } catch (\Exception $e)</code>, relanzala: <code>catch (HaltResponse $h) { throw $h; }</code>.</p></div>
 
-<h2>Webhook de ejemplo</h2>
+<h2 id="webhook">Webhook de ejemplo</h2>
 <div class="code" data-lang="php" data-title="app/routes/webhooks/pagos.php"><textarea>
 <?php
 use Core\Request;
@@ -150,7 +150,7 @@ Request::POST(['csrf' => false], function () {
 });
 </textarea></div>
 
-<h2>CORS</h2>
+<h2 id="cors">CORS</h2>
 <p>Por defecto la API es solo para el mismo origen. Para permitir otros: <code>CORS_ALLOWED_ORIGINS=https://app.ejemplo.com,https://admin.ejemplo.com</code> (o <code>*</code> para APIs públicas sin cookies). Los preflight <code>OPTIONS</code> se responden solos.</p>
     </article>
   </main>

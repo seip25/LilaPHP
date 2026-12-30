@@ -1,0 +1,773 @@
+{
+    "button": {
+        "text": "Botón o link. Con action llama a un action() de la página, sin escribir JavaScript.",
+        "slot": true,
+        "snippet": "<x-button action=\"${1:save}\" variant=\"${2|primary,accent,secondary,outline,danger,soft-danger,subtle-danger,success,ghost,flat,flat-primary,flat-accent|}\">${3:Guardar}</x-button>",
+        "props": {
+            "label": {
+                "text": "Texto, si no usás el contenido de la etiqueta"
+            },
+            "variant": {
+                "text": "Estilo",
+                "values": [
+                    "primary",
+                    "accent",
+                    "secondary",
+                    "outline",
+                    "danger",
+                    "soft-danger",
+                    "subtle-danger",
+                    "success",
+                    "ghost",
+                    "flat",
+                    "flat-primary",
+                    "flat-accent",
+                    "fab",
+                    "icon"
+                ]
+            },
+            "size": {
+                "text": "Tamaño",
+                "values": [
+                    "sm",
+                    "md",
+                    "lg"
+                ]
+            },
+            "type": {
+                "text": "Tipo de botón",
+                "values": [
+                    "button",
+                    "submit",
+                    "reset"
+                ]
+            },
+            "icon": {
+                "text": "Material Icon (UI_ICONS=material), ej. save"
+            },
+            "href": {
+                "text": "Lo convierte en link (navegación SPA)"
+            },
+            "external": {
+                "text": "El link abre en otra pestaña",
+                "values": [
+                    "true",
+                    "false"
+                ]
+            },
+            "action": {
+                "text": "Nombre del action() a ejecutar"
+            },
+            "url": {
+                "text": "Endpoint, si la acción no está en esta página"
+            },
+            "method": {
+                "text": "Verbo HTTP para url",
+                "values": [
+                    "POST",
+                    "GET",
+                    "PUT",
+                    "PATCH",
+                    "DELETE"
+                ]
+            },
+            "payload": {
+                "dynamic": true,
+                "text": "Datos que recibe la acción. :payload=\"['id' => $id]\""
+            },
+            "confirm": {
+                "text": "Pregunta antes de ejecutar"
+            },
+            "toast": {
+                "text": "Mensaje al terminar (false = ninguno)"
+            },
+            "redirect": {
+                "text": "Página a la que va al terminar"
+            },
+            "partial": {
+                "text": "Selector CSS que se reemplaza con el HTML de la respuesta"
+            },
+            "loading": {
+                "text": "Texto mientras espera"
+            },
+            "spinner": {
+                "text": "Muestra el spinner",
+                "values": [
+                    "true",
+                    "false"
+                ]
+            },
+            "modal": {
+                "text": "Id del <x-modal> que abre"
+            },
+            "drawer": {
+                "text": "Id del <x-drawer> que abre"
+            },
+            "disabled": {
+                "text": "Deshabilitado",
+                "values": [
+                    "true",
+                    "false"
+                ]
+            },
+            "class": {
+                "text": "Clases extra"
+            },
+            "attrs": {
+                "dynamic": true,
+                "text": "Array de atributos HTML extra"
+            }
+        }
+    },
+    "form": {
+        "text": "Formulario conectado a un action(): token CSRF, errores por campo y toasts incluidos. Funciona también sin JavaScript.",
+        "slot": true,
+        "snippet": "<x-form action=\"${1:save}\">\n\t$0\n\t<x-button type=\"submit\">${2:Guardar}</x-button>\n</x-form>",
+        "props": {
+            "action": {
+                "text": "Nombre del action() que lo recibe"
+            },
+            "url": {
+                "text": "Endpoint, si no es esta página"
+            },
+            "method": {
+                "text": "Verbo HTTP",
+                "values": [
+                    "POST",
+                    "GET",
+                    "PUT",
+                    "PATCH",
+                    "DELETE"
+                ]
+            },
+            "id": {
+                "text": "Id del formulario"
+            },
+            "reset": {
+                "text": "Lo limpia al guardar",
+                "values": [
+                    "true",
+                    "false"
+                ]
+            },
+            "redirect": {
+                "text": "Página a la que va al terminar"
+            },
+            "toast": {
+                "text": "Mensaje al terminar"
+            },
+            "partial": {
+                "text": "Selector CSS que se reemplaza con el HTML de la respuesta"
+            },
+            "confirm": {
+                "text": "Pregunta antes de enviar"
+            },
+            "files": {
+                "text": "Permite subir archivos",
+                "values": [
+                    "true",
+                    "false"
+                ]
+            },
+            "loading": {
+                "text": "Texto del botón mientras envía"
+            },
+            "novalidate": {
+                "text": "Desactiva la validación del navegador",
+                "values": [
+                    "true",
+                    "false"
+                ]
+            },
+            "class": {
+                "text": "Clases (por defecto space-y-4)"
+            },
+            "attrs": {
+                "dynamic": true,
+                "text": "Array de atributos HTML extra"
+            }
+        }
+    },
+    "input": {
+        "text": "Campo de texto con etiqueta, ayuda y error de validación.",
+        "slot": false,
+        "snippet": "<x-input name=\"${1:email}\" label=\"${2:Email}\" type=\"${3|text,email,password,number,date,tel,url,search,file|}\" ${4:required} />",
+        "props": {
+            "name": {
+                "text": "Nombre del campo (el que recibe validate())"
+            },
+            "label": {
+                "text": "Texto de la etiqueta"
+            },
+            "id": {
+                "text": "Id del campo. Por defecto se genera solo"
+            },
+            "value": {
+                "text": "Valor inicial. Con :value=\"$x\" es una expresión PHP"
+            },
+            "required": {
+                "text": "Campo obligatorio (agrega el asterisco)",
+                "values": [
+                    "true",
+                    "false"
+                ]
+            },
+            "type": {
+                "text": "Tipo de campo",
+                "values": [
+                    "text",
+                    "email",
+                    "password",
+                    "number",
+                    "date",
+                    "datetime-local",
+                    "time",
+                    "tel",
+                    "url",
+                    "search",
+                    "file",
+                    "color",
+                    "hidden"
+                ]
+            },
+            "placeholder": {
+                "text": "Texto de ejemplo"
+            },
+            "autocomplete": {
+                "text": "Autocompletado del navegador",
+                "values": [
+                    "on",
+                    "off",
+                    "name",
+                    "email",
+                    "username",
+                    "current-password",
+                    "new-password",
+                    "one-time-code",
+                    "tel",
+                    "street-address"
+                ]
+            },
+            "float": {
+                "text": "Etiqueta flotante",
+                "values": [
+                    "true",
+                    "false"
+                ]
+            },
+            "hint": {
+                "text": "Texto de ayuda debajo del campo"
+            },
+            "class": {
+                "text": "Clases extra"
+            },
+            "attrs": {
+                "dynamic": true,
+                "text": "Array de atributos HTML extra: ['min' => 1]"
+            }
+        }
+    },
+    "textarea": {
+        "text": "Texto de varias líneas que crece con el contenido.",
+        "slot": false,
+        "snippet": "<x-textarea name=\"${1:body}\" label=\"${2:Mensaje}\" />",
+        "props": {
+            "name": {
+                "text": "Nombre del campo (el que recibe validate())"
+            },
+            "label": {
+                "text": "Texto de la etiqueta"
+            },
+            "id": {
+                "text": "Id del campo. Por defecto se genera solo"
+            },
+            "value": {
+                "text": "Valor inicial. Con :value=\"$x\" es una expresión PHP"
+            },
+            "required": {
+                "text": "Campo obligatorio (agrega el asterisco)",
+                "values": [
+                    "true",
+                    "false"
+                ]
+            },
+            "rows": {
+                "dynamic": true,
+                "text": "Filas iniciales"
+            },
+            "placeholder": {
+                "text": "Texto de ejemplo"
+            },
+            "autoResize": {
+                "text": "Crece con el contenido",
+                "values": [
+                    "true",
+                    "false"
+                ]
+            },
+            "float": {
+                "text": "Etiqueta flotante",
+                "values": [
+                    "true",
+                    "false"
+                ]
+            },
+            "hint": {
+                "text": "Texto de ayuda debajo del campo"
+            },
+            "class": {
+                "text": "Clases extra"
+            },
+            "attrs": {
+                "dynamic": true,
+                "text": "Array de atributos HTML extra: ['min' => 1]"
+            }
+        }
+    },
+    "select": {
+        "text": "Lista desplegable.",
+        "slot": false,
+        "snippet": "<x-select name=\"${1:country}\" label=\"${2:País}\" :options=\"[${3:'uy' => 'Uruguay'}]\" />",
+        "props": {
+            "name": {
+                "text": "Nombre del campo (el que recibe validate())"
+            },
+            "label": {
+                "text": "Texto de la etiqueta"
+            },
+            "id": {
+                "text": "Id del campo. Por defecto se genera solo"
+            },
+            "value": {
+                "text": "Valor inicial. Con :value=\"$x\" es una expresión PHP"
+            },
+            "required": {
+                "text": "Campo obligatorio (agrega el asterisco)",
+                "values": [
+                    "true",
+                    "false"
+                ]
+            },
+            "options": {
+                "dynamic": true,
+                "text": "Array valor => texto. :options=\"['uy' => 'Uruguay']\""
+            },
+            "placeholder": {
+                "text": "Primera opción vacía"
+            },
+            "hint": {
+                "text": "Texto de ayuda debajo del campo"
+            },
+            "class": {
+                "text": "Clases extra"
+            },
+            "attrs": {
+                "dynamic": true,
+                "text": "Array de atributos HTML extra: ['min' => 1]"
+            }
+        }
+    },
+    "checkbox": {
+        "text": "Casilla con etiqueta.",
+        "slot": false,
+        "snippet": "<x-checkbox name=\"${1:terms}\" label=\"${2:Acepto los términos}\" />",
+        "props": {
+            "name": {
+                "text": "Nombre del campo (el que recibe validate())"
+            },
+            "label": {
+                "text": "Texto de la etiqueta"
+            },
+            "id": {
+                "text": "Id del campo. Por defecto se genera solo"
+            },
+            "value": {
+                "text": "Valor inicial. Con :value=\"$x\" es una expresión PHP"
+            },
+            "required": {
+                "text": "Campo obligatorio (agrega el asterisco)",
+                "values": [
+                    "true",
+                    "false"
+                ]
+            },
+            "checked": {
+                "text": "Marcada al inicio",
+                "values": [
+                    "true",
+                    "false"
+                ]
+            },
+            "hint": {
+                "text": "Texto de ayuda debajo del campo"
+            },
+            "class": {
+                "text": "Clases extra"
+            },
+            "attrs": {
+                "dynamic": true,
+                "text": "Array de atributos HTML extra: ['min' => 1]"
+            }
+        }
+    },
+    "card": {
+        "text": "Caja con título, contenido y pie.",
+        "slot": true,
+        "snippet": "<x-card title=\"${1:Título}\">\n\t$0\n</x-card>",
+        "props": {
+            "title": {
+                "text": "Título"
+            },
+            "footer": {
+                "text": "HTML del pie"
+            },
+            "class": {
+                "text": "Clases extra"
+            }
+        }
+    },
+    "modal": {
+        "text": "Ventana sobre la página (<dialog> nativo). Se abre con <x-button modal=\"id\">.",
+        "slot": true,
+        "snippet": "<x-modal id=\"${1:nuevo}\" title=\"${2:Nuevo}\">\n\t$0\n</x-modal>",
+        "props": {
+            "id": {
+                "text": "Id para abrirla"
+            },
+            "title": {
+                "text": "Título"
+            },
+            "footer": {
+                "text": "HTML del pie"
+            },
+            "size": {
+                "text": "Ancho máximo",
+                "values": [
+                    "max-w-sm",
+                    "max-w-lg",
+                    "max-w-2xl"
+                ]
+            }
+        }
+    },
+    "drawer": {
+        "text": "Panel lateral. Se abre con <x-button drawer=\"id\">.",
+        "slot": true,
+        "snippet": "<x-drawer id=\"${1:filtros}\" title=\"${2:Filtros}\" side=\"${3|right,left,top,bottom|}\">\n\t$0\n</x-drawer>",
+        "props": {
+            "id": {
+                "text": "Id para abrirlo"
+            },
+            "title": {
+                "text": "Título"
+            },
+            "side": {
+                "text": "Lado por el que entra",
+                "values": [
+                    "right",
+                    "left",
+                    "top",
+                    "bottom"
+                ]
+            }
+        }
+    },
+    "tabs": {
+        "text": "Pestañas.",
+        "slot": false,
+        "snippet": "<x-tabs :tabs=\"[${1:'Datos' => \\$datos}]\" />",
+        "props": {
+            "tabs": {
+                "dynamic": true,
+                "text": "Array título => HTML"
+            },
+            "active": {
+                "text": "Título de la pestaña abierta"
+            }
+        }
+    },
+    "datatable": {
+        "text": "Tabla con búsqueda, paginado y tarjetas en el celular.",
+        "slot": false,
+        "snippet": "<x-datatable :rows=\"\\$${1:rows}\" :columns=\"[${2:'id' => 'ID', 'name' => 'Nombre'}]\" />",
+        "props": {
+            "rows": {
+                "dynamic": true,
+                "text": "Array de filas"
+            },
+            "columns": {
+                "dynamic": true,
+                "text": "Array columna => título"
+            },
+            "rowsPerPage": {
+                "text": "Filas por página",
+                "values": [
+                    "10",
+                    "25",
+                    "50"
+                ]
+            },
+            "search": {
+                "text": "Muestra el buscador",
+                "values": [
+                    "true",
+                    "false"
+                ]
+            },
+            "pagination": {
+                "text": "Muestra el paginado",
+                "values": [
+                    "true",
+                    "false"
+                ]
+            },
+            "summaryFields": {
+                "dynamic": true,
+                "text": "Columnas visibles en la tarjeta del celular"
+            },
+            "edit": {
+                "dynamic": true,
+                "text": "Botón editar por fila: ['href' => '/clientes/{id}']"
+            },
+            "delete": {
+                "dynamic": true,
+                "text": "Botón borrar por fila: ['action' => 'eliminar', 'confirm' => '¿Eliminar?']"
+            },
+            "breakpoint": {
+                "text": "Ancho en px desde el que se ve como tabla"
+            },
+            "empty": {
+                "text": "Texto sin resultados"
+            },
+            "id": {
+                "text": "Id de la tabla"
+            },
+            "class": {
+                "text": "Clases extra"
+            }
+        }
+    },
+    "carousel": {
+        "text": "Carrusel deslizable con scroll nativo.",
+        "slot": false,
+        "snippet": "<x-carousel :items=\"\\$${1:slides}\" />",
+        "props": {
+            "items": {
+                "dynamic": true,
+                "text": "Array de HTML, uno por slide"
+            },
+            "autoplay": {
+                "text": "Avanza solo",
+                "values": [
+                    "true",
+                    "false"
+                ]
+            },
+            "interval": {
+                "text": "Milisegundos entre slides"
+            },
+            "class": {
+                "text": "Clases extra"
+            },
+            "itemClass": {
+                "text": "Clases de cada slide"
+            }
+        }
+    },
+    "stat": {
+        "text": "Métrica para dashboards.",
+        "slot": false,
+        "snippet": "<x-stat label=\"${1:Ventas}\" value=\"${2:1.240}\" hint=\"${3:este mes}\" trend=\"${4:+12%}\" />",
+        "props": {
+            "label": {
+                "text": "Nombre de la métrica"
+            },
+            "value": {
+                "text": "Valor"
+            },
+            "hint": {
+                "text": "Texto chico debajo"
+            },
+            "trend": {
+                "text": "Variación: +12% (verde) o -3% (rojo)"
+            }
+        }
+    },
+    "alert": {
+        "text": "Aviso destacado.",
+        "slot": true,
+        "snippet": "<x-alert type=\"${1|info,success,warning,error|}\" title=\"${2:Atención}\">${3:Mensaje}</x-alert>",
+        "props": {
+            "type": {
+                "text": "Tipo",
+                "values": [
+                    "info",
+                    "success",
+                    "warning",
+                    "error"
+                ]
+            },
+            "title": {
+                "text": "Título"
+            },
+            "message": {
+                "text": "Texto, si no usás el contenido de la etiqueta"
+            }
+        }
+    },
+    "badge": {
+        "text": "Etiqueta chica para estados.",
+        "slot": true,
+        "snippet": "<x-badge type=\"${1|neutral,success,warning,error,info|}\">${2:Activo}</x-badge>",
+        "props": {
+            "type": {
+                "text": "Color",
+                "values": [
+                    "neutral",
+                    "success",
+                    "warning",
+                    "error",
+                    "info"
+                ]
+            },
+            "text": {
+                "text": "Texto, si no usás el contenido de la etiqueta"
+            }
+        }
+    },
+    "pagination": {
+        "text": "Links de página para resultados del servidor.",
+        "slot": false,
+        "snippet": "<x-pagination :meta=\"\\$${1:result}['meta']\" />",
+        "props": {
+            "meta": {
+                "dynamic": true,
+                "text": "meta de TableQuery::paginate()"
+            },
+            "baseUrl": {
+                "text": "URL de los links. Por defecto la actual"
+            }
+        }
+    },
+    "empty": {
+        "text": "Mensaje para listas sin datos.",
+        "slot": true,
+        "snippet": "<x-empty message=\"${1:Todavía no hay datos.}\" />",
+        "props": {
+            "message": {
+                "text": "Texto"
+            },
+            "action": {
+                "text": "HTML de un botón"
+            }
+        }
+    },
+    "icon": {
+        "text": "Material Icon (UI_ICONS=material).",
+        "slot": false,
+        "snippet": "<x-icon name=\"${1:home}\" />",
+        "props": {
+            "name": {
+                "text": "Nombre en fonts.google.com/icons",
+                "values": [
+                    "home",
+                    "search",
+                    "settings",
+                    "person",
+                    "add",
+                    "edit",
+                    "delete",
+                    "save",
+                    "close",
+                    "menu",
+                    "download",
+                    "logout"
+                ]
+            },
+            "fallback": {
+                "text": "Texto si los íconos están apagados"
+            },
+            "label": {
+                "text": "Texto para lectores de pantalla"
+            },
+            "class": {
+                "text": "Clases extra"
+            }
+        }
+    },
+    "qr": {
+        "text": "Código QR en SVG, generado en PHP.",
+        "slot": false,
+        "snippet": "<x-qr value=\"${1:https://ejemplo.com}\" size=\"${2:192}\" />",
+        "props": {
+            "value": {
+                "text": "Texto o URL"
+            },
+            "size": {
+                "text": "Lado en px"
+            },
+            "ecl": {
+                "text": "Corrección de errores",
+                "values": [
+                    "L",
+                    "M",
+                    "Q",
+                    "H"
+                ]
+            },
+            "label": {
+                "text": "Texto para lectores de pantalla"
+            },
+            "class": {
+                "text": "Clases extra"
+            }
+        }
+    },
+    "react": {
+        "text": "Isla de React (opcional, con react:init).",
+        "slot": false,
+        "snippet": "<x-react name=\"${1:App}\" :props=\"[${2:'title' => 'Hola'}]\" />",
+        "props": {
+            "name": {
+                "text": "Componente de resources/react/"
+            },
+            "props": {
+                "dynamic": true,
+                "text": "Array de props"
+            },
+            "id": {
+                "text": "Id del contenedor"
+            },
+            "class": {
+                "text": "Clases extra"
+            },
+            "entry": {
+                "text": "Entrada de Vite"
+            },
+            "autoTags": {
+                "text": "Agrega los tags de Vite",
+                "values": [
+                    "true",
+                    "false"
+                ]
+            },
+            "persist": {
+                "text": "Se mantiene al navegar",
+                "values": [
+                    "true",
+                    "false"
+                ]
+            }
+        }
+    },
+    "theme-switch": {
+        "text": "Selector para probar todos los temas en tu app. Solo aparece en desarrollo.",
+        "slot": false,
+        "snippet": "<x-theme-switch />",
+        "props": {
+            "class": {
+                "text": "Clases extra"
+            }
+        }
+    }
+}

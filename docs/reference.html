@@ -26,39 +26,41 @@
 <h1>Helpers, .env y utilidades</h1>
 <p class="lead">Todo lo que no entra en las otras páginas, para tener a mano.</p>
 
-<h2>Helpers globales</h2>
+<h2 id="helpers">Helpers globales</h2>
 <table>
   <tr><th>Helper</th><th>Descripción</th></tr>
-  <tr><td><code>page(array $meta)</code></td><td>Metadatos y opciones de la página</td></tr>
-  <tr><td><code>action(string $name, callable $fn)</code></td><td>Acción de servidor</td></tr>
-  <tr><td><code>param('id')</code></td><td>Parámetro de ruta</td></tr>
-  <tr><td><code>input('key', $default)</code> / <code>input()</code></td><td>Input sanitizado</td></tr>
-  <tr><td><code>validate($rules, $data = null)</code></td><td>Valida y devuelve los campos validados (o <code>fail()</code>)</td></tr>
-  <tr><td><code>fail($message, $errors = [], $status = 422)</code></td><td>Falla una acción/request</td></tr>
-  <tr><td><code>redirect($url, $flash = null, $type = 'success')</code></td><td>Redirección SPA-aware con toast</td></tr>
-  <tr><td><code>back($flash = null)</code></td><td>Volver a la página anterior</td></tr>
-  <tr><td><code>flash($message, $type = 'success', $title = null)</code></td><td>Toast en la próxima página</td></tr>
-  <tr><td><code>abort(404, 'Mensaje')</code></td><td>Página de error o JSON</td></tr>
-  <tr><td><code>old('campo')</code>, <code>errors('campo')</code>, <code>field_error('campo')</code></td><td>Formularios sin JS</td></tr>
-  <tr><td><code>component('nombre', $props, $slot)</code></td><td>Renderiza <code>app/ui/components/nombre.php</code> (o <code>app/components/nombre.php</code>)</td></tr>
-  <tr><td><code>route_enabled('/admin')</code></td><td><code>false</code> si el build de escritorio excluye esa ruta en <code>desktop/routes.php</code> (para ocultar links del menú); siempre <code>true</code> en la web</td></tr>
-  <tr><td><code>desktop_include('app/pages/x.php', $vars)</code></td><td>Reutiliza e incluye una página o bloque web dentro de <code>desktop/pages/</code></td></tr>
-  <tr><td><code>view('nombre', $data, $options)</code></td><td>Renderiza una plantilla con layout y termina</td></tr>
-  <tr><td><code>vite($entry)</code>, <code>react_island($name, $props)</code></td><td>Tags de Vite y punto de montaje React (opcional)</td></tr>
-  <tr><td><code>e($valor)</code></td><td>Escape HTML</td></tr>
-  <tr><td><code>asset('/css/app.css')</code></td><td>URL con versión (<code>?v=...</code>)</td></tr>
-  <tr><td><code>url('/ruta', ['q' => 1])</code></td><td>URL absoluta con <code>APP_URL</code></td></tr>
-  <tr><td><code>is_active('/panel')</code></td><td>¿La ruta actual empieza con eso?</td></tr>
-  <tr><td><code>csrf_field()</code>, <code>csrf_token()</code></td><td>CSRF a mano</td></tr>
-  <tr><td><code>session('k')</code>, <code>session(['k' => 'v'])</code></td><td>Sesión</td></tr>
-  <tr><td><code>env('KEY')</code>, <code>config('KEY')</code></td><td>Valor del <code>.env</code> (o <code>desktop/.secrets</code> en modo escritorio)</td></tr>
-  <tr><td><code>storage_path('backups')</code></td><td>Ruta dentro de <code>storage/</code> (o <code>DATA_DIR</code>)</td></tr>
-  <tr><td><code>json_response($data, 201)</code></td><td>JSON y fin</td></tr>
-  <tr><td><code>dd($x)</code></td><td>Dump y fin (debug)</td></tr>
-  <tr><td><code>ai('prompt')</code></td><td>Texto de un LLM</td></tr>
+  <tr id="helper-page"><td><code>page(array $meta)</code></td><td>Metadatos y opciones de la página</td></tr>
+  <tr id="helper-action"><td><code>action(string $name, callable $fn)</code></td><td>Acción de servidor</td></tr>
+  <tr id="helper-param"><td><code>param('id')</code></td><td>Parámetro de ruta</td></tr>
+  <tr id="helper-input"><td><code>input('key', $default)</code> / <code>input()</code></td><td>Input sanitizado</td></tr>
+  <tr id="helper-validate"><td><code>validate($rules, $data = null)</code></td><td>Valida y devuelve los campos validados (o <code>fail()</code>)</td></tr>
+  <tr id="helper-fail"><td><code>fail($message, $errors = [], $status = 422)</code></td><td>Falla una acción/request</td></tr>
+  <tr id="helper-redirect"><td><code>redirect($url, $flash = null, $type = 'success')</code></td><td>Redirección SPA-aware con toast</td></tr>
+  <tr id="helper-back"><td><code>back($flash = null)</code></td><td>Volver a la página anterior</td></tr>
+  <tr id="helper-flash"><td><code>flash($message, $type = 'success', $title = null)</code></td><td>Toast en la próxima página</td></tr>
+  <tr id="helper-abort"><td><code>abort(404, 'Mensaje')</code></td><td>Página de error o JSON</td></tr>
+  <tr id="helper-old"><td><code>old('campo')</code>, <code>errors('campo')</code>, <code>field_error('campo')</code></td><td>Formularios sin JS</td></tr>
+  <tr id="helper-component"><td><code>component('nombre', $props, $slot)</code></td><td>Renderiza <code>app/ui/components/nombre.php</code> (o <code>app/components/nombre.php</code>)</td></tr>
+  <tr id="helper-route-enabled"><td><code>route_enabled('/admin')</code></td><td><code>false</code> si el build de escritorio excluye esa ruta en <code>desktop/routes.php</code> (para ocultar links del menú); siempre <code>true</code> en la web</td></tr>
+  <tr id="helper-desktop-include"><td><code>desktop_include('app/pages/x.php', $vars)</code></td><td>Reutiliza e incluye una página o bloque web dentro de <code>desktop/pages/</code></td></tr>
+  <tr id="helper-view"><td><code>view('nombre', $data, $options)</code></td><td>Renderiza una plantilla con layout y termina</td></tr>
+  <tr id="helper-vite"><td><code>vite($entry)</code>, <code>react_island($name, $props)</code></td><td>Tags de Vite y punto de montaje React (opcional)</td></tr>
+  <tr id="helper-e"><td><code>e($valor)</code></td><td>Escape HTML</td></tr>
+  <tr id="helper-icon"><td><code>icon('home', '⌂')</code></td><td>Material Icon, o el segundo texto si los íconos están apagados</td></tr>
+  <tr id="helper-sanitize"><td><code>sanitize($datos)</code></td><td>Limpia un texto o un array. Para mostrar datos usá <code>e()</code></td></tr>
+  <tr id="helper-asset"><td><code>asset('/css/app.css')</code></td><td>URL con versión (<code>?v=...</code>)</td></tr>
+  <tr id="helper-url"><td><code>url('/ruta', ['q' => 1])</code></td><td>URL absoluta con <code>APP_URL</code></td></tr>
+  <tr id="helper-is-active"><td><code>is_active('/panel')</code></td><td>¿La ruta actual empieza con eso?</td></tr>
+  <tr id="helper-csrf-field"><td><code>csrf_field()</code>, <code>csrf_token()</code></td><td>CSRF a mano</td></tr>
+  <tr id="helper-session"><td><code>session('k')</code>, <code>session(['k' => 'v'])</code></td><td>Sesión</td></tr>
+  <tr id="helper-env"><td><code>env('KEY')</code>, <code>config('KEY')</code></td><td>Valor del <code>.env</code> (o <code>desktop/.secrets</code> en modo escritorio)</td></tr>
+  <tr id="helper-storage-path"><td><code>storage_path('backups')</code></td><td>Ruta dentro de <code>storage/</code> (o <code>DATA_DIR</code>)</td></tr>
+  <tr id="helper-json-response"><td><code>json_response($data, 201)</code></td><td>JSON y fin</td></tr>
+  <tr id="helper-dd"><td><code>dd($x)</code></td><td>Dump y fin (debug)</td></tr>
+  <tr id="helper-ai"><td><code>ai('prompt')</code></td><td>Texto de un LLM</td></tr>
 </table>
 
-<h2>Variables de entorno</h2>
+<h2 id="env">Variables de entorno</h2>
 <table>
   <tr><th>Variable</th><th>Default</th><th>Descripción</th></tr>
   <tr><td><code>APP_NAME</code></td><td>LilaPHP</td><td>Nombre (título por defecto, cookies, binarios)</td></tr>
@@ -70,10 +72,11 @@
   <tr><td><code>HOST</code>, <code>PORT</code></td><td>127.0.0.1, 8000</td><td>Dónde escucha <code>serve</code>/<code>dev</code></td></tr>
   <tr><td><code>SERVICE_NAME</code></td><td>—</td><td>Nombre del pool PHP-FPM o servicio systemd (lo completa el deploy)</td></tr>
   <tr><td><code>APP_MODE</code></td><td>web</td><td><code>desktop</code> activa la protección por token</td></tr>
-  <tr><td><code>UI_THEME</code></td><td>material</td><td>Tema de UI: <code>material</code> (Material Design Lite) o <code>shadcn</code> (zinc). Si falta pero hay <code>UI_ACCENT</code> (proyectos 2.4) se usa <code>shadcn</code></td></tr>
-  <tr><td><code>UI_ACCENT</code></td><td>indigo · black</td><td>Paleta del tema. material: <code>indigo</code>, <code>soft</code>, <code>pastel</code>, <code>deep-purple</code>, <code>teal</code>. shadcn (solo botón primario): <code>black</code>, <code>blue</code>, <code>indigo</code>, <code>teal</code>, <code>pink</code>, <code>violet</code>, <code>orange</code></td></tr>
+  <tr><td><code>UI_FRAMEWORK</code></td><td>tailwind</td><td><code>tailwind</code> o <code>bootstrap</code> (5.3, sin Tailwind)</td></tr>
+  <tr><td><code>UI_THEME</code></td><td>lila</td><td>Tailwind: <code>lila</code>, <code>shadcn</code>, <code>material</code>. Bootstrap: <code>material</code>, <code>bootstrap</code>. Se cambia con <code>php cli.php theme</code> (ver <a href="components.html#temas-clases">Temas</a>). Si falta pero hay <code>UI_ACCENT</code> (proyectos 2.4) se usa <code>shadcn</code></td></tr>
+  <tr><td><code>UI_ACCENT</code></td><td>blue</td><td>Paleta del tema. lila: <code>blue</code>, <code>violet</code>, <code>teal</code>, <code>rose</code>, <code>graphite</code>. material: <code>indigo</code>, <code>soft</code>, <code>pastel</code>, <code>deep-purple</code>, <code>teal</code>. shadcn (solo botón primario): <code>black</code>, <code>blue</code>, <code>indigo</code>, <code>teal</code>, <code>pink</code>, <code>violet</code>, <code>orange</code></td></tr>
   <tr><td><code>UI_ICONS</code></td><td>none</td><td><code>material</code>: Material Icons para <code>icon()</code>, <code>&lt;x-icon&gt;</code> y la opción <code>icon</code> de los botones. Se sirven desde <code>public/fonts/material-icons.woff2</code> si existe (offline) o desde Google Fonts</td></tr>
-  <tr><td><code>UI_FONT_CDN</code></td><td>true</td><td><code>false</code>: no carga Roboto (material, nunca en modo desktop) ni Material Icons desde Google Fonts</td></tr>
+  <tr><td><code>UI_FONT_CDN</code></td><td>true</td><td><code>false</code>: no carga Inter (lila, shadcn), Roboto (material) ni Material Icons desde Google Fonts</td></tr>
   <tr><td><code>DATA_DIR</code></td><td>./storage</td><td>Carpeta escribible (base, caché, sesiones, logs)</td></tr>
   <tr><td><code>APP_KEY</code></td><td>—</td><td>Cifrado y JWT (<code>key:generate</code>)</td></tr>
   <tr><td><code>API_KEY</code></td><td>—</td><td>Para <code>Security::verifyApiKey()</code></td></tr>
@@ -92,7 +95,7 @@
 </table>
 <p>Las variables de entorno reales del proceso (systemd <code>Environment=</code>, launcher Desktop, Tauri) tienen prioridad sobre el <code>.env</code>. En <code>APP_MODE=desktop</code> se lee <code>DATA_DIR/.secrets</code> o <code>desktop/.secrets</code> en vez de <code>.env</code>. En producción la configuración se compila a <code>storage/cache/env.php</code> (se regenera automáticamente si cambia el archivo origen).</p>
 
-<h2>Caché</h2>
+<h2 id="cache">Caché</h2>
 <div class="code" data-lang="php"><textarea>
 use Core\Cache;
 
@@ -104,7 +107,7 @@ Cache::increment('visitas:hoy', 86400);
 </textarea></div>
 <p>Drivers: <code>file</code> (default, compartido entre procesos), <code>apcu</code> (RAM, si está la extensión), <code>redis</code>, <code>memory</code> (solo el proceso). Si un driver no está disponible cae a <code>file</code>. Con Redis cada app usa su propio prefijo.</p>
 
-<h2>Tareas en segundo plano</h2>
+<h2 id="tareas">Tareas en segundo plano</h2>
 <div class="code" data-lang="php" data-title="app/jobs/enviar_bienvenida.php"><textarea>
 <?php
 /** @var array $payload */
@@ -118,7 +121,7 @@ Core\Task::dispatch('recordatorio', ['id' => 5], delay: 3600);   // en una hora
 </textarea></div>
 <p>El worker: <code>php cli.php task:work</code> (como servicio lo instala <code>deploy:setup</code>). Con <code>QUEUE_DRIVER=database</code> la cola es una tabla <code>lila_jobs</code> en tu SQLite: no necesitás Redis.</p>
 
-<h2>Cliente HTTP</h2>
+<h2 id="http">Cliente HTTP</h2>
 <div class="code" data-lang="php"><textarea>
 $res = Core\Http::get('https://api.ejemplo.com/items', ['Authorization: Bearer ' . env('TOKEN')]);
 $res = Core\Http::post('https://api.ejemplo.com/items', ['nombre' => 'x']);   // JSON
@@ -131,15 +134,15 @@ $todos = Core\Http::multi([
 </textarea></div>
 <p>Verifica certificados SSL por defecto.</p>
 
-<h2>IA</h2>
+<h2 id="ia">IA</h2>
 <div class="code" data-lang="php"><textarea>
 $resumen = ai("Resumí en 3 líneas: {$texto}");
 $datos = AI::json('Extraé nombre y monto de: ' . $factura);           // array
-$respuesta = AI::text('Hola', ['provider' => 'anthropic', 'model' => 'claude-sonnet-5-5']);
+$respuesta = AI::text('Hola', ['provider' => 'anthropic', 'model' => 'claude-sonnet-5-6']);
 </textarea></div>
 <p>Proveedores: <code>openai</code>, <code>anthropic</code>, <code>gemini</code>, <code>deepseek</code>, <code>ollama</code> (local), <code>custom</code> (cualquier API compatible con OpenAI). Claves en <code>.env</code>.</p>
 
-<h2>Subida de archivos</h2>
+<h2 id="uploads">Subida de archivos</h2>
 <div class="code" data-lang="php"><textarea>
 action('subir', function () {
     $file = Core\Request::file('comprobante') ?? fail('Elegí un archivo', ['comprobante' => ['Requerido']]);
@@ -150,7 +153,7 @@ action('subir', function () {
 </textarea></div>
 <p>Valida el MIME real (no la extensión), el tamaño, bloquea contenido PHP y genera un nombre aleatorio. Servilo con <code>Response::file()</code> después de chequear permisos.</p>
 
-<h2>Logs y eventos</h2>
+<h2 id="logs-eventos">Logs y eventos</h2>
 <div class="code" data-lang="php"><textarea>
 Core\Logger::info('Factura emitida', ['id' => $id]);    // storage/logs/2026-11-16/info.log
 Core\Logger::error('Falló el pago', ['error' => $e->getMessage()]);

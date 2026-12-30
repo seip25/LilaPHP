@@ -8,13 +8,18 @@ use Core\Config;
 
 /**
  * What deploy:setup, deploy:update and deploy:status|restart|remove need to know about the app installed on this server.
+ *
+ * @link https://seip25.github.io/LilaPHP/deploy.html#gestionar
  */
 trait ServerApp
 {
     /**
      * The PHP-FPM pool file of this app, if any.
      *
+     * @param string $service SERVICE_NAME of the app.
      * @return array{file: string, version: string, user: string}|null
+     *
+     * @link https://seip25.github.io/LilaPHP/deploy.html#gestionar
      */
     protected function fpmPool(string $service): ?array
     {
@@ -25,6 +30,13 @@ trait ServerApp
         return null;
     }
 
+    /**
+     * Domain of APP_URL.
+     *
+     * @return string
+     *
+     * @link https://seip25.github.io/LilaPHP/deploy.html#gestionar
+     */
     protected function domain(): string
     {
         return strtolower((string) parse_url(Config::$APP_URL, PHP_URL_HOST));
@@ -32,6 +44,11 @@ trait ServerApp
 
     /**
      * Whether the installed Nginx site of this domain listens on 443.
+     *
+     * @param string $domain Domain of the app.
+     * @return bool
+     *
+     * @link https://seip25.github.io/LilaPHP/deploy.html#gestionar
      */
     protected function siteHasHttps(string $domain): bool
     {
@@ -46,6 +63,11 @@ trait ServerApp
     /**
      * FPM apps have no port of their own: ping through the local Nginx. The scheme must be the one this site
      * has: with another one, a different app of the same server would answer.
+     *
+     * @param string $domain Domain of the app.
+     * @return bool
+     *
+     * @link https://seip25.github.io/LilaPHP/deploy.html#gestionar
      */
     protected function pingNginx(string $domain): bool
     {

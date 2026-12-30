@@ -1,0 +1,303 @@
+/* ==========================================================================
+   LilaPHP Theme: Bootstrap (UI_FRAMEWORK=bootstrap · no Tailwind)
+   Bridge between the semantic classes of Core\UI / bluebird-client.js and
+   Bootstrap 5.3. Bootstrap (and @seip/bootstrap-material with
+   UI_THEME=material) load first; this file only adds what they do not have.
+   Colors come from the --bs-* variables: your Bootstrap theme is respected.
+   ========================================================================== */
+
+body {
+  --lila-bg: var(--bs-body-bg);
+  --lila-bg-subtle: var(--bs-body-bg);
+  --lila-surface: var(--bs-body-bg);
+  --lila-surface-muted: var(--bs-tertiary-bg);
+  --lila-surface-hover: var(--bs-secondary-bg);
+  --lila-text: var(--bs-body-color);
+  --lila-text-muted: var(--bs-secondary-color);
+  --lila-border: var(--bs-border-color);
+  --lila-accent: var(--bs-primary);
+  --lila-accent-fg: #ffffff;
+}
+
+/* Material palettes (UI_ACCENT) reach Bootstrap through its own variables. */
+body[data-ui-theme="material"] {
+  --bs-primary: var(--mdl-primary);
+  --bs-primary-rgb: var(--mdl-primary-rgb);
+  --bs-link-color-rgb: var(--mdl-primary-rgb);
+  --bs-body-bg: var(--mdl-bg);
+  --bs-body-color: var(--mdl-text-primary);
+  --lila-surface: var(--mdl-surface);
+}
+[data-bs-theme="dark"] body[data-ui-theme="material"] { --lila-accent: var(--mdl-primary-light); --lila-accent-fg: #121212; }
+
+/* Shell / Header / Sidebar */
+.app-body { min-height: 100vh; }
+.app-body a { text-decoration: none; }
+.app-header {
+  position: sticky;
+  top: 0;
+  z-index: 1020;
+  border-bottom: 1px solid var(--bs-border-color);
+  background-color: var(--bs-body-bg);
+}
+.app-brand { display: flex; align-items: center; gap: 0.5rem; font-weight: 600; color: inherit; }
+.app-nav-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: var(--bs-border-radius);
+  background-color: transparent;
+  padding: 0.375rem 0.625rem;
+  color: var(--bs-secondary-color);
+}
+.app-nav-btn:hover { background-color: var(--bs-secondary-bg); color: var(--bs-body-color); }
+.app-header-link { color: var(--bs-secondary-color); font-size: 0.9375rem; }
+.app-header-link:hover, .app-header-link.is-active { color: var(--bs-body-color); }
+.app-sidebar { border-right: 1px solid var(--bs-border-color); background-color: var(--bs-body-bg); }
+.app-nav-link {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  border-radius: var(--bs-border-radius);
+  padding: 0.5rem 0.75rem;
+  color: var(--bs-body-color);
+}
+.app-nav-link:hover { background-color: var(--bs-secondary-bg); color: var(--bs-body-color); }
+.app-nav-link.is-active { background-color: var(--bs-primary); color: var(--bs-white); }
+
+body[data-ui-theme="material"] .app-header {
+  border-bottom: 0;
+  background-color: var(--mdl-appbar-bg);
+  box-shadow: var(--mdl-shadow-4dp);
+  color: #ffffff;
+}
+body[data-ui-theme="material"] :is(.app-header-link, .app-header .app-nav-btn) { color: rgba(255, 255, 255, 0.87); }
+body[data-ui-theme="material"] :is(.app-header-link, .app-header .app-nav-btn):hover { color: #ffffff; }
+body[data-ui-theme="material"] .app-header .app-nav-btn:hover { background-color: rgba(255, 255, 255, 0.14); }
+body[data-ui-theme="material"] .app-nav-link.is-active { background-color: var(--mdl-drawer-active-bg); color: var(--mdl-primary-text); }
+body[data-ui-theme="material"] .app-sidebar { background-color: var(--mdl-surface); }
+
+/* Buttons that Bootstrap does not name */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; }
+.btn-outline {
+  --bs-btn-color: var(--bs-body-color);
+  --bs-btn-border-color: var(--bs-border-color);
+  --bs-btn-hover-color: var(--bs-body-color);
+  --bs-btn-hover-bg: var(--bs-tertiary-bg);
+  --bs-btn-hover-border-color: var(--bs-secondary-color);
+  --bs-btn-active-color: var(--bs-body-color);
+  --bs-btn-active-bg: var(--bs-secondary-bg);
+}
+.btn-ghost, .btn-flat, .btn-icon {
+  --bs-btn-color: var(--bs-body-color);
+  --bs-btn-hover-color: var(--bs-body-color);
+  --bs-btn-hover-bg: var(--bs-tertiary-bg);
+  --bs-btn-active-color: var(--bs-body-color);
+  --bs-btn-active-bg: var(--bs-secondary-bg);
+}
+.btn-soft-danger {
+  --bs-btn-color: var(--bs-danger-text-emphasis);
+  --bs-btn-bg: var(--bs-danger-bg-subtle);
+  --bs-btn-border-color: var(--bs-danger-border-subtle);
+  --bs-btn-hover-color: #ffffff;
+  --bs-btn-hover-bg: #bb2d3b;
+  --bs-btn-hover-border-color: #b02a37;
+  --bs-btn-active-color: #ffffff;
+  --bs-btn-active-bg: #b02a37;
+}
+body[data-ui-theme="bootstrap"] :is(.btn-flat-primary, .btn-flat-accent) {
+  --bs-btn-color: var(--bs-link-color);
+  --bs-btn-hover-color: var(--bs-link-hover-color);
+  --bs-btn-hover-bg: var(--bs-tertiary-bg);
+  --bs-btn-active-color: var(--bs-link-hover-color);
+  --bs-btn-active-bg: var(--bs-secondary-bg);
+}
+body[data-ui-theme="bootstrap"] .btn-accent {
+  --bs-btn-color: #ffffff;
+  --bs-btn-bg: #6610f2;
+  --bs-btn-border-color: #6610f2;
+  --bs-btn-hover-color: #ffffff;
+  --bs-btn-hover-bg: #570dce;
+  --bs-btn-hover-border-color: #520dc2;
+  --bs-btn-active-color: #ffffff;
+  --bs-btn-active-bg: #520dc2;
+}
+body[data-ui-theme="bootstrap"] .btn-fab { width: 3.5rem; height: 3.5rem; border-radius: 50%; padding: 0; box-shadow: var(--bs-box-shadow); }
+body[data-ui-theme="bootstrap"] .btn-icon { width: 2.375rem; height: 2.375rem; border-radius: 50%; padding: 0; }
+
+/* Forms */
+.field { display: block; }
+.hint { margin: 0.25rem 0 0; font-size: 0.875em; color: var(--bs-secondary-color); }
+.input[aria-invalid="true"], .is-invalid.input { border-color: var(--bs-form-invalid-border-color); }
+.checkbox-label { display: inline-flex; align-items: center; gap: 0.5rem; }
+.checkbox-label .form-check-input { flex-shrink: 0; margin: 0; }
+
+/* Cards, stats and tables */
+section.card { --bs-card-title-spacer-y: 0; }
+section.card > .card-title { padding: var(--bs-card-spacer-y, 1rem) var(--bs-card-spacer-x, 1rem) 0; font-size: 1.125rem; }
+section.card > .card-footer { display: flex; gap: 0.5rem; }
+a.card { color: inherit; }
+.stat {
+  border: 1px solid var(--bs-border-color-translucent);
+  border-radius: var(--bs-border-radius);
+  background-color: var(--lila-surface);
+  padding: 1rem;
+}
+body[data-ui-theme="material"] .stat { border: 0; border-radius: 2px; box-shadow: var(--mdl-shadow-2dp); }
+.stat p { margin: 0; }
+.stat-label, .stat-hint { font-size: 0.8125rem; color: var(--bs-secondary-color); }
+.stat-value { font-size: 1.75rem; line-height: 1.3; font-weight: 600; font-variant-numeric: tabular-nums; }
+.table-wrap { overflow-x: auto; }
+.table-wrap > .table { margin-bottom: 0; }
+
+/* Tabs */
+.tab-list { display: flex; gap: 0.25rem; overflow-x: auto; border-bottom: 1px solid var(--bs-border-color); }
+.tab-trigger { border: 0; border-bottom: 2px solid transparent; background: none; padding: 0.625rem 1rem; color: var(--bs-secondary-color); }
+.tab-trigger:hover { color: var(--bs-body-color); }
+.tab-trigger.active { border-bottom-color: var(--lila-accent); color: var(--bs-body-color); font-weight: 500; }
+.tab-content { padding-block: 1rem; }
+
+/* <x-modal> is a native <dialog>: undo the overlay rules of Bootstrap's .modal */
+dialog.modal {
+  position: fixed;
+  inset: 0;
+  overflow: auto;
+  width: calc(100% - 2rem);
+  height: fit-content;
+  max-height: calc(100dvh - 2rem);
+  margin: auto;
+  border: 1px solid var(--bs-border-color-translucent);
+  border-radius: var(--bs-border-radius-lg);
+  background-color: var(--lila-surface);
+  padding: 0;
+  color: var(--bs-body-color);
+  box-shadow: var(--bs-box-shadow-lg);
+}
+dialog.modal[open] { display: block; }
+dialog.modal::backdrop { background-color: rgba(0, 0, 0, 0.5); }
+dialog.modal > :is(.modal-header, .modal-body, .modal-footer) { padding: 1rem; }
+dialog.modal > .modal-header { display: flex; justify-content: space-between; border-bottom: 1px solid var(--bs-border-color); }
+dialog.modal > .modal-footer { display: flex; justify-content: flex-end; gap: 0.5rem; border-top: 1px solid var(--bs-border-color); }
+.modal-title { margin: 0; font-size: 1.125rem; }
+.modal-close { border: 0; background: none; padding: 0.25rem 0.5rem; color: var(--bs-secondary-color); }
+.modal-close:hover { color: var(--bs-body-color); }
+.drawer {
+  position: fixed;
+  z-index: 1045;
+  overflow-y: auto;
+  border: 0 solid var(--bs-border-color);
+  background-color: var(--lila-surface);
+  padding: 1rem;
+  box-shadow: var(--bs-box-shadow-lg);
+  transition: transform 0.3s ease, translate 0.3s ease;
+}
+/* Closed: out of sight for the keyboard and screen readers too, and without its shadow on the page edge. */
+.drawer:not(.open, .active) { visibility: hidden; transition: transform 0.3s ease, translate 0.3s ease, visibility 0s linear 0.3s; }
+.drawer-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 1rem; }
+
+/* Alerts, badges and chips */
+.alert { display: flex; align-items: flex-start; gap: 0.75rem; }
+.alert p, .empty-state p { margin: 0; }
+.alert-error {
+  --bs-alert-color: var(--bs-danger-text-emphasis);
+  --bs-alert-bg: var(--bs-danger-bg-subtle);
+  --bs-alert-border-color: var(--bs-danger-border-subtle);
+}
+.badge[class*="badge-"] { display: inline-flex; align-items: center; gap: 0.375rem; border: 1px solid var(--bs-border-color); background-color: var(--bs-tertiary-bg); color: var(--bs-body-color); font-weight: 500; }
+.badge.badge-success { border-color: var(--bs-success-border-subtle); background-color: var(--bs-success-bg-subtle); color: var(--bs-success-text-emphasis); }
+.badge.badge-warning { border-color: var(--bs-warning-border-subtle); background-color: var(--bs-warning-bg-subtle); color: var(--bs-warning-text-emphasis); }
+.badge.badge-info { border-color: var(--bs-info-border-subtle); background-color: var(--bs-info-bg-subtle); color: var(--bs-info-text-emphasis); }
+.badge:is(.badge-error, .badge-danger) { border-color: var(--bs-danger-border-subtle); background-color: var(--bs-danger-bg-subtle); color: var(--bs-danger-text-emphasis); }
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  border: 1px solid var(--bs-border-color);
+  border-radius: 50rem;
+  background-color: var(--bs-tertiary-bg);
+  padding: 0.25rem 0.75rem;
+  font-size: 0.8125rem;
+}
+.chip-contact { display: inline-grid; place-items: center; width: 1.25rem; height: 1.25rem; margin-inline-start: -0.375rem; border-radius: 50%; background-color: var(--bs-primary); color: #ffffff; font-size: 0.625rem; }
+.chip-delete { cursor: pointer; color: var(--bs-secondary-color); }
+
+/* Pagination, empty state and carousel */
+.pagination { justify-content: center; gap: 0.25rem; margin-top: 1rem; }
+.pagination > .page-link { border-radius: var(--bs-pagination-border-radius); }
+.page-link.is-active { border-color: var(--bs-primary); background-color: var(--bs-primary); color: #ffffff; }
+.page-link.is-disabled, .page-link:disabled { opacity: 0.45; pointer-events: none; }
+.empty-state { border: 1px dashed var(--bs-border-color); border-radius: var(--bs-border-radius); padding: 3rem 1.5rem; text-align: center; color: var(--bs-secondary-color); }
+.carousel-nav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border: 1px solid var(--bs-border-color);
+  border-radius: 50%;
+  background-color: var(--lila-surface);
+  color: var(--bs-body-color);
+}
+.carousel-track > .carousel-item { display: block; float: none; margin-right: 0; } /* Bootstrap hides .carousel-item */
+.carousel-indicators { position: static; margin: 0.75rem 0 0; }
+
+/* Text helpers */
+.page-title { margin: 0; font-size: 1.75rem; font-weight: 600; letter-spacing: -0.02em; }
+.page-subtitle { margin: 0.25rem 0 0; }
+.page-subtitle, .muted { color: var(--bs-secondary-color); }
+.app-body .link { text-decoration: underline; text-underline-offset: 3px; }
+.code-box { border: 1px solid var(--bs-border-color); border-radius: var(--bs-border-radius); background-color: var(--bs-tertiary-bg); padding: 0.75rem; font-size: 0.8125rem; }
+.copy-field { display: flex; align-items: center; gap: 0.25rem; min-width: 0; }
+.copy-field > code { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.qr-box { display: inline-block; line-height: 0; border: 1px solid var(--bs-border-color); border-radius: var(--bs-border-radius); background-color: #ffffff; padding: 0.5rem; }
+.qr-box svg { max-width: 100%; height: auto; }
+
+/* Hero */
+.hero { padding-block: 3.5rem; text-align: center; }
+.hero-badge { display: inline-flex; align-items: center; gap: 0.5rem; border-radius: 50rem; background-color: var(--bs-secondary-bg); padding: 0.3rem 0.85rem; font-size: 0.8125rem; font-weight: 500; }
+.hero-title { max-width: 52rem; margin: 1.5rem auto 0; font-size: clamp(2.25rem, 1.4rem + 3.6vw, 3.75rem); line-height: 1.1; font-weight: 700; letter-spacing: -0.03em; text-wrap: balance; }
+.hero-lead { max-width: 42rem; margin: 1.25rem auto 0; font-size: 1.125rem; line-height: 1.65; color: var(--bs-secondary-color); }
+.hero-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.75rem; margin-top: 2rem; }
+.gradient-text { color: var(--lila-accent); }
+
+/* Auth screens */
+.auth-page { display: flex; justify-content: center; padding-block: 1rem 2rem; }
+.auth-card { width: 100%; max-width: 25rem; }
+.auth-header { padding: 1.5rem 1.5rem 0; text-align: center; }
+.auth-card > form { padding: 1.5rem; }
+.auth-icon { display: inline-flex; align-items: center; justify-content: center; width: 3.5rem; height: 3.5rem; margin-bottom: 0.75rem; border-radius: 50%; background-color: var(--bs-primary-bg-subtle); color: var(--bs-primary-text-emphasis); }
+.auth-title { margin: 0; font-size: 1.5rem; }
+.auth-subtitle { margin: 0.25rem 0 0; font-size: 0.9375rem; color: var(--bs-secondary-color); }
+.auth-submit { width: 100%; }
+.auth-links { flex-wrap: wrap; align-items: center; justify-content: space-between; }
+.auth-links:has(> :only-child) { justify-content: center; }
+
+/* Material Icons (UI_ICONS=material) */
+.material-icons { display: inline-block; width: 1em; overflow: hidden; font-family: "Material Icons"; font-weight: normal; font-style: normal; font-size: 1.5rem; line-height: 1; letter-spacing: normal; text-transform: none; white-space: nowrap; direction: ltr; vertical-align: middle; flex-shrink: 0; font-feature-settings: "liga"; }
+.btn .material-icons { font-size: 1.125rem; }
+.btn-fab .material-icons { font-size: 1.5rem; }
+.auth-icon .material-icons { font-size: 1.75rem; }
+:is(.app-nav-btn, .app-nav-link) .material-icons { font-size: 1.25rem; }
+
+/* bluebird-client.js widgets */
+.toast.toast { display: flex; width: auto; max-width: 100%; border: 1px solid var(--bs-border-color); border-radius: var(--bs-border-radius); background-color: var(--lila-surface); color: var(--bs-body-color); }
+.toast .toast-title { color: inherit; }
+.toast .toast-close { border: 0; background: none; color: var(--bs-secondary-color); }
+.toast-container[popover] { width: 100%; }
+#snackbar, #bb-confirm-dialog, .command-dialog { border: 1px solid var(--bs-border-color); border-radius: var(--bs-border-radius-lg); background-color: var(--lila-surface); color: var(--bs-body-color); }
+#bb-confirm-dialog { box-shadow: var(--bs-box-shadow-lg); }
+#bb-confirm-dialog::backdrop { background-color: rgba(0, 0, 0, 0.5); }
+
+/* A .card with loose content (no Bootstrap card parts inside) gets its own padding. */
+.card:not(:has(> :is(.card-body, .card-header, .card-footer, .card-img, .card-img-top, .card-img-overlay, .list-group, .table, .row, .auth-header, form))) {
+  padding: 1.25rem;
+}
+body[data-ui-theme="material"] .app-header :is(.btn-ghost, .btn-flat) { --bs-btn-hover-bg: rgba(255, 255, 255, 0.14); color: #ffffff; }
+body[data-ui-theme="material"] .hero-title { font-weight: 300; letter-spacing: -0.01em; }
+body[data-ui-theme="material"] .gradient-text { font-weight: 400; }
+/* Bootstrap's .bg-white is !important: let elements that also declare a dark: background follow the dark mode. */
+.dark .bg-white[class*="dark:bg-"] { background-color: var(--lila-surface) !important; }

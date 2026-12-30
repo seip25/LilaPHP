@@ -18,8 +18,8 @@ HTML;
 ?>
 
 <article class="mx-auto max-w-3xl">
-    <h1 class="text-3xl font-bold tracking-tight text-zinc-950 dark:text-zinc-50">Por qué LilaPHP</h1>
-    <p class="mt-4 text-zinc-500 dark:text-zinc-400">
+    <h1 class="page-title">Por qué LilaPHP</h1>
+    <p class="mt-4 muted">
         Muchos proyectos son paneles, landings y formularios para 10-50 usuarios por día. No necesitan 200 MB de RAM ni
         un pipeline de build.
     </p>

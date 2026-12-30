@@ -45,8 +45,8 @@ action('save', function (array $input) {
 - `Core\Template::compileFile()` precompiles `<x-*>` tags (self-closing or slotted, static or `:dynamic="expr"`, ignoring `<script>/<style>/<pre>/<code>` and PHP blocks) into `storage/cache/views/`. Plain PHP pages without `<x-` bypass compilation. Resolves `app/ui/components/*.php` (falling back to `app/components/*.php`) first, then `Core\UI` / `Core\Vite::island`.
 - Render modes in `View::sendPage()`: full document, **shell** (same layout as `X-Bluebird-Layout`: only head
   tags + `[data-bb-outlet]`), **partial** (`X-Bluebird-Partial: 1`: fragment only).
-- Layouts (`app/ui/layouts/*.php`, fallback `app/layouts/*.php`) must print `$head`, `$bodyAttrs` and `$outlet`. Use `\Core\View::tailwind()`.
-- Page cache stores HTML with placeholders; CSRF token and flash toasts are injected per request (`View::finalize`).
+- Layouts (`app/ui/layouts/*.php`, fallback `app/layouts/*.php`) must print `$head`, `$bodyAttrs` and `$outlet`. Use `\Core\View::styles()` (`tailwind()` is an alias).
+- Page cache stores HTML with placeholders; CSRF token and flash toasts are injected per request (`View::finalize`). Signed-in users get their own copy unless `userKey` says otherwise (`''` = shared). Routes do the same (`by_session`: true = per session, false = shared).
 
 ## Routes (Core\Request)
 
@@ -58,7 +58,7 @@ CSRF applies to unsafe verbs when the request carries the session cookie and no 
 
 - `Core\UI` returns HTML strings wired to `bluebird-client.js` (`UI::form`, `input`, `button`, `datatable`,
   `modal`, `drawer`, `tabs`, `carousel`, `card`, `stat`, `alert`, `badge`, `pagination`, `empty`, `icon`, `qr`). Escape text with `e()`.
-- **Themes (`Config::$UI_THEME` / `.env` `UI_THEME`)**: `material` (default, `_core/assets/themes/material.css`, a port of bootstrap-material: indigo app bar, 2dp paper, uppercase buttons + Bluebird ripple, underlined `.field-float` inputs whose accent bar grows on focus while the floated label stays grey, snackbar toasts, `#121212` dark, Roboto via `View::themeFonts()` except desktop/`UI_FONT_CDN=false`) or `shadcn` (`shadcn.css`, zinc). `UI_ACCENT` picks a palette of the active theme (`Config::UI_THEME_ACCENTS`: material `indigo|soft|pastel|deep-purple|teal`, shadcn `black|blue|indigo|teal|pink|violet|orange`), emitted as `<body data-ui-theme data-accent>`. A `.env` with `UI_ACCENT` but no `UI_THEME` (2.4) stays shadcn. Both define the same semantic Tailwind `@layer components` classes (`.btn`, `.btn-primary`, `.input`, `.select`, `.card`, `.table`, etc.) injected by `View::tailwind()` and `CssBuild`, overridable by Tailwind utilities.
+- **Themes**: `UI_FRAMEWORK=tailwind|bootstrap` + `UI_THEME` + `UI_ACCENT`, resolved by `Config::resolveTheme()`. Tailwind: `lila` (default, `lila.css`: glass, square corners, relief with shadows; palettes `blue|violet|teal|rose|graphite`), `shadcn` (`black|blue|indigo|teal|pink|violet|orange`), `material` (`indigo|soft|pastel|deep-purple|teal`, floating labels). Bootstrap 5.3 (no Tailwind; CDN with SRI or local copies in `public/css|js`): `material` (bootstrap-material, default) or `bootstrap` (plain); `bootstrap.css` maps the semantic classes to `--bs-*` and `bootstrap-utilities.css` holds the few utilities the components use. Change it with `php cli.php theme [name] [accent] [--framework=]`; `<x-theme-switch />` previews themes per browser, in development only (cookie). A `.env` with `UI_ACCENT` but no `UI_THEME` (2.4) stays shadcn. Every theme defines the same semantic classes (`.btn`, `.btn-primary`, `.input`, `.select`, `.card`, `.table`, `.alert`, `.badge`, `.hero`, etc.): use them instead of raw colours so pages work in all of them. Emitted as `<body data-ui-framework data-ui-theme data-accent>`; compiled CSS carries a theme signature and is ignored when it belongs to another theme (`css:build` again).
 - **Icons & QR**: `UI_ICONS=material` (`Config::$UI_ICONS`, `init --icons`) loads Material Icons (local `public/fonts/material-icons.woff2` first, else Google Fonts); `icon('name', $fallback)` / `<x-icon name>` / `UI::button(..., ['icon' => 'save'])` print ligatures, or the fallback when icons are off. `Core\Qr` is a pure PHP QR encoder (`svg()`, `terminal()`, `matrix()`); `UI::qr()` / `<x-qr :value>` render it on a white tile. `[data-copy]` copies text (clipboard API with `execCommand` fallback for http LAN).
 - Client protocol headers: `X-Bluebird-Client-Router`, `X-Bluebird-Layout`, `X-Bluebird-Partial`,
   `X-Bluebird-Action`, `X-Bluebird-Prefetch`; server answers `X-Bluebird-Redirect` for SPA redirects.
@@ -69,8 +69,8 @@ CSRF applies to unsafe verbs when the request carries the session cookie and no 
 
 ## Security, Auth, Otp, Admin & Mail
 
-- `Core\Auth`: session login/logout/throttle (never stores `password`, `totp_secret`, `recovery_codes` or tokens in the session: `Auth::SENSITIVE`; read them from the DB) + `role()`, `hasRole()`, `definePermissions()`, `can()` (`*` and `prefix.*`), `requireRole()`, `requirePermission()`.
-- `Core\Otp`: pure PHP RFC 6238 TOTP (the session never holds `totp_secret`: decide the 2FA login step from the DB row) (`generateSecret`, `code`, `verify`, `provisioningUri`) + HMAC-hashed single-use recovery codes (`generateRecoveryCodes`, `hashRecoveryCodes`, `consumeRecoveryCode`).
+- `Core\Auth`: session login/logout/throttle (`login($row, 'users')` rechecks the row every 60 s; never stores `password`, `totp_secret`, `recovery_codes` or tokens in the session: `Auth::SENSITIVE`; read them from the DB) + `role()`, `hasRole()`, `definePermissions()`, `can()` (`*` and `prefix.*`), `requireRole()`, `requirePermission()`.
+- `Core\Otp`: pure PHP RFC 6238 TOTP (the session never holds `totp_secret`: decide the 2FA login step from the DB row) (`generateSecret`, `code`, `verify`, `verifyOnce` for logins, `provisioningUri`) + HMAC-hashed single-use recovery codes (`generateRecoveryCodes`, `hashRecoveryCodes`, `consumeRecoveryCode`).
 - `Core\Admin`: built-in `/admin` backend (`register(['models', 'links', 'actions', 'require2fa'])`, `guard()` enforcing role + optional mandatory 2FA, `metrics()` CPU/RAM/disk/OPcache/queue, `purgeCache()`, `modelRows()`). Scaffolded via `admin:init`; admin user + CLI 2FA verification via `admin:create`.
 - `Core\Mail`: `send()` and `template()` with `log`, `memory`, and `smtp` (`starttls`/`ssl`/`none`) drivers.
 
@@ -86,7 +86,7 @@ CSRF applies to unsafe verbs when the request carries the session cookie and no 
 
 ## CLI (`php cli.php help` or `vendor/bin/lila help`)
 
-init [--assets] · admin:init · admin:create · react:init · dev · serve · routes · make:{page,route,api,model,crud,component,middleware,job} · migrate [--plan] · seed · db:switch ·
+init [--assets] · theme · ide · admin:init · admin:create · react:init · dev · serve · routes · make:{page,route,api,model,crud,component,middleware,job} · migrate [--plan] · seed · db:switch ·
 db:backup · deploy · deploy:init · deploy:push · deploy:rollback · deploy:setup · deploy:update · deploy:{status,restart,stop,start,logs,remove} · optimize · cache:clear · key:generate · css:build · sitemap · robots ·
 doctor · build:binary · desktop:init · desktop:dev · desktop:build · task:work · task:run · ws:serve · benchmark.
 
@@ -113,6 +113,8 @@ No Docker. Two workflows:
 
 ## Conventions
 
+- Every public/protected method of `_core/` has PHPDoc: summary, `@param`, `@return`, a fenced `@example` and a `@link https://seip25.github.io/LilaPHP/<page>.html#<anchor>` whose anchor exists in `docs/`.
+- New `<x-*>` props go in `_core/assets/ide/components.json` (source of the VS Code autocomplete written by `Cli\Ide`) and in the table of `docs/components.html#referencia`.
 - `declare(strict_types=1);` in core files, PSR-4 namespaces: `Core\`, `Cli\`, `Models\`, `Services\`, `Middleware\`.
 - User-facing messages default to Spanish; use `Config::$APP_LANG` (`es`/`en`/`pt-br`) when adding text.
 - Keep it KISS: no new runtime dependencies in `_core/`.

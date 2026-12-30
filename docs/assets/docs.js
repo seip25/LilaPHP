@@ -16,7 +16,7 @@
         { title: "Páginas y acciones", href: "pages.html", keys: "page action validate fail redirect old field_error params layout seo cache desktop only" },
         { title: "Rutas y APIs", href: "routes.html", keys: "routes api request response json 405 middleware rest webhooks v1 colisiones" },
         { title: "Bluebird: SPA sin JS", href: "frontend.html", keys: "bluebird spa navegación data-bb-form data-bb-action prefetch toast top layer modal tailwind react vite x-react islands drawer" },
-        { title: "Componentes UI", href: "components.html", keys: "ui x-components x-button x-card x-form x-input x-select datatable carousel modal drawer tabs form input button card" },
+        { title: "Componentes UI", href: "components.html", keys: "temas theme lila shadcn bootstrap tailwind autocompletado vscode ide ui x-components x-button x-card x-form x-input x-select datatable carousel modal drawer tabs form input button card" },
         { title: "Base de datos y modelos", href: "database.html", keys: "db sqlite mysql modelos migrate migraciones plan auto_migrate tablequery export csv validación" },
         { title: "Auth, sesiones y seguridad", href: "security.html", keys: "auth login sesión csrf rate limit cifrado jwt api key otp 2fa totp profile admin admin:init admin:create metricas cache roles permisos can" },
       ],
@@ -31,7 +31,7 @@
     {
       group: "Referencia",
       items: [
-        { title: "CLI", href: "cli.html", keys: "cli comandos init admin:init admin:create react:init make dev serve migrate deploy desktop" },
+        { title: "CLI", href: "cli.html", keys: "cli comandos init theme ide admin:init admin:create react:init make dev serve migrate deploy desktop" },
         { title: "Helpers, .env y utilidades", href: "reference.html", keys: "helpers env secrets desktop_include config admin desktop cache colas task http ai upload logger mail smtp vite react_island" },
       ],
     },

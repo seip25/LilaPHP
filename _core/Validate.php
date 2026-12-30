@@ -6,21 +6,27 @@ namespace Core;
 
 /**
  * High-performance API Input Validation engine.
- * 
- * Free of Twig or Session translation dependencies. Resolves validation messages
- * using APP_LANG from .env and caches them in memory.
- * 
- * @package Core
+ *
+ * Resolves validation messages using APP_LANG from .env and caches them in memory.
+ *
+ * @link https://seip25.github.io/LilaPHP/database.html#validacion
  */
 class Validate
 {
+    private const SCALAR_RULES = [
+        'email', 'url', 'ip', 'number', 'numeric', 'integer', 'int', 'float', 'boolean', 'bool', 'alpha', 'alphanumeric',
+        'min_length', 'max_length', 'length', 'min', 'max', 'in', 'regex', 'date', 'unique', 'exists', 'uuid',
+    ];
+
     private static array $messagesCache = [];
 
     /**
      * Resolves and loads validation messages for a requested language code.
-     * 
+     *
      * @param string|null $lang Requested language code (e.g., 'es', 'en', 'pt-br')
      * @return array<string, string>
+     *
+     * @link https://seip25.github.io/LilaPHP/database.html#validacion
      */
     public static function getMessages(?string $lang = null): array
     {
@@ -44,11 +50,18 @@ class Validate
 
     /**
      * Validates a data map against defined rules.
-     * 
+     *
      * @param array $data Input payload dictionary
      * @param array<string, string|array> $rules Map of field names to validation rules
      * @param string|null $lang Language code override
      * @return array<string, array<int, string>> Map of errors per field (empty if valid)
+     *
+     * @example
+     * ```php
+     * $errors = Validate::check($row, ['email' => 'required|email|unique:users,email']);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/database.html#validacion
      */
     public static function check(array $data, array $rules, ?string $lang = null): array
     {
@@ -82,11 +95,18 @@ class Validate
 
     /**
      * Validates inputs and halts execution with a 422/400 JSON error if validation fails.
-     * 
+     *
      * @param array $data Input payload dictionary
      * @param array<string, string|array> $rules Map of validation rules
      * @param string|null $lang Language code override
      * @return array Sanitized input data containing only the validated fields
+     *
+     * @example
+     * ```php
+     * $data = Validate::assert(Request::all(), ['name' => 'required|min_length:2']);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/database.html#validacion
      */
     public static function assert(array $data, array $rules, ?string $lang = null): array
     {
@@ -101,7 +121,7 @@ class Validate
 
     /**
      * Evaluates a single rule on a specific value and formats the error message.
-     * 
+     *
      * @param string $field Field name
      * @param mixed $value Field value
      * @param string $rule Validation rule name
@@ -123,6 +143,12 @@ class Validate
             return null;
         }
 
+        // `name[]=x` where a single value is expected: a validation error, never a PHP warning.
+        if (!is_scalar($value) && in_array($rule, self::SCALAR_RULES, true)) {
+            $key = ['numeric' => 'number', 'int' => 'integer', 'bool' => 'boolean'][$rule] ?? $rule;
+            return self::formatMessage($messages[$key] ?? 'Invalid format', $field, [$key => (string) $parameter, 'values' => (string) $parameter]);
+        }
+
         return match ($rule) {
             'email' => filter_var($value, FILTER_VALIDATE_EMAIL) === false ? self::formatMessage($messages['email'] ?? "Invalid email", $field) : null,
             'url' => filter_var($value, FILTER_VALIDATE_URL) === false ? self::formatMessage($messages['url'] ?? "Invalid URL", $field) : null,
@@ -131,8 +157,8 @@ class Validate
             'integer', 'int' => filter_var($value, FILTER_VALIDATE_INT) === false ? self::formatMessage($messages['integer'] ?? "Must be an integer", $field) : null,
             'float' => filter_var($value, FILTER_VALIDATE_FLOAT) === false ? self::formatMessage($messages['float'] ?? "Must be a float", $field) : null,
             'boolean', 'bool' => filter_var($value, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) === null ? self::formatMessage($messages['boolean'] ?? "Must be boolean", $field) : null,
-            'alpha' => preg_match('/^[a-zA-Z\s]+$/', (string)$value) !== 1 ? self::formatMessage($messages['alpha'] ?? "Only letters allowed", $field) : null,
-            'alphanumeric' => preg_match('/^[a-zA-Z0-9\s]+$/', (string)$value) !== 1 ? self::formatMessage($messages['alphanumeric'] ?? "Only alphanumeric allowed", $field) : null,
+            'alpha' => preg_match('/^[\p{L}\p{M}\s]+$/u', (string)$value) !== 1 ? self::formatMessage($messages['alpha'] ?? "Only letters allowed", $field) : null,
+            'alphanumeric' => preg_match('/^[\p{L}\p{M}\p{N}\s]+$/u', (string)$value) !== 1 ? self::formatMessage($messages['alphanumeric'] ?? "Only alphanumeric allowed", $field) : null,
             'min_length' => mb_strlen((string)$value) < (int)$parameter ? self::formatMessage($messages['min_length'] ?? "Minimum length :min_length", $field, ['min_length' => $parameter]) : null,
             'max_length' => mb_strlen((string)$value) > (int)$parameter ? self::formatMessage($messages['max_length'] ?? "Maximum length :max_length", $field, ['max_length' => $parameter]) : null,
             'length' => mb_strlen((string)$value) !== (int)$parameter ? self::formatMessage($messages['length'] ?? "Exact length :length required", $field, ['length' => $parameter]) : null,
@@ -158,6 +184,11 @@ class Validate
 
     /**
      * DB lookup for `unique:table,column,exceptId` and `exists:table,column`.
+     *
+     * @param string $parameter
+     * @param string $field
+     * @param mixed $value
+     * @return bool
      */
     private static function existsInDb(string $parameter, string $field, mixed $value): bool
     {
@@ -177,7 +208,7 @@ class Validate
 
     /**
      * Replaces placeholder tokens in a message template.
-     * 
+     *
      * @param string $template Message string template
      * @param string $field Target field name
      * @param array<string, string> $params Replacement tokens map

@@ -8,9 +8,24 @@ use Core\Config;
 
 /**
  * `php cli.php seed` — runs every `app/seeders/*.php` in alphabetical order.
+ *
+ * @link https://seip25.github.io/LilaPHP/database.html#seeders
  */
 class Seed extends Command
 {
+    /**
+     * Runs `php cli.php seed`.
+     *
+     * @param array $args Arguments after the command name.
+     * @return int 0 when everything went well.
+     *
+     * @example
+     * ```php
+     * // php cli.php seed
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/database.html#seeders
+     */
     public function run(array $args): int
     {
         $this->banner('Seeders');

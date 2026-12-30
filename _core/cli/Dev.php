@@ -11,9 +11,24 @@ use Core\Config;
  *
  * PHP built-in server with hot reload. On first run it creates `.env`, generates APP_KEY
  * and runs the migrations for SQLite, so a fresh clone works with a single command.
+ *
+ * @link https://seip25.github.io/LilaPHP/cli.html#desarrollo
  */
 class Dev extends Command
 {
+    /**
+     * Runs `php cli.php dev`.
+     *
+     * @param array $args Arguments after the command name.
+     * @return int 0 when everything went well.
+     *
+     * @example
+     * ```php
+     * // php cli.php dev
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/cli.html#desarrollo
+     */
     public function run(array $args): int
     {
         $port = (int) (($args[0] ?? '') !== '' && ctype_digit((string) $args[0]) ? $args[0] : Config::$PORT);
@@ -46,9 +61,7 @@ class Dev extends Command
         return (int) $code;
     }
 
-    /**
-     * Zero-config first run: .env, APP_KEY, SQLite database and tables.
-     */
+    /** Zero-config first run: .env, APP_KEY, SQLite database and tables. */
     private function prepareProject(): void
     {
         $env = Config::envFile();

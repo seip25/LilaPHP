@@ -69,7 +69,7 @@ La primera vez `dev` crea `.env`, `APP_KEY`, la base SQLite y las tablas. Abrí 
 | **Páginas y UI** | `app/pages/**.php` (`[id]`, `[...slug]`), `page()`/`action()` + `app/ui/{layouts,components,assets}` (compatible con `app/{layouts,components,assets}`) |
 | **Rutas y APIs** | `app/routes/**.php` mapeado 1:1 (`routes/api/v1/products.php` → `/api/v1/products`, `routes/webhooks/`), 405 automático |
 | **SPA sin JS + React** | `bluebird-client.js` (prefetch, toasts Top Layer, drawer auto) + soporte opcional **React + Vite** (`<x-react>`, `react:init`) |
-| **Componentes `<x-*>` y temas** | `<x-form>`, `<x-input>`, `<x-select>`, `<x-button>`, `<x-card>`, `<x-modal>`, `<x-datatable>`... con tema **Material Design** por defecto (como bootstrap-material: AppBar, ripple, inputs con etiqueta flotante) o **shadcn** (`UI_THEME`), paletas con `UI_ACCENT` y clases semánticas (`.btn`, `.card`, `.input`) |
+| **Componentes `<x-*>` y temas** | `<x-form>`, `<x-input>`, `<x-select>`, `<x-button>`, `<x-card>`, `<x-modal>`, `<x-datatable>`... con autocompletado en VS Code (`php cli.php ide`). Temas para **Tailwind** (`lila` por defecto, `shadcn`, `material`) o **Bootstrap 5.3** (`material`, `bootstrap`), con las mismas clases (`.btn`, `.card`, `.input`): `php cli.php theme` |
 | **Base de datos y CSV** | SQLite (WAL), MySQL/PgSQL, `migrate --plan`, `LILA_AUTO_MIGRATE`, `TableQuery` y `Export::csv` seguro |
 | **Seguridad, 2FA y Admin** | CSRF, throttle, **2FA TOTP en `/profile` (con QR) y `/login`**, panel `/admin` (`admin:init`, `admin:create`, métricas y caché), **SMTP (`Core\Mail`)**, JWT |
 | **Deploy VPS** | `php cli.php deploy` desde Windows/Mac/Linux: **PHP-FPM** con un usuario por app (o **FrankenPHP**), Nginx, HTTPS, backup previo y vuelta atrás automática si la release falla |
@@ -95,7 +95,9 @@ cli.php             php cli.php help (o vendor/bin/lila)
 ## Comandos
 
 ```bash
-vendor/bin/lila init                              # scaffold minimalista (--auth=none|login|full --theme=material|shadcn --accent=<paleta> --react [--no-ai])
+vendor/bin/lila init                              # scaffold minimalista (--auth=none|login|full --framework=tailwind|bootstrap --theme=lila|shadcn --accent=<paleta> --react [--no-ai])
+php cli.php theme                                 # cambia el tema (o directo: theme shadcn · theme lila violet)
+php cli.php ide                                   # autocompletado de <x-*> en VS Code
 php cli.php admin:init                            # agrega panel /admin (métricas, purge caché, modelos)
 php cli.php admin:create                          # crea usuario admin y verifica 2FA TOTP en consola
 php cli.php dev                                   # desarrollo con hot reload

@@ -26,10 +26,12 @@
 <h1>CLI</h1>
 <p class="lead">Todo pasa por <code>php cli.php &lt;comando&gt;</code> (o <code>vendor/bin/lila &lt;comando&gt;</code> si instalaste vía Composer). <code>help</code> lista los comandos en el idioma de <code>APP_LANG</code>.</p>
 
-<h2>Desarrollo</h2>
+<h2 id="desarrollo">Desarrollo</h2>
 <table>
   <tr><th>Comando</th><th>Descripción</th></tr>
-  <tr><td><code>init [--auth=none|login|full] [--theme=material|shadcn] [--accent=&lt;paleta&gt;] [--icons=material|none] [--react] [--no-ai] [--yes]</code></td><td>Crea una app minimalista eligiendo autenticación, tema (<code>material</code> por defecto o <code>shadcn</code>) y su paleta, Material Icons (por defecto con material), React + Vite y guías de IA. <code>init --assets</code> solo actualiza <code>public/js</code></td></tr>
+  <tr><td><code>init [--auth=none|login|full] [--framework=tailwind|bootstrap] [--theme=lila|shadcn|material|bootstrap] [--accent=&lt;paleta&gt;] [--icons=material|none] [--react] [--no-ai] [--no-ide] [--yes]</code></td><td>Crea una app minimalista eligiendo autenticación, framework CSS (Tailwind por defecto o Bootstrap), tema y paleta, Material Icons, React + Vite, guías de IA y autocompletado para VS Code. <code>init --assets</code> solo actualiza <code>public/js</code></td></tr>
+  <tr><td><code>theme [nombre] [paleta] [--framework=]</code></td><td>Cambia el tema en <code>.env</code>. Sin argumentos pregunta. Ver <a href="components.html#cambiar-tema">Temas</a></td></tr>
+  <tr><td><code>ide</code></td><td>Genera el <a href="components.html#autocompletado">autocompletado de <code>&lt;x-*&gt;</code></a> para VS Code</td></tr>
   <tr><td><code>admin:init [--force] [--yes]</code></td><td>Instala el panel <code>/admin</code> con métricas del sistema, purga de caché y 2FA obligatorio</td></tr>
   <tr><td><code>admin:create [--name=] [--email=] [--password=] [--no-2fa]</code></td><td>Crea (o promueve) un usuario administrador y configura/verifica su 2FA TOTP en consola, con el QR dibujado en la terminal</td></tr>
   <tr><td><code>react:init [--force]</code></td><td>Agrega React + Vite opcional (<code>&lt;x-react&gt;</code>) y registra <code>resources/react</code> en Tailwind</td></tr>
@@ -39,7 +41,7 @@
   <tr><td><code>doctor [--security]</code> (alias <code>health</code>)</td><td>Chequea PHP (incluida la versión parcheada contra PHP2Shell, también la de FrankenPHP), extensiones, <code>.env</code>, permisos de <code>storage</code>, base, puerto y FrankenPHP</td></tr>
 </table>
 
-<h2>Generadores</h2>
+<h2 id="generadores">Generadores</h2>
 <table>
   <tr><th>Comando</th><th>Crea</th></tr>
   <tr><td><code>make:page contacto</code></td><td><code>app/pages/contacto.php</code></td></tr>
@@ -54,7 +56,7 @@
 </table>
 <p>Tipos para <code>--fields</code>: <code>string</code>, <code>text</code>, <code>int</code>, <code>bigint</code>, <code>decimal</code>, <code>float</code>, <code>bool</code>, <code>date</code>, <code>timestamp</code>, <code>json</code>. Ningún generador sobrescribe archivos existentes.</p>
 
-<h2>Base de datos</h2>
+<h2 id="base-de-datos">Base de datos</h2>
 <table>
   <tr><th>Comando</th><th>Descripción</th></tr>
   <tr><td><code>migrate [--plan] [--fresh] [--yes] [--quiet]</code></td><td>Crea tablas y agrega columnas desde <code>getSchema()</code> (<code>--plan</code> previsualiza sin tocar la DB)</td></tr>
@@ -63,7 +65,7 @@
   <tr><td><code>db:backup [--keep=14] [--dir=] [--if-exists]</code></td><td>Backup en caliente (SQLite <code>VACUUM INTO</code>, MySQL <code>mysqldump</code>)</td></tr>
 </table>
 
-<h2>Producción</h2>
+<h2 id="produccion">Producción</h2>
 <table>
   <tr><th>Comando</th><th>Descripción</th></tr>
   <tr><td><code>deploy [--domain=] [--ssh=] [--runtime=php-fpm|frankenphp] [--yes]</code></td><td>Publica la app en un VPS por SSH: la primera vez pregunta dominio y SSH y prepara el servidor; después sube cada release. <a href="deploy.html">Ver guía</a></td></tr>
@@ -84,7 +86,7 @@
   <tr><td><code>robots</code></td><td><code>public/robots.txt</code> bloqueando <code>/api</code> y secciones protegidas</td></tr>
 </table>
 
-<h2>Builds</h2>
+<h2 id="builds">Builds</h2>
 <table>
   <tr><th>Comando</th><th>Descripción</th></tr>
   <tr><td><code>build:binary [--run]</code></td><td>Binario único con FrankenPHP embed (Linux/macOS)</td></tr>
@@ -93,7 +95,7 @@
   <tr><td><code>desktop:build [--yes]</code></td><td>Empaqueta <code>dist/desktop/</code> con <code>.secrets</code> (sin <code>.env</code> ni <code>public/hot</code>), <code>start.vbs</code>, Inno Setup y <code>latest.json</code></td></tr>
 </table>
 
-<h2>Segundo plano</h2>
+<h2 id="segundo-plano">Segundo plano</h2>
 <table>
   <tr><th>Comando</th><th>Descripción</th></tr>
   <tr><td><code>task:work [--max=N]</code></td><td>Procesa la cola (<code>QUEUE_DRIVER=database</code> o <code>redis</code>). Reintenta 3 veces</td></tr>
@@ -102,10 +104,10 @@
   <tr><td><code>benchmark --url=/ --concurrency=50 --duration=10</code></td><td>Prueba de carga simple</td></tr>
 </table>
 
-<h2>¿Qué PHP usa el CLI?</h2>
+<h2 id="php-cli">¿Qué PHP usa el CLI?</h2>
 <p>El <code>php</code> con el que lo llamás. Si a ese PHP le faltan <code>pdo</code>, el driver de la base o <code>mbstring</code> y FrankenPHP está instalado con esas extensiones, <code>cli.php</code> se vuelve a ejecutar automáticamente con <code>frankenphp php-cli</code>. <code>--system-php</code> lo desactiva.</p>
 
-<h2>Comandos propios</h2>
+<h2 id="comandos-propios">Comandos propios</h2>
 <p>Creá una clase en <code>_core/cli/</code> que extienda <code>Cli\Command</code> y agregala al array <code>$commands</code> de <code>_core/cli/Runner.php</code>. Tenés <code>ask()</code>, <code>confirm()</code>, <code>choice()</code>, <code>option()</code>, <code>success()</code>, <code>warning()</code> y <code>error()</code>.</p>
     </article>
   </main>

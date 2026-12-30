@@ -8,14 +8,26 @@ namespace Core;
  * Formula-injection-safe CSV exporter with UTF-8 BOM for Excel.
  *
  *   Export::csv('clientes.csv', $rows, ['id' => 'ID', 'name' => 'Nombre', 'total' => 'Total']);
+ *
+ * @link https://seip25.github.io/LilaPHP/database.html#export
  */
 class Export
 {
     /**
      * Builds a CSV string from rows and optional column mapping (`['key' => 'Header']`).
      *
-     * @param array<int, array<string, mixed>|object> $rows
-     * @param array<string|int, string> $columns
+     * @param array<int, array<string, mixed>|object> $rows Rows (arrays or objects).
+     * @param array<string|int, string> $columns Column => header. Default: every column.
+     * @param string $delimiter Column separator (';' suits Excel in Spanish).
+     * @param bool $bom Adds the UTF-8 mark that Excel needs to show accents.
+     * @return string
+     *
+     * @example
+     * ```php
+     * $csv = Export::csvString($rows, ['id' => 'ID', 'name' => 'Nombre']);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/database.html#export
      */
     public static function csvString(array $rows, array $columns = [], string $delimiter = ',', bool $bom = true): string
     {
@@ -62,8 +74,18 @@ class Export
     /**
      * Sends a CSV download response and halts request execution.
      *
-     * @param array<int, array<string, mixed>|object> $rows
-     * @param array<string|int, string> $columns
+     * @param string $filename Name of the download.
+     * @param array<int, array<string, mixed>|object> $rows Rows (arrays or objects).
+     * @param array<string|int, string> $columns Column => header. Default: every column.
+     * @param string $delimiter Column separator (';' suits Excel in Spanish).
+     * @return never
+     *
+     * @example
+     * ```php
+     * Export::csv('clientes.csv', $rows, ['id' => 'ID', 'name' => 'Nombre'], ';');
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/database.html#export
      */
     public static function csv(string $filename, array $rows, array $columns = [], string $delimiter = ','): never
     {
@@ -86,6 +108,16 @@ class Export
 
     /**
      * Neutralizes spreadsheet formula injection (`=`, `+`, `-`, `@`, `\t`, `\r`) unless numeric.
+     *
+     * @param mixed $value Cell value.
+     * @return string
+     *
+     * @example
+     * ```php
+     * Export::sanitizeCell('=1+1'); // "'=1+1"
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/database.html#export
      */
     public static function sanitizeCell(mixed $value): string
     {

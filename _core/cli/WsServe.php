@@ -6,18 +6,25 @@ use Core\Ws;
 
 /**
  * CLI WebSocket Server Command (`php cli.php ws:serve` or `ws:start`).
- * 
+ *
  * Boots the Workerman WebSocket server listening on port 8001 connected to Redis Pub/Sub.
- * 
- * @package Cli
+ *
+ * @link https://seip25.github.io/LilaPHP/cli.html#segundo-plano
  */
 class WsServe extends Command
 {
     /**
      * Executes the WebSocket server.
-     * 
+     *
      * @param array $args Command arguments (optional port number)
-     * @return int
+     * @return int 0 when everything went well.
+     *
+     * @example
+     * ```php
+     * // php cli.php ws:serve
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/cli.html#segundo-plano
      */
     public function run(array $args): int
     {

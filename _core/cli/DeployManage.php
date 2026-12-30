@@ -15,6 +15,8 @@ use Core\Config;
  *   php cli.php deploy:logs [--lines=100]
  *   sudo php cli.php deploy:remove [--yes] [--delete-cert]  remove services, Nginx site and (optionally) the certificate.
  *                                      Project files, database and backups are kept.
+ *
+ * @link https://seip25.github.io/LilaPHP/deploy.html#gestionar
  */
 class DeployManage extends Command
 {
@@ -22,6 +24,19 @@ class DeployManage extends Command
 
     private bool $deleteCert = false;
 
+    /**
+     * Runs `php cli.php deploy:status`.
+     *
+     * @param array $args Arguments after the command name.
+     * @return int 0 when everything went well.
+     *
+     * @example
+     * ```php
+     * // php cli.php deploy:status
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/deploy.html#gestionar
+     */
     public function run(array $args): int
     {
         $command = (string) ($_SERVER['argv'][1] ?? 'deploy:status');
@@ -66,9 +81,12 @@ class DeployManage extends Command
     /**
      * deploy:* for a PHP-FPM pool (shared php<ver>-fpm service, one pool per app).
      *
+     * @param string $command
+     * @param string $service
      * @param array{file: string, version: string, user: string} $pool
      * @param array<int, string> $units
      * @param array<int, string> $args
+     * @return int
      */
     private function fpm(string $command, string $service, array $pool, array $units, array $args): int
     {
@@ -154,7 +172,9 @@ class DeployManage extends Command
 
     /**
      * @param array<string, mixed> $cfg
+     * @param string $command
      * @param array<int, string> $args
+     * @return int
      */
     private function runRemote(array $cfg, string $command, array $args): int
     {
@@ -187,6 +207,7 @@ class DeployManage extends Command
     /**
      * Units installed for this app (service, worker, backup timer).
      *
+     * @param string $service
      * @return array<int, string>
      */
     private function units(string $service): array
@@ -201,7 +222,9 @@ class DeployManage extends Command
     }
 
     /**
+     * @param string $action
      * @param array<int, string> $units
+     * @return int
      */
     private function systemctl(string $action, array $units): int
     {
@@ -219,7 +242,9 @@ class DeployManage extends Command
     }
 
     /**
+     * @param string $service
      * @param array<int, string> $units
+     * @return int
      */
     private function status(string $service, array $units): int
     {
@@ -232,9 +257,7 @@ class DeployManage extends Command
         return 0;
     }
 
-    /**
-     * @param array<int, string> $units
-     */
+    /** @param array<int, string> $units */
     private function unitStates(array $units): void
     {
         foreach ($units as $unit) {
@@ -248,7 +271,9 @@ class DeployManage extends Command
     }
 
     /**
+     * @param string $service
      * @param array<int, string> $units
+     * @return int
      */
     private function remove(string $service, array $units): int
     {
@@ -278,9 +303,7 @@ class DeployManage extends Command
         return 0;
     }
 
-    /**
-     * @param array<int, string> $units
-     */
+    /** @param array<int, string> $units */
     private function removeUnits(array $units): void
     {
         if ($units !== []) {
@@ -293,6 +316,7 @@ class DeployManage extends Command
     }
 
     /**
+     * @param string $domain
      * @param array<int, string> $sites
      */
     private function removeSite(string $domain, array $sites): void
@@ -317,6 +341,7 @@ class DeployManage extends Command
     /**
      * Nginx files for this app's domain (sites-enabled, sites-available, conf.d).
      *
+     * @param string $domain
      * @return array<int, string>
      */
     private function nginxFiles(string $domain): array
@@ -333,6 +358,11 @@ class DeployManage extends Command
         return $files;
     }
 
+    /**
+     * True when the app answers.
+     *
+     * @return bool
+     */
     private function ping(): bool
     {
         $port = Config::$PORT;
@@ -348,6 +378,11 @@ class DeployManage extends Command
         return false;
     }
 
+    /**
+     * True when running as root.
+     *
+     * @return bool
+     */
     private function isRoot(): bool
     {
         return function_exists('posix_geteuid') && posix_geteuid() === 0;

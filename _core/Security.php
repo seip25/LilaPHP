@@ -6,11 +6,18 @@ namespace Core;
 
 /**
  * Security helpers: headers, CSRF, rate limiting, API keys, encryption, passwords.
+ *
+ * @link https://seip25.github.io/LilaPHP/security.html#por-defecto
  */
 class Security
 {
     private static ?string $cspNonce = null;
 
+    /**
+     * Clears the per-request state (called by App on every request).
+     *
+     * @link https://seip25.github.io/LilaPHP/security.html#por-defecto
+     */
     public static function reset(): void
     {
         self::$cspNonce = null;
@@ -18,6 +25,15 @@ class Security
 
     /**
      * Per-request CSP nonce (compatible with Bluebird's `getPageNonce()`).
+     *
+     * @return string
+     *
+     * @example
+     * ```php
+     * <script nonce="<?= Security::cspNonce() ?>">...</script>
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/security.html#por-defecto
      */
     public static function cspNonce(): string
     {
@@ -26,6 +42,15 @@ class Security
 
     /**
      * Sends a Content-Security-Policy header using the current request nonce.
+     *
+     * @param string|null $policy Whole policy. Default: a strict one with the nonce of the request.
+     *
+     * @example
+     * ```php
+     * Security::applyCsp();
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/security.html#por-defecto
      */
     public static function applyCsp(?string $policy = null): void
     {
@@ -39,6 +64,8 @@ class Security
 
     /**
      * Defensive headers sent with every dynamic response.
+     *
+     * @link https://seip25.github.io/LilaPHP/security.html#por-defecto
      */
     public static function applyGeneralSecurityHeaders(): void
     {
@@ -57,7 +84,11 @@ class Security
         }
     }
 
-    /** @deprecated Use Session::start(). */
+    /**
+     * @deprecated Use Session::start().
+     *
+     * @link https://seip25.github.io/LilaPHP/security.html#sesiones
+     */
     public static function ensureSecureSession(): void
     {
         Session::start();
@@ -65,6 +96,10 @@ class Security
 
     /**
      * Returns (or creates) the CSRF token of the current session.
+     *
+     * @return string
+     *
+     * @link https://seip25.github.io/LilaPHP/security.html#csrf
      */
     public static function getCsrfToken(): string
     {
@@ -78,6 +113,16 @@ class Security
 
     /**
      * Validates the CSRF token from the argument, `X-CSRF-Token` header or `_csrf` field.
+     *
+     * @param string|null $token Token to check. Default: the one of the request.
+     * @return bool
+     *
+     * @example
+     * ```php
+     * if (!Security::validateCsrfToken()) { abort(419); }
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/security.html#csrf
      */
     public static function validateCsrfToken(?string $token = null): bool
     {
@@ -89,14 +134,14 @@ class Security
             return false;
         }
 
-        $token ??= (string) ($_SERVER['HTTP_X_CSRF_TOKEN']
+        $token ??= $_SERVER['HTTP_X_CSRF_TOKEN']
             ?? $_SERVER['HTTP_X_XSRF_TOKEN']
             ?? $_POST['_csrf']
             ?? $_POST['_csrf_token']
             ?? Request::json()['_csrf']
-            ?? '');
+            ?? null;
 
-        return hash_equals($expected, $token);
+        return is_string($token) && hash_equals($expected, $token); // `_csrf[]=x` arrives as an array
     }
 
     /**
@@ -104,6 +149,10 @@ class Security
      *
      * Browser requests authenticated by the session cookie need it. Stateless API clients
      * (Bearer token, API key, no session cookie) do not.
+     *
+     * @return bool
+     *
+     * @link https://seip25.github.io/LilaPHP/security.html#csrf
      */
     public static function requestNeedsCsrf(): bool
     {
@@ -115,6 +164,10 @@ class Security
 
     /**
      * Trims strings and strips null bytes recursively.
+     *
+     * @param array $data Array to clean (modified in place).
+     *
+     * @link https://seip25.github.io/LilaPHP/security.html#por-defecto
      */
     public static function sanitize(array &$data): void
     {
@@ -127,6 +180,18 @@ class Security
 
     /**
      * Fixed-window rate limiter keyed by client IP (+ optional bucket name).
+     *
+     * @param int $maxRequests Requests allowed per window.
+     * @param int $windowSeconds Length of the window.
+     * @param string $bucket Name of the counter, to have separate limits.
+     * @return bool false when the limit was passed.
+     *
+     * @example
+     * ```php
+     * if (!Security::rateLimit(5, 60, 'contacto')) { abort(429, 'Probá en un minuto.'); }
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/security.html#rate-limit
      */
     public static function rateLimit(int $maxRequests = 60, int $windowSeconds = 60, string $bucket = 'global'): bool
     {
@@ -156,6 +221,16 @@ class Security
 
     /**
      * Validates the `X-API-Key` header. Fails closed: if no key is configured, access is denied.
+     *
+     * @param string|null $expectedKey Default: API_KEY of .env.
+     * @return bool
+     *
+     * @example
+     * ```php
+     * Security::verifyApiKey() || abort(401);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/security.html#api-keys
      */
     public static function verifyApiKey(?string $expectedKey = null): bool
     {
@@ -167,11 +242,38 @@ class Security
         return $provided !== '' && hash_equals($expected, $provided);
     }
 
+    /**
+     * Hash of a password, ready to be saved.
+     *
+     * @param string $password Plain password.
+     * @return string
+     *
+     * @example
+     * ```php
+     * DB::insert('users', ['email' => $email, 'password' => Security::hashPassword($password)]);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/security.html#cifrado
+     */
     public static function hashPassword(string $password): string
     {
         return password_hash($password, PASSWORD_DEFAULT);
     }
 
+    /**
+     * Compares a password with its hash.
+     *
+     * @param string $password Plain password.
+     * @param string $hash Saved hash.
+     * @return bool
+     *
+     * @example
+     * ```php
+     * Security::verifyPassword($password, $user['password']);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/security.html#cifrado
+     */
     public static function verifyPassword(string $password, string $hash): bool
     {
         return password_verify($password, $hash);
@@ -179,6 +281,16 @@ class Security
 
     /**
      * AES-256-GCM encryption with APP_KEY.
+     *
+     * @param string $plaintext Text to protect.
+     * @return string
+     *
+     * @example
+     * ```php
+     * DB::update('users', ['token' => Security::encrypt($token)], 'id = ?', [$id]);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/security.html#cifrado
      */
     public static function encrypt(string $plaintext): string
     {
@@ -192,6 +304,19 @@ class Security
         return base64_encode($iv . $tag . $cipher);
     }
 
+    /**
+     * Opposite of encrypt().
+     *
+     * @param string $encoded Result of encrypt().
+     * @return string|false The text, or false when it was altered or APP_KEY changed.
+     *
+     * @example
+     * ```php
+     * $token = Security::decrypt($user['token']);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/security.html#cifrado
+     */
     public static function decrypt(string $encoded): string|false
     {
         $raw = base64_decode($encoded, true);
@@ -203,6 +328,10 @@ class Security
 
     /**
      * Binary key derived from APP_KEY. Refuses to work with an empty or weak key.
+     *
+     * @return string
+     *
+     * @link https://seip25.github.io/LilaPHP/security.html#cifrado
      */
     public static function key(): string
     {
@@ -222,7 +351,16 @@ class Security
     /**
      * Creates a signed, expiring token (HMAC-SHA256 using APP_KEY) for password resets, email verification, etc.
      *
-     * @param array<string, mixed> $payload
+     * @param array<string, mixed> $payload Data to carry (readable by anyone, but not editable).
+     * @param int $ttlSeconds Lifetime.
+     * @return string
+     *
+     * @example
+     * ```php
+     * $url = url('/confirmar', ['t' => Security::signToken(['uid' => $id], 3600)]);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/security.html#cifrado
      */
     public static function signToken(array $payload, int $ttlSeconds = 3600): string
     {
@@ -235,7 +373,15 @@ class Security
     /**
      * Verifies a token created by `signToken()` and returns its payload or null if invalid/expired.
      *
-     * @return array<string, mixed>|null
+     * @param string $token Result of signToken().
+     * @return array<string, mixed>|null The payload, or null when it is invalid or expired.
+     *
+     * @example
+     * ```php
+     * $claims = Security::verifyToken((string) input('t')) ?? abort(403);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/security.html#cifrado
      */
     public static function verifyToken(string $token): ?array
     {
@@ -262,6 +408,8 @@ class Security
     /**
      * Desktop sidecar guard: only the shell that started the server (knowing DESKTOP_TOKEN)
      * may talk to it, and only through a loopback Host (blocks DNS rebinding).
+     *
+     * @link https://seip25.github.io/LilaPHP/desktop.html#seguridad-local
      */
     public static function guardDesktop(): void
     {

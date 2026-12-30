@@ -10,12 +10,12 @@ use PDOStatement;
 
 /**
  * Ultralight Multi-Driver PDO Database Wrapper (`KISS & Performance First`).
- * 
+ *
  * Supports SQLite, MySQL, and PostgreSQL with zero external dependencies.
  * Provides singleton connection pooling, prepared statement execution helpers,
  * atomic transactions, schema indexing, and simplified CRUD helpers.
- * 
- * @package Core
+ *
+ * @link https://seip25.github.io/LilaPHP/database.html#consultas
  */
 class Database
 {
@@ -35,6 +35,21 @@ class Database
 
     /**
      * Initializes database connection parameters from Config.
+     *
+     * @param string|null $driver sqlite, mysql or pgsql. Default: DB_TYPE.
+     * @param string|null $host Server.
+     * @param string|null $dbUser User.
+     * @param string|null $dbPassword Password.
+     * @param string|null $dbName Database name.
+     * @param int|null $port Port.
+     * @param string|null $dbFile SQLite file, or ':memory:'.
+     *
+     * @example
+     * ```php
+     * $db = new Database(dbFile: ':memory:');
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/database.html#configuracion
      */
     public function __construct(
         ?string $driver = null,
@@ -58,6 +73,10 @@ class Database
 
     /**
      * Returns a shared singleton PDO connection instance.
+     *
+     * @return \PDO|null Shared connection, or null when it could not connect.
+     *
+     * @link https://seip25.github.io/LilaPHP/database.html#configuracion
      */
     public static function getInstance(): ?PDO
     {
@@ -70,6 +89,10 @@ class Database
 
     /**
      * Returns the active PDO connection instance.
+     *
+     * @return \PDO|null PDO of this instance.
+     *
+     * @link https://seip25.github.io/LilaPHP/database.html#consultas
      */
     public function getConnection(): ?PDO
     {
@@ -78,6 +101,8 @@ class Database
 
     /**
      * Connects to the database driver with optimal PDO attributes.
+     *
+     * @return \PDO|null
      */
     private function connect(): ?PDO
     {
@@ -124,6 +149,12 @@ class Database
         }
     }
 
+    /**
+     * Quotes an identifier for the active driver.
+     *
+     * @param string $name Identifier.
+     * @return string
+     */
     private function quote(string $name): string
     {
         $q = $this->driver === 'pgsql' ? '"' : '`';
@@ -132,6 +163,11 @@ class Database
 
     /**
      * Creates a database if it does not exist (MySQL/PostgreSQL).
+     *
+     * @param string $name Identifier.
+     * @return bool
+     *
+     * @link https://seip25.github.io/LilaPHP/database.html#migraciones
      */
     public function createDatabase(string $name): bool
     {
@@ -159,6 +195,10 @@ class Database
 
     /**
      * Drops all user tables in the database.
+     *
+     * @return bool
+     *
+     * @link https://seip25.github.io/LilaPHP/database.html#migraciones
      */
     public function dropAllTables(): bool
     {
@@ -205,6 +245,17 @@ class Database
 
     /**
      * Creates a table from a schema definition and builds required indexes.
+     *
+     * @param string $table Table name (validated as an identifier).
+     * @param array $schema Columns, as returned by Model::getSchema().
+     * @return bool
+     *
+     * @example
+     * ```php
+     * (new Database())->createTable('notes', Models\Note::getSchema());
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/database.html#migraciones
      */
     public function createTable(string $table, array $schema): bool
     {
@@ -267,7 +318,8 @@ class Database
                     } elseif ($this->driver === 'pgsql' && in_array($type, ['bool', 'boolean'], true)) {
                         $defaultPart = 'DEFAULT ' . ($def['default'] ? 'TRUE' : 'FALSE');
                     } else {
-                        $defaultPart = "DEFAULT '" . addslashes((string)$def['default']) . "'";
+                        $value = is_bool($def['default']) ? (string) (int) $def['default'] : (string) $def['default'];
+                        $defaultPart = 'DEFAULT ' . ($this->db?->quote($value) ?: "'" . str_replace("'", "''", $value) . "'");
                     }
                 }
 
@@ -332,6 +384,16 @@ class Database
 
     /**
      * Checks whether a table exists in the current database.
+     *
+     * @param string $table Table name (validated as an identifier).
+     * @return bool
+     *
+     * @example
+     * ```php
+     * (new Database())->tableExists('users');
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/database.html#migraciones
      */
     public function tableExists(string $table): bool
     {
@@ -352,7 +414,10 @@ class Database
     /**
      * Returns lowercase column names currently present on `$table`.
      *
+     * @param string $table Table name (validated as an identifier).
      * @return array<int, string>
+     *
+     * @link https://seip25.github.io/LilaPHP/database.html#migraciones
      */
     public function getColumns(string $table): array
     {
@@ -371,8 +436,16 @@ class Database
     /**
      * Computes a non-destructive migration plan for `$table` without executing DDL.
      *
-     * @param array<string, array<string, mixed>> $schema
+     * @param string $table Table name (validated as an identifier).
+     * @param array<string, array<string, mixed>> $schema Columns, as returned by Model::getSchema().
      * @return array{table: string, action: string, add_columns: array<int, string>, extra_columns: array<int, string>}
+     *
+     * @example
+     * ```php
+     * $plan = (new Database())->planTable('notes', Models\Note::getSchema());
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/database.html#migraciones
      */
     public function planTable(string $table, array $schema): array
     {
@@ -410,6 +483,7 @@ class Database
      * Adds columns declared in the model schema that do not exist yet in the table,
      * so `php cli.php migrate` evolves existing databases without data loss.
      *
+     * @param string $table Table name (validated as an identifier).
      * @param array<int, string> $columnDefs Column SQL fragments built by createTable()
      */
     private function addMissingColumns(string $table, array $columnDefs): void
@@ -440,6 +514,16 @@ class Database
      * Validates and quotes a table/column identifier. Throws on anything that is not
      * `[A-Za-z_][A-Za-z0-9_]*` (optionally `table.column`), so array keys coming from user
      * input can never inject SQL through column names.
+     *
+     * @param string $name Identifier.
+     * @return string The same name, when it is safe to use in SQL (throws otherwise).
+     *
+     * @example
+     * ```php
+     * $column = DB::ident($column);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/database.html#consultas
      */
     public static function ident(string $name): string
     {
@@ -452,6 +536,8 @@ class Database
 
     /**
      * Drops the shared connection (CLI driver switch, tests, desktop shutdown).
+     *
+     * @link https://seip25.github.io/LilaPHP/database.html#consultas
      */
     public static function disconnect(): void
     {
@@ -462,6 +548,8 @@ class Database
     /**
      * Which of created_at/updated_at exist in `$table` (cached per process, cleared by createTable()/disconnect()).
      *
+     * @param \PDO $pdo
+     * @param string $table Table name (validated as an identifier).
      * @return array<int, string>
      */
     private static function timestampColumns(PDO $pdo, string $table): array
@@ -489,6 +577,17 @@ class Database
 
     /**
      * Execute a prepared SQL query and return the PDOStatement.
+     *
+     * @param string $sql SQL with ? or :name placeholders. Never concatenate user input.
+     * @param array $params Values for the placeholders.
+     * @return \PDOStatement Executed statement.
+     *
+     * @example
+     * ```php
+     * $stmt = DB::query('SELECT * FROM notes WHERE id > ?', [10]);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/database.html#consultas
      */
     public static function query(string $sql, array $params = []): PDOStatement
     {
@@ -504,6 +603,17 @@ class Database
 
     /**
      * Fetch a single row as an associative array.
+     *
+     * @param string $sql SQL with ? or :name placeholders. Never concatenate user input.
+     * @param array $params Values for the placeholders.
+     * @return array|null First row, or null.
+     *
+     * @example
+     * ```php
+     * $user = DB::fetch('SELECT * FROM users WHERE id = ?', [$id]);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/database.html#consultas
      */
     public static function fetch(string $sql, array $params = []): ?array
     {
@@ -514,6 +624,17 @@ class Database
 
     /**
      * Fetch all matching rows as an array of associative arrays.
+     *
+     * @param string $sql SQL with ? or :name placeholders. Never concatenate user input.
+     * @param array $params Values for the placeholders.
+     * @return array<int, array<string, mixed>> All the rows.
+     *
+     * @example
+     * ```php
+     * $notes = DB::fetchAll('SELECT * FROM notes WHERE user_id = ? ORDER BY id DESC', [Auth::id()]);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/database.html#consultas
      */
     public static function fetchAll(string $sql, array $params = []): array
     {
@@ -523,6 +644,18 @@ class Database
 
     /**
      * Fetch a single column value (scalar).
+     *
+     * @param string $sql SQL with ? or :name placeholders. Never concatenate user input.
+     * @param array $params Values for the placeholders.
+     * @param int $column Column index.
+     * @return mixed Value of the first row.
+     *
+     * @example
+     * ```php
+     * $total = DB::fetchColumn('SELECT SUM(total) FROM sales');
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/database.html#consultas
      */
     public static function fetchColumn(string $sql, array $params = [], int $column = 0): mixed
     {
@@ -532,6 +665,18 @@ class Database
 
     /**
      * Returns total matching rows count for a table.
+     *
+     * @param string $table Table name (validated as an identifier).
+     * @param string $where Condition with placeholders, without the word WHERE.
+     * @param array $params Values for the placeholders.
+     * @return int
+     *
+     * @example
+     * ```php
+     * DB::count('notes', 'user_id = ?', [Auth::id()]);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/database.html#consultas
      */
     public static function count(string $table, string $where = '', array $params = []): int
     {
@@ -542,6 +687,18 @@ class Database
 
     /**
      * Checks if at least one matching record exists.
+     *
+     * @param string $table Table name (validated as an identifier).
+     * @param string $where Condition with placeholders, without the word WHERE.
+     * @param array $params Values for the placeholders.
+     * @return bool
+     *
+     * @example
+     * ```php
+     * DB::exists('users', 'email = ?', [$email]);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/database.html#consultas
      */
     public static function exists(string $table, string $where = '', array $params = []): bool
     {
@@ -550,6 +707,17 @@ class Database
 
     /**
      * Insert a record into a table and return the last inserted ID.
+     *
+     * @param string $table Table name (validated as an identifier).
+     * @param array $data Column => value.
+     * @return string|int Id of the new row.
+     *
+     * @example
+     * ```php
+     * $id = DB::insert('notes', ['title' => 'Hola', 'user_id' => Auth::id()]);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/database.html#consultas
      */
     public static function insert(string $table, array $data): int|string
     {
@@ -585,8 +753,18 @@ class Database
     /**
      * Inserts a record or updates it on unique/primary key duplicate.
      *
-     * @param array<int, string> $updateFields
+     * @param string $table Table name (validated as an identifier).
+     * @param array $data Column => value.
+     * @param array<int, string> $updateFields Columns to update when the row exists (default: all of $data).
      * @param array<int, string> $conflictColumns Target key(s) for SQLite/PostgreSQL ON CONFLICT (defaults to `['id']` or first key)
+     * @return string|int
+     *
+     * @example
+     * ```php
+     * DB::upsert('settings', ['key' => 'tema', 'value' => 'dark'], ['value'], ['key']);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/database.html#consultas
      */
     public static function upsert(string $table, array $data, array $updateFields = [], array $conflictColumns = []): int|string
     {
@@ -625,6 +803,19 @@ class Database
 
     /**
      * Update records in a table matching a WHERE clause.
+     *
+     * @param string $table Table name (validated as an identifier).
+     * @param array $data Column => value.
+     * @param string $where Condition with placeholders, without the word WHERE.
+     * @param array $whereParams Values for the condition.
+     * @return int Affected rows.
+     *
+     * @example
+     * ```php
+     * DB::update('notes', ['title' => 'Nuevo'], 'id = ?', [$id]);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/database.html#consultas
      */
     public static function update(string $table, array $data, string $where, array $whereParams = []): int
     {
@@ -657,6 +848,18 @@ class Database
 
     /**
      * Delete records from a table matching a WHERE clause.
+     *
+     * @param string $table Table name (validated as an identifier).
+     * @param string $where Condition with placeholders, without the word WHERE.
+     * @param array $whereParams Values for the condition.
+     * @return int Affected rows.
+     *
+     * @example
+     * ```php
+     * DB::delete('notes', 'id = ? AND user_id = ?', [$id, Auth::id()]);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/database.html#consultas
      */
     public static function delete(string $table, string $where, array $whereParams = []): int
     {
@@ -667,6 +870,19 @@ class Database
 
     /**
      * Execute a callback inside an atomic database transaction.
+     *
+     * @param callable $callback Everything inside is saved, or nothing when it throws.
+     * @return mixed What the callback returns.
+     *
+     * @example
+     * ```php
+     * DB::transaction(function () use ($order, $items) {
+     *     $id = DB::insert('orders', $order);
+     *     foreach ($items as $item) { DB::insert('order_items', ['order_id' => $id] + $item); }
+     * });
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/database.html#consultas
      */
     public static function transaction(callable $callback): mixed
     {
@@ -718,6 +934,10 @@ class Database
 
     /**
      * Return the last inserted row ID.
+     *
+     * @return string|false
+     *
+     * @link https://seip25.github.io/LilaPHP/database.html#consultas
      */
     public static function lastInsertId(): string|false
     {

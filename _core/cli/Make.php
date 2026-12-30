@@ -18,9 +18,24 @@ use Core\Config;
  *   php cli.php make:component card
  *   php cli.php make:middleware Admin
  *   php cli.php make:job enviar_email
+ *
+ * @link https://seip25.github.io/LilaPHP/cli.html#generadores
  */
 class Make extends Command
 {
+    /**
+     * Runs `php cli.php make:crud`.
+     *
+     * @param array $args Arguments after the command name.
+     * @return int 0 when everything went well.
+     *
+     * @example
+     * ```php
+     * // php cli.php make:crud Producto --fields=nombre:string,precio:decimal
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/cli.html#generadores
+     */
     public function run(array $args): int
     {
         $type = strtolower((string) ($args[0] ?? ''));
@@ -37,16 +52,36 @@ class Make extends Command
             'api' => $this->api($name),
             'model' => $this->model($name, $rest),
             'crud' => $this->crud($name, $rest),
-            'component' => $this->write(
-                (is_dir(Config::$DIR_APP . '/ui') ? 'app/ui/components/' : 'app/components/') . "{$name}.php",
-                $this->componentStub($name)
-            ),
+            'component' => $this->component($name),
             'middleware' => $this->write('app/middleware/' . $this->studly($name) . '.php', $this->middlewareStub($this->studly($name))),
             'job' => $this->write("app/jobs/{$name}.php", $this->jobStub($name)),
             default => $this->usage(),
         };
     }
 
+    /**
+     * Creates the component and, when the project uses `lila ide`, adds it to the autocomplete.
+     *
+     * @param string $name
+     * @return int
+     */
+    private function component(string $name): int
+    {
+        $code = $this->write(
+            (is_dir(Config::$DIR_APP . '/ui') ? 'app/ui/components/' : 'app/components/') . "{$name}.php",
+            $this->componentStub($name)
+        );
+        if ($code === 0 && Ide::isInstalled()) {
+            (new Ide())->generate();
+        }
+        return $code;
+    }
+
+    /**
+     * Prints the help.
+     *
+     * @return int
+     */
     private function usage(): int
     {
         $this->line('make:page <path> [--layout=admin] [--auth] · make:route <path> · make:api <name>');
@@ -55,6 +90,14 @@ class Make extends Command
         return 1;
     }
 
+    /**
+     * Writes a file, unless it already exists.
+     *
+     * @param string $relative
+     * @param string $content
+     * @param bool $force
+     * @return int
+     */
     private function write(string $relative, string $content, bool $force = false): int
     {
         $file = Config::$DIR_PROJECT . '/' . $relative;
@@ -70,6 +113,13 @@ class Make extends Command
 
     // ------------------------------------------------------------------
 
+    /**
+     * `make:page`.
+     *
+     * @param string $path
+     * @param array $args
+     * @return int
+     */
     private function page(string $path, array $args): int
     {
         $layout = (string) ($this->option($args, 'layout') ?: 'app');
@@ -114,6 +164,12 @@ PHP;
         return $this->write("app/pages/{$path}.php", $stub);
     }
 
+    /**
+     * `make:route`.
+     *
+     * @param string $path
+     * @return int
+     */
     private function route(string $path): int
     {
         $url = '/' . preg_replace('#/index$#', '', $path);
@@ -136,6 +192,12 @@ PHP;
         return $this->write("app/routes/{$path}.php", $stub);
     }
 
+    /**
+     * `make:api`.
+     *
+     * @param string $name
+     * @return int
+     */
     private function api(string $name): int
     {
         $table = strtolower($name);
@@ -193,6 +255,7 @@ PHP;
     }
 
     /**
+     * @param array $args
      * @return array<string, string> field => type
      */
     private function fields(array $args): array
@@ -208,6 +271,13 @@ PHP;
         return $fields ?: ['nombre' => 'string'];
     }
 
+    /**
+     * `make:model`.
+     *
+     * @param string $name
+     * @param array $args
+     * @return int
+     */
     private function model(string $name, array $args): int
     {
         $class = $this->studly($name);
@@ -258,6 +328,13 @@ PHP;
         return $this->write("app/models/{$class}.php", $stub);
     }
 
+    /**
+     * `make:crud`.
+     *
+     * @param string $name
+     * @param array $args
+     * @return int
+     */
     private function crud(string $name, array $args): int
     {
         $class = $this->studly($name);
@@ -397,6 +474,8 @@ PHP;
 
     /**
      * True when the project has `app/middleware/Auth.php` (created by `init --auth=login|full`).
+     *
+     * @return bool
      */
     private function hasAuthMiddleware(): bool
     {
@@ -406,6 +485,8 @@ PHP;
     /**
      * `'middleware' => [Middleware\\Auth::class],` line for generated pages, or a commented hint
      * when the project was initialized without auth (`init --auth=none`, desktop apps).
+     *
+     * @return string
      */
     private function authMiddlewareLine(): string
     {
@@ -423,6 +504,12 @@ PHP;
         return "    // 'middleware' => [Middleware\\Auth::class], // requiere `init --auth=login`\n";
     }
 
+    /**
+     * Code of a new component.
+     *
+     * @param string $name
+     * @return string
+     */
     private function componentStub(string $name): string
     {
         return <<<PHP
@@ -442,6 +529,12 @@ PHP;
 PHP;
     }
 
+    /**
+     * Code of a new middleware.
+     *
+     * @param string $class
+     * @return string
+     */
     private function middlewareStub(string $class): string
     {
         return <<<PHP
@@ -466,6 +559,12 @@ class {$class}
 PHP;
     }
 
+    /**
+     * Code of a new job.
+     *
+     * @param string $name
+     * @return string
+     */
     private function jobStub(string $name): string
     {
         return <<<PHP
@@ -487,6 +586,13 @@ PHP;
 
     // ------------------------------------------------------------------
 
+    /**
+     * Validation rule for a field type.
+     *
+     * @param string $type
+     * @param bool $required
+     * @return string
+     */
     private function ruleFor(string $type, bool $required): string
     {
         $base = $required ? 'required|' : '';
@@ -501,16 +607,34 @@ PHP;
         }, '|');
     }
 
+    /**
+     * 'order_item' → 'OrderItem'.
+     *
+     * @param string $name
+     * @return string
+     */
     private function studly(string $name): string
     {
         return str_replace(' ', '', ucwords(str_replace(['-', '_'], ' ', basename($name))));
     }
 
+    /**
+     * 'OrderItem' → 'order_item'.
+     *
+     * @param string $name
+     * @return string
+     */
     private function snake(string $name): string
     {
         return strtolower((string) preg_replace('/(?<!^)[A-Z]/', '_$0', $name));
     }
 
+    /**
+     * Plural of a word, for tables and URLs.
+     *
+     * @param string $word
+     * @return string
+     */
     private function plural(string $word): string
     {
         if (preg_match('/(s|x|z)$/', $word)) {

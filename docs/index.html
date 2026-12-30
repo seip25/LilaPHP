@@ -68,7 +68,7 @@ $clientes = DB::fetchAll('SELECT id, nombre, email FROM clientes ORDER BY id DES
           validación, formulario que se envía sin recargar (y también sin JavaScript), errores marcados por campo, toast
           y una tabla responsive con búsqueda y paginación.</p>
 
-        <h2>Por qué existe</h2>
+        <h2 id="por-que">Por qué existe</h2>
         <p>Muchos proyectos reales son paneles administrativos y sitios para 10–50 usuarios por día. Hacerlos con
           Next.js significa ~200 MB de RAM y ~1 GB de disco por app, un build, cientos de dependencias y avisos de
           seguridad cada semana. LilaPHP apunta a lo contrario:</p>
@@ -104,7 +104,7 @@ $clientes = DB::fetchAll('SELECT id, nombre, email FROM clientes ORDER BY id DES
             <div class="ico">🧩</div>
             <h3>Componentes &lt;x-*&gt;</h3>
             <p><code>&lt;x-form&gt;</code>, <code>&lt;x-datatable&gt;</code>, <code>&lt;x-modal&gt;</code>,
-              <code>&lt;x-card&gt;</code> cacheados (o <code>UI::*</code> en PHP plano), con tema Material Design o shadcn.</p>
+              <code>&lt;x-card&gt;</code> cacheados (o <code>UI::*</code> en PHP plano), con temas para Tailwind o Bootstrap.</p>
           </a>
           <a class="card" href="database.html">
             <div class="ico">🗄️</div>
@@ -198,7 +198,7 @@ mi-app/
           <code>app/components</code> o <code>app/assets</code>, LilaPHP sigue buscándolos como fallback
           automáticamente.</p>
 
-        <h2>Cómo encaja todo</h2>
+        <h2 id="como-encaja">Cómo encaja todo</h2>
         <ol class="steps">
           <li><strong>Request</strong> → <code>public/index.php</code> → <code>Core\App</code>. Funciona igual con
             <code>php -S</code>, php-fpm, FrankenPHP y FrankenPHP en worker mode.</li>
@@ -212,7 +212,7 @@ mi-app/
             <code>&lt;head&gt;</code> y muestra toasts.</li>
         </ol>
 
-        <h2>Comandos que vas a usar</h2>
+        <h2 id="comandos">Comandos que vas a usar</h2>
         <table>
           <tr>
             <th>Comando</th>
@@ -220,7 +220,7 @@ mi-app/
           </tr>
           <tr>
             <td><code>vendor/bin/lila init</code></td>
-            <td>Crea una app minimalista (<code>--auth=none|login|full --theme=material|shadcn --react</code>)</td>
+            <td>Crea una app minimalista (<code>--auth=none|login|full --framework=tailwind|bootstrap --theme=lila|shadcn --react</code>)</td>
           </tr>
           <tr>
             <td><code>php cli.php admin:init</code> · <code>admin:create</code></td>

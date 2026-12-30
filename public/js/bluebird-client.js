@@ -2698,16 +2698,14 @@ function showConfirmModal(message, options = {}) {
     const cancelText = options.cancelText || (isEs ? "Cancelar" : "Cancel");
     const isDanger = options.variant === "danger" || /eliminar|borrar|delete|remove/i.test(String(message));
 
-    const confirmBtnClass = isDanger
-      ? "inline-flex items-center justify-center rounded-md bg-rose-600 px-3.5 py-2 text-xs font-medium text-white shadow-xs hover:bg-rose-600/90 dark:bg-rose-900/90 dark:text-rose-50 dark:hover:bg-rose-900 transition-colors cursor-pointer"
-      : "inline-flex items-center justify-center rounded-md bg-zinc-900 px-3.5 py-2 text-xs font-medium text-zinc-50 shadow-xs hover:bg-zinc-900/90 dark:bg-zinc-50 dark:text-zinc-900 dark:hover:bg-zinc-50/90 transition-colors cursor-pointer";
+    const confirmBtnClass = `btn btn-sm ${isDanger ? "btn-danger" : "btn-primary"}`;
 
     dialog.innerHTML = `
       <div class="p-5">
         <h3 class="text-base font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">${escapeClientHtml(title)}</h3>
         <p class="mt-2 text-sm text-zinc-500 dark:text-zinc-400 leading-relaxed">${escapeClientHtml(message)}</p>
         <div class="mt-5 flex justify-end gap-2">
-          <button type="button" data-bb-confirm-cancel class="inline-flex items-center justify-center rounded-md border border-zinc-200 bg-white px-3.5 py-2 text-xs font-medium text-zinc-900 shadow-xs hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-50 dark:hover:bg-zinc-800/80 transition-colors cursor-pointer">${escapeClientHtml(cancelText)}</button>
+          <button type="button" data-bb-confirm-cancel class="btn btn-sm btn-outline">${escapeClientHtml(cancelText)}</button>
           <button type="button" data-bb-confirm-ok class="${confirmBtnClass}">${escapeClientHtml(confirmText)}</button>
         </div>
       </div>
@@ -3454,6 +3452,7 @@ const DEFAULT_SPINNER_SVG =
       const current = html.getAttribute("data-theme") || (html.classList.contains("dark") ? "dark" : "light");
       const next = current === "dark" ? "light" : "dark";
       html.setAttribute("data-theme", next);
+      html.setAttribute("data-bs-theme", next);
       html.classList.toggle("dark", next === "dark");
       const themeMeta = document.querySelector('meta[name="theme-color"]');
       if (themeMeta) {
@@ -4239,6 +4238,7 @@ function initAllDataTables(container = document) {
       const savedTheme = localStorage.getItem("bluebird-theme");
       if (savedTheme) {
         document.documentElement.setAttribute("data-theme", savedTheme);
+        document.documentElement.setAttribute("data-bs-theme", savedTheme);
         document.documentElement.classList.toggle("dark", savedTheme === "dark");
         const themeMeta = document.querySelector('meta[name="theme-color"]');
         if (themeMeta) {
@@ -4389,7 +4389,7 @@ class ResponsiveDataTable {
       <section class="w-full">
         ${
           this.options.search
-            ? `<div class="mb-4 flex items-center justify-between"><input type="search" class="input datatable-search-input sm:w-72" placeholder="${lang() ? "Buscar..." : "Search..."}" aria-label="Search"/></div>`
+            ? `<div class="mb-4 flex items-center justify-between"><input type="search" class="input form-control datatable-search-input sm:w-72" placeholder="${lang() ? "Buscar..." : "Search..."}" aria-label="Search"/></div>`
             : ""
         }
         <div class="table-wrap">
@@ -4730,7 +4730,7 @@ if (typeof window !== "undefined") {
 }
 
 /**
- * Browser UI color (<meta name="theme-color">): the material App Bar color, or the shadcn background.
+ * Browser UI color (<meta name="theme-color">): the material App Bar color, or the page background of the theme.
  */
 function themeColorFor(mode) {
   if (typeof document === "undefined" || !document.body) return mode === "dark" ? "#09090b" : "#ffffff";
@@ -4739,6 +4739,8 @@ function themeColorFor(mode) {
     if (appbar) return appbar;
     return mode === "dark" ? "#303f9f" : "#3f51b5";
   }
+  const bg = getComputedStyle(document.body).backgroundColor;
+  if (bg && bg !== "transparent" && bg !== "rgba(0, 0, 0, 0)") return bg;
   return mode === "dark" ? "#09090b" : "#ffffff";
 }
 
@@ -4750,6 +4752,7 @@ if (typeof document !== "undefined" && !window.__BLUEBIRD_RIPPLE_BOUND__) {
   document.addEventListener("pointerdown", (event) => {
     if (event.button !== 0) return;
     if (document.body?.getAttribute("data-ui-theme") !== "material") return;
+    if (document.body.getAttribute("data-ui-framework") === "bootstrap") return; // mdl-bootstrap.js brings its own
     if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
     const target = event.target.closest && event.target.closest(RIPPLE_TARGETS);

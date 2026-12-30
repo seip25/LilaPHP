@@ -10,6 +10,8 @@ namespace Core;
  * Every terminal method writes the response and throws {@see HaltResponse}
  * instead of calling `exit`, so code after it never runs and long-running
  * runtimes (FrankenPHP worker mode) keep the process alive.
+ *
+ * @link https://seip25.github.io/LilaPHP/routes.html#respuestas
  */
 class Response
 {
@@ -22,6 +24,11 @@ class Response
     /** @var array<string, string> Headers queued to be sent with the next response (Vary, toasts...). */
     private static array $queued = [];
 
+    /**
+     * Clears the per-request state (called by App on every request).
+     *
+     * @link https://seip25.github.io/LilaPHP/routes.html#respuestas
+     */
     public static function reset(): void
     {
         self::$last = null;
@@ -30,6 +37,16 @@ class Response
 
     /**
      * Queues a header that will be attached to the response when it is sent.
+     *
+     * @param string $name Header name.
+     * @param string $value Header value.
+     *
+     * @example
+     * ```php
+     * Response::header('X-Robots-Tag', 'noindex');
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/routes.html#respuestas
      */
     public static function header(string $name, string $value): void
     {
@@ -42,7 +59,12 @@ class Response
     /**
      * Low level sender: discards pending output, writes status, headers and body, then halts.
      *
-     * @param array<string, string> $headers
+     * @param string $body Body.
+     * @param int $status HTTP status.
+     * @param array<string, string> $headers Extra headers, name => value.
+     * @return never
+     *
+     * @link https://seip25.github.io/LilaPHP/routes.html#respuestas
      */
     public static function send(string $body, int $status = 200, array $headers = []): never
     {
@@ -67,7 +89,17 @@ class Response
     /**
      * Sends a JSON response.
      *
-     * @param array<string, string> $headers
+     * @param mixed $data Any value json_encode() accepts.
+     * @param int $status HTTP status.
+     * @param array<string, string> $headers Extra headers, name => value.
+     * @return never
+     *
+     * @example
+     * ```php
+     * Response::json(['id' => $id], 201);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/routes.html#respuestas
      */
     public static function json(mixed $data, int $status = 200, array $headers = []): never
     {
@@ -88,6 +120,18 @@ class Response
 
     /**
      * Sends a standardized JSON error: `{status: "error", code, message, errors?}`.
+     *
+     * @param string $message Text for the user.
+     * @param int $status HTTP status.
+     * @param array|null $errors Errors by field.
+     * @return never
+     *
+     * @example
+     * ```php
+     * Response::error('Sin stock', 409);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/routes.html#respuestas
      */
     public static function error(string $message, int $status = 400, ?array $errors = null): never
     {
@@ -101,7 +145,17 @@ class Response
     /**
      * Sends an HTML response.
      *
-     * @param array<string, string> $headers
+     * @param string $html Fragment or page.
+     * @param int $status HTTP status.
+     * @param array<string, string> $headers Extra headers, name => value.
+     * @return never
+     *
+     * @example
+     * ```php
+     * Response::html('<p>Listo</p>');
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/routes.html#respuestas
      */
     public static function html(string $html, int $status = 200, array $headers = []): never
     {
@@ -110,6 +164,17 @@ class Response
 
     /**
      * Sends a plain text response.
+     *
+     * @param string $text Plain text.
+     * @param int $status HTTP status.
+     * @return never
+     *
+     * @example
+     * ```php
+     * Response::text('ok');
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/routes.html#respuestas
      */
     public static function text(string $text, int $status = 200): never
     {
@@ -118,6 +183,15 @@ class Response
 
     /**
      * Sends an empty 204 response.
+     *
+     * @return never
+     *
+     * @example
+     * ```php
+     * Response::noContent();
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/routes.html#respuestas
      */
     public static function noContent(): never
     {
@@ -129,6 +203,19 @@ class Response
      *
      * For Bluebird SPA requests (fetch) it answers 200 + `X-Bluebird-Redirect`, so the
      * client navigates without a full reload. An optional flash message is shown as a toast.
+     *
+     * @param string $url Path of the app or URL of the same host.
+     * @param int $status HTTP status.
+     * @param string|null $flash Toast shown on the next page.
+     * @param string $flashType success, info, warning or error.
+     * @return never
+     *
+     * @example
+     * ```php
+     * Response::redirect('/panel', flash: 'Guardado');
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/routes.html#respuestas
      */
     public static function redirect(string $url, int $status = 302, ?string $flash = null, string $flashType = 'success'): never
     {
@@ -150,6 +237,18 @@ class Response
 
     /**
      * Redirects to the previous page (same-origin Referer) or to a fallback.
+     *
+     * @param string $fallback Used when there is no previous page.
+     * @param string|null $flash Toast shown on the next page.
+     * @param string $flashType success, info, warning or error.
+     * @return never
+     *
+     * @example
+     * ```php
+     * Response::back(flash: 'Guardado');
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/routes.html#respuestas
      */
     public static function back(string $fallback = '/', ?string $flash = null, string $flashType = 'success'): never
     {
@@ -170,25 +269,52 @@ class Response
 
     /**
      * Only allows relative URLs or absolute URLs pointing to this app (prevents open redirects).
+     *
+     * @param string $url URL that may come from the user.
+     * @return string The same URL, or '/' when it leaves the app.
+     *
+     * @example
+     * ```php
+     * Response::safeUrl((string) input('next', '/'));
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/routes.html#respuestas
      */
     public static function safeUrl(string $url): string
     {
-        $url = str_replace(["\r", "\n"], '', $url);
-        if ($url === '' || (str_starts_with($url, '/') && !str_starts_with($url, '//') && !str_starts_with($url, '/\\'))) {
-            return $url === '' ? '/' : $url;
+        // Browsers drop control characters and read `\` as `/`: "/\t//evil.com" and "http://evil.com\@app.com" leave the site.
+        $url = trim((string) preg_replace('/[\x00-\x1F\x7F]+/', '', $url));
+        if ($url === '' || str_contains(substr($url, 0, strcspn($url, '?#')), '\\')) {
+            return '/';
+        }
+        if (str_starts_with($url, '/')) {
+            return str_starts_with($url, '//') ? '/' : $url;
         }
 
-        $host = parse_url($url, PHP_URL_HOST);
-        $appHost = parse_url(Config::$APP_URL, PHP_URL_HOST);
-        $reqHost = explode(':', (string) ($_SERVER['HTTP_HOST'] ?? ''))[0];
-        if ($host !== null && ($host === $appHost || $host === $reqHost)) {
-            return $url;
+        $parts = parse_url($url);
+        $host = strtolower((string) ($parts['host'] ?? ''));
+        if ($host === '' || !in_array(strtolower((string) ($parts['scheme'] ?? '')), ['http', 'https'], true)) {
+            return '/'; // javascript://app.com/%0aalert(1) has a valid host too
         }
-        return '/';
+        $appHost = strtolower((string) parse_url(Config::$APP_URL, PHP_URL_HOST));
+        $reqHost = strtolower((string) preg_replace('/:\d+$/', '', (string) ($_SERVER['HTTP_HOST'] ?? '')));
+        return $host === $appHost || $host === $reqHost ? $url : '/';
     }
 
     /**
      * Streams output produced by a callback (Server-Sent Events, large exports...).
+     *
+     * @param callable $callback Writes the output with echo.
+     * @param int $status HTTP status.
+     * @param string $contentType MIME type.
+     * @return never
+     *
+     * @example
+     * ```php
+     * Response::stream(function () { foreach (range(1, 5) as $i) { echo "{$i}\n"; flush(); } }, contentType: 'text/plain');
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/routes.html#respuestas
      */
     public static function stream(callable $callback, int $status = 200, string $contentType = 'text/plain; charset=utf-8'): never
     {
@@ -208,6 +334,18 @@ class Response
 
     /**
      * Sends a file from disk.
+     *
+     * @param string $filePath Absolute path. Check permissions before calling.
+     * @param string|null $downloadName Name seen by the user.
+     * @param bool $inline true = open in the browser, false = download.
+     * @return never
+     *
+     * @example
+     * ```php
+     * Response::file(storage_path('facturas/001.pdf'), 'factura-001.pdf', inline: true);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/routes.html#respuestas
      */
     public static function file(string $filePath, ?string $downloadName = null, bool $inline = false): never
     {
@@ -235,6 +373,8 @@ class Response
 
     /**
      * Applies CORS headers. Empty CORS_ALLOWED_ORIGINS = same-origin only (no header).
+     *
+     * @link https://seip25.github.io/LilaPHP/routes.html#cors
      */
     public static function applyCorsHeaders(): void
     {
@@ -267,6 +407,8 @@ class Response
 
     /**
      * Answers CORS preflight requests.
+     *
+     * @link https://seip25.github.io/LilaPHP/routes.html#cors
      */
     public static function handlePreflight(): void
     {
@@ -278,6 +420,8 @@ class Response
 
     /**
      * Disables browser/proxy caching for private responses.
+     *
+     * @link https://seip25.github.io/LilaPHP/routes.html#respuestas
      */
     public static function setPrivateCache(): void
     {
@@ -288,26 +432,50 @@ class Response
 
     /**
      * Throws HaltResponse without writing anything else (output already echoed).
+     *
+     * @return never
+     *
+     * @example
+     * ```php
+     * echo 'listo'; Response::halt();
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/routes.html#respuestas
      */
     public static function halt(): never
     {
         throw new HaltResponse();
     }
 
-    private static function discardOutput(): void
+    /**
+     * @internal Drops buffered output so a file or stream can be sent clean (also used by Upload::serve()).
+     *
+     * @link https://seip25.github.io/LilaPHP/routes.html#respuestas
+     */
+    public static function discardOutput(): void
     {
         while (ob_get_level() > self::$baseObLevel) {
             ob_end_clean();
         }
     }
 
-    /** @deprecated Kept for backward compatibility. */
+    /**
+     * @param string ...$allowedMethods Accepted verbs.
+     * @deprecated Kept for backward compatibility.
+     *
+     * @link https://seip25.github.io/LilaPHP/routes.html#respuestas
+     */
     public static function assertMethod(string ...$allowedMethods): void
     {
         Request::assertMethod(...$allowedMethods);
     }
 
-    /** @deprecated Use Request::getMethod(). */
+    /**
+     * @return string
+     * @deprecated Use Request::getMethod().
+     *
+     * @link https://seip25.github.io/LilaPHP/routes.html#respuestas
+     */
     public static function getMethod(): string
     {
         return Request::getMethod();

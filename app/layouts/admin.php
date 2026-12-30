@@ -17,18 +17,7 @@ $links = [
     <meta name="theme-color" content="#09090b">
     <?= $head ?>
     <link rel="icon" href="<?= asset('/favicon.ico') ?>">
-    <script>
-        try {
-            const t = localStorage.getItem('bluebird-theme');
-            if (t) {
-                document.documentElement.classList.toggle('dark', t === 'dark');
-                document.documentElement.dataset.theme = t;
-                const m = document.querySelector('meta[name="theme-color"]');
-                if (m) m.setAttribute('content', t === 'dark' ? '#09090b' : '#ffffff');
-            }
-        } catch (e) {}
-    </script>
-    <?= \Core\View::tailwind() ?>
+    <?= \Core\View::styles() ?>
 </head>
 <body <?= $bodyAttrs ?> class="app-body">
     <header class="app-header">

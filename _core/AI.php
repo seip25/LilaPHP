@@ -6,7 +6,7 @@ namespace Core;
 
 /**
  * Universal Multi-Provider AI & LLM Engine (`Core\AI`).
- * 
+ *
  * Provides unified, zero-dependency REST integration for leading AI providers:
  * - DeepSeek (DeepSeek-V4-Flash, DeepSeek-Chat, DeepSeek-Reasoner with auto-fallback)
  * - Google Gemini (Gemini 2.0 Flash, Gemini 2.0 Pro, Gemini 1.5 Flash/Pro)
@@ -14,8 +14,8 @@ namespace Core;
  * - Anthropic Claude (Claude 3.7 Sonnet, Claude 3.5 Sonnet, Claude 3.5 Haiku)
  * - Ollama / Local Models (Llama 3, Mistral, Qwen, DeepSeek-R1)
  * - Custom OpenAI-compatible endpoints (Groq, Together, OpenRouter, vLLM)
- * 
- * @package Core
+ *
+ * @link https://seip25.github.io/LilaPHP/reference.html#ia
  */
 class AI
 {
@@ -27,12 +27,18 @@ class AI
 
     /**
      * Sends a prompt to the configured default provider and returns the raw text response.
-     * 
+     *
      * @param string $prompt User prompt text
      * @param array<string, mixed> $options Custom options (provider, model, temperature, max_tokens, system, etc.)
      * @param string|null $apiKey Explicit API key override
      * @return string Generated text response
-     * @example $reply = AI::text("Explain quantum computing in one sentence.");
+     *
+     * @example
+     * ```php
+     * $reply = AI::text("Explain quantum computing in one sentence.");
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/reference.html#ia
      */
     public static function text(string $prompt, array $options = [], ?string $apiKey = null): string
     {
@@ -42,12 +48,18 @@ class AI
 
     /**
      * Sends a prompt and automatically parses the JSON response into a PHP array.
-     * 
+     *
      * @param string $prompt User prompt requesting structured JSON data
      * @param array<string, mixed> $options Custom options
      * @param string|null $apiKey Explicit API key override
      * @return array<string, mixed>|null Parsed JSON array or null on failure
-     * @example $data = AI::json("Generate a user profile with name, email, and age.");
+     *
+     * @example
+     * ```php
+     * $data = AI::json("Generate a user profile with name, email, and age.");
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/reference.html#ia
      */
     public static function json(string $prompt, array $options = [], ?string $apiKey = null): ?array
     {
@@ -66,11 +78,18 @@ class AI
 
     /**
      * Unified generation dispatcher across all supported AI providers.
-     * 
+     *
      * @param string|array $prompt String prompt or array of conversation messages `[['role' => 'user', 'content' => '...']]`
      * @param array<string, mixed> $options Provider-specific options
      * @param string|null $apiKey Explicit API key override
      * @return array<string, mixed> Standardized response: `['provider' => ..., 'model' => ..., 'text' => ..., 'usage' => [...], 'raw' => [...]]`
+     *
+     * @example
+     * ```php
+     * $res = AI::generate('Hola', ['provider' => 'anthropic', 'model' => 'claude-sonnet-5-6']);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/reference.html#ia
      */
     public static function generate(string|array $prompt, array $options = [], ?string $apiKey = null): array
     {
@@ -90,11 +109,18 @@ class AI
     /**
      * DeepSeek AI Integration (`https://api.deepseek.com/chat/completions`).
      * Features automatic model fallback (e.g. deepseek-v4-flash -> deepseek-chat).
-     * 
+     *
      * @param string|array $prompt String prompt or messages list
      * @param array<string, mixed> $options Model, temperature, max_tokens, system, json_mode
      * @param string|null $apiKey API key (defaults to DEEPSEEK_API_KEY / API_IA_KEY)
      * @return array<string, mixed>
+     *
+     * @example
+     * ```php
+     * AI::deepseek('Traducí al inglés: hola');
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/reference.html#ia
      */
     public static function deepseek(string|array $prompt, array $options = [], ?string $apiKey = null): array
     {
@@ -171,11 +197,18 @@ class AI
      * Google Gemini API Integration (`generativelanguage.googleapis.com`).
      * Supports Gemini 3.*, 3.7 Flash, Gemini 3.6 Flash, Gemini 3.5 Flash, Gemini 3.1 Pro,
      * Gemini 2.0 Flash/Pro with automated fallback.
-     * 
+     *
      * @param string|array $prompt String prompt or messages list
      * @param array<string, mixed> $options Model (gemini-3.7-flash, gemini-3.6-flash, gemini-3.5-flash, gemini-3.1-pro), fallback_model, temperature, system
      * @param string|null $apiKey API key (defaults to GEMINI_API_KEY / API_IA_KEY)
      * @return array<string, mixed>
+     *
+     * @example
+     * ```php
+     * AI::gemini('Resumí este texto: ...');
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/reference.html#ia
      */
     public static function gemini(string|array $prompt, array $options = [], ?string $apiKey = null): array
     {
@@ -217,14 +250,15 @@ class AI
         }
 
         $timeout = (int) ($options['timeout'] ?? 30);
-        $url = "https://generativelanguage.googleapis.com/v1beta/models/{$primaryModel}:generateContent?key={$key}";
-        $res = Http::post($url, $payload, ['Content-Type: application/json'], $timeout);
+        $headers = ['Content-Type: application/json', "x-goog-api-key: {$key}"]; // never in the URL: URLs end up in logs
+        $url = "https://generativelanguage.googleapis.com/v1beta/models/{$primaryModel}:generateContent";
+        $res = Http::post($url, $payload, $headers, $timeout);
 
         // Auto-fallback if primary model failed or returned 404 / 400
         if ($res['status'] !== 200 && $primaryModel !== $fallbackModel) {
             Logger::warning("Gemini primary model [{$primaryModel}] returned HTTP {$res['status']}, retrying with fallback [{$fallbackModel}]...");
-            $fallbackUrl = "https://generativelanguage.googleapis.com/v1beta/models/{$fallbackModel}:generateContent?key={$key}";
-            $res = Http::post($fallbackUrl, $payload, ['Content-Type: application/json'], $timeout);
+            $fallbackUrl = "https://generativelanguage.googleapis.com/v1beta/models/{$fallbackModel}:generateContent";
+            $res = Http::post($fallbackUrl, $payload, $headers, $timeout);
             $primaryModel = $fallbackModel;
         }
 
@@ -262,11 +296,18 @@ class AI
     /**
      * OpenAI API Integration (`https://api.openai.com/v1/chat/completions`).
      * Supports GPT-4o, GPT-4o-mini, o1, o3-mini.
-     * 
+     *
      * @param string|array $prompt String prompt or messages list
      * @param array<string, mixed> $options Model, temperature, max_tokens, system prompt, json_mode
      * @param string|null $apiKey API key (defaults to OPENAI_API_KEY / API_IA_KEY)
      * @return array<string, mixed>
+     *
+     * @example
+     * ```php
+     * AI::openai([['role' => 'user', 'content' => 'Hola']]);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/reference.html#ia
      */
     public static function openai(string|array $prompt, array $options = [], ?string $apiKey = null): array
     {
@@ -330,17 +371,25 @@ class AI
 
     /**
      * Anthropic Claude API Integration (`https://api.anthropic.com/v1/messages`).
-     * Supports Claude 3.7 Sonnet, Claude 3.5 Sonnet, Claude 3.5 Haiku.
-     * 
+     * Current models: claude-opus-5-6, claude-sonnet-5-6 (default), claude-haiku-5-5. They think before answering and
+     * that counts against `max_tokens` (default 4096). `temperature` is not sent: these models reject it.
+     *
      * @param string|array $prompt String prompt or messages list
-     * @param array<string, mixed> $options Model (claude-3-7-sonnet-latest, etc.), max_tokens
+     * @param array<string, mixed> $options model, max_tokens, system, timeout
      * @param string|null $apiKey API key (defaults to ANTHROPIC_API_KEY / API_IA_KEY)
      * @return array<string, mixed>
+     *
+     * @example
+     * ```php
+     * AI::anthropic('Hola', ['model' => 'claude-sonnet-5-6', 'max_tokens' => 1024]);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/reference.html#ia
      */
     public static function anthropic(string|array $prompt, array $options = [], ?string $apiKey = null): array
     {
         $key = self::resolveKey('anthropic', $apiKey);
-        $model = (string) ($options['model'] ?? 'claude-3-7-sonnet-latest');
+        $model = (string) ($options['model'] ?? 'claude-sonnet-5-6');
         $messages = [];
 
         if (is_string($prompt)) {
@@ -359,7 +408,7 @@ class AI
         $payload = [
             'model' => $model,
             'messages' => $messages,
-            'max_tokens' => (int) ($options['max_tokens'] ?? 1024),
+            'max_tokens' => (int) ($options['max_tokens'] ?? 4096),
         ];
 
         if (!empty($options['system'])) {
@@ -372,7 +421,7 @@ class AI
             'anthropic-version: 2023-06-01'
         ];
 
-        $timeout = (int) ($options['timeout'] ?? 30);
+        $timeout = (int) ($options['timeout'] ?? 60);
         $res = Http::post('https://api.anthropic.com/v1/messages', $payload, $headers, $timeout);
 
         if ($res['status'] !== 200) {
@@ -388,7 +437,9 @@ class AI
             ];
         }
 
-        $content = $res['json']['content'][0]['text'] ?? '';
+        // The answer can come after thinking blocks: join every text block instead of reading only the first one.
+        $blocks = array_filter((array) ($res['json']['content'] ?? []), static fn ($b): bool => is_array($b) && ($b['type'] ?? '') === 'text');
+        $content = implode('', array_column($blocks, 'text'));
         $usage = $res['json']['usage'] ?? [];
 
         return [
@@ -408,10 +459,17 @@ class AI
 
     /**
      * Local Ollama API Integration (`http://localhost:11434/api/chat`).
-     * 
+     *
      * @param string|array $prompt String prompt or messages list
      * @param array<string, mixed> $options Model (llama3, mistral, deepseek-r1, qwen), base_url
      * @return array<string, mixed>
+     *
+     * @example
+     * ```php
+     * AI::ollama('Hola', ['model' => 'llama3']);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/reference.html#ia
      */
     public static function ollama(string|array $prompt, array $options = []): array
     {
@@ -464,11 +522,18 @@ class AI
 
     /**
      * Custom OpenAI-compatible Provider (Groq, Together, OpenRouter, vLLM, etc.).
-     * 
-     * @param string|array $prompt
+     *
+     * @param string|array $prompt Prompt text, or a list of messages ['role' => 'user', 'content' => '...'].
      * @param array<string, mixed> $options Must include 'base_url' or 'endpoint'
-     * @param string|null $apiKey
+     * @param string|null $apiKey Overrides the key of .env for this call.
      * @return array<string, mixed>
+     *
+     * @example
+     * ```php
+     * AI::custom('Hola', ['endpoint' => 'https://mi-api.test/v1/chat/completions']);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/reference.html#ia
      */
     public static function custom(string|array $prompt, array $options = [], ?string $apiKey = null): array
     {
@@ -516,19 +581,26 @@ class AI
 
     /**
      * AI Rate Limiting Helper for public chat endpoints (per-minute & per-day).
-     * 
+     *
      * @param string $ip Client IP address
      * @param int $limitPerMinute Max queries allowed per minute (default: 6)
      * @param int $limitPerDay Max queries allowed per 24 hours (default: 30)
      * @return array<string, mixed> `['allowed' => bool, 'reason' => string|null, 'status' => int]`
+     *
+     * @example
+     * ```php
+     * $limit = AI::checkRateLimit(Request::ip(), 6, 30);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/reference.html#ia
      */
     public static function checkRateLimit(string $ip, int $limitPerMinute = 6, int $limitPerDay = 30): array
     {
         $minuteKey = "ai_limit:min:{$ip}:" . date('YmdHi');
         $dayKey = "ai_limit:day:{$ip}:" . date('Ymd');
 
-        $minCount = (int) Cache::get($minuteKey, 0);
-        if ($minCount >= $limitPerMinute) {
+        // Count first, then compare: reading and writing separately let parallel requests through.
+        if (Cache::increment($minuteKey, 65) > $limitPerMinute) {
             return [
                 'allowed' => false,
                 'status' => 429,
@@ -536,8 +608,7 @@ class AI
             ];
         }
 
-        $dayCount = (int) Cache::get($dayKey, 0);
-        if ($dayCount >= $limitPerDay) {
+        if (Cache::increment($dayKey, 86400) > $limitPerDay) {
             return [
                 'allowed' => false,
                 'status' => 429,
@@ -545,19 +616,24 @@ class AI
             ];
         }
 
-        // Increment counters
-        Cache::set($minuteKey, $minCount + 1, 65);
-        Cache::set($dayKey, $dayCount + 1, 86400);
+
 
         return ['allowed' => true, 'status' => 200, 'error' => null];
     }
 
     /**
      * Resolves API Key by provider hierarchy with generic fallback (`API_IA_KEY`).
-     * 
+     *
      * @param string $provider Provider name (deepseek, gemini, openai, anthropic)
      * @param string|null $explicitKey Explicit key passed to method call
      * @return string Resolved API key
+     *
+     * @example
+     * ```php
+     * $key = AI::resolveKey('anthropic');
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/reference.html#ia
      */
     public static function resolveKey(string $provider, ?string $explicitKey = null): string
     {
@@ -576,8 +652,8 @@ class AI
 
     /**
      * Converts a string or array into OpenAI/DeepSeek standard chat messages format.
-     * 
-     * @param string|array $prompt
+     *
+     * @param string|array $prompt Prompt text, or a list of messages ['role' => 'user', 'content' => '...'].
      * @param string|null $systemPrompt
      * @return array<int, array<string, string>>
      */

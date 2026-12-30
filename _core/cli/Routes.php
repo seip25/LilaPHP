@@ -8,9 +8,24 @@ use Core\Config;
 
 /**
  * `php cli.php routes` — prints the URL map of app/pages and app/routes.
+ *
+ * @link https://seip25.github.io/LilaPHP/cli.html#desarrollo
  */
 class Routes extends Command
 {
+    /**
+     * Runs `php cli.php routes`.
+     *
+     * @param array $args Arguments after the command name.
+     * @return int 0 when everything went well.
+     *
+     * @example
+     * ```php
+     * // php cli.php routes
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/cli.html#desarrollo
+     */
     public function run(array $args): int
     {
         $this->banner($this->t('Mapa de URLs', 'URL map'));
@@ -74,6 +89,12 @@ class Routes extends Command
         return 0;
     }
 
+    /**
+     * Verbs declared in a route file.
+     *
+     * @param string $code
+     * @return string
+     */
     private function methods(string $code): string
     {
         preg_match_all('/Request::(GET|POST|PUT|PATCH|DELETE|OPTIONS|HEAD|any|match)\s*\(/i', $code, $m);

@@ -26,7 +26,7 @@
 <h1>Páginas y acciones</h1>
 <p class="lead">Una página es un archivo PHP en <code>app/pages</code>: la ruta, la lógica, las acciones de los formularios y el HTML viven juntos.</p>
 
-<h2>Rutas por archivo</h2>
+<h2 id="rutas-por-archivo">Rutas por archivo</h2>
 <table>
   <tr><th>Archivo</th><th>URL</th></tr>
   <tr><td><code>app/pages/index.php</code></td><td><code>/</code></td></tr>
@@ -44,7 +44,7 @@
   <li>Los parámetros están como variables (<code>$id</code>) y con <code>param('id')</code>. Siempre son strings: casteá con <code>(int)</code>.</li>
 </ul>
 
-<h2>Anatomía de una página</h2>
+<h2 id="anatomia">Anatomía de una página</h2>
 <div class="code" data-lang="php" data-title="app/pages/productos/[id].php"><textarea>
 <?php
 use Core\UI;
@@ -79,7 +79,7 @@ action('guardar', function () use ($producto) {
 
 <div class="callout"><strong>Escapá siempre</strong><p>Usá <code>&lt;?= e($valor) ?&gt;</code> para cualquier dato que venga del usuario o de la base. Los componentes <code>UI::*</code> ya escapan sus textos.</p></div>
 
-<h2>page(): metadatos y opciones</h2>
+<h2 id="page">page(): metadatos y opciones</h2>
 <table>
   <tr><th>Clave</th><th>Ejemplo</th><th>Efecto</th></tr>
   <tr><td><code>title</code></td><td><code>'Precios · Mi app'</code></td><td><code>&lt;title&gt;</code>, se actualiza al navegar</td></tr>
@@ -91,15 +91,15 @@ action('guardar', function () use ($producto) {
   <tr><td><code>middleware</code></td><td><code>[Middleware\Auth::class]</code></td><td>Se ejecutan al llamar <code>page()</code></td></tr>
   <tr><td><code>desktop</code></td><td><code>false</code> | <code>'only'</code></td><td>Controla si la página se ve en modo escritorio o solo en escritorio</td></tr>
   <tr><td><code>cache</code></td><td><code>300</code></td><td>Cachea el HTML final N segundos (solo GET, nunca en dev)</td></tr>
-  <tr><td><code>userKey</code></td><td><code>Auth::id()</code></td><td>Separa la caché por usuario</td></tr>
+  <tr><td><code>userKey</code></td><td><code>Auth::id()</code></td><td>Quién comparte cada copia de la caché. Por defecto, una por usuario con sesión; <code>''</code> = la misma para todos</td></tr>
   <tr><td><code>head</code></td><td>HTML</td><td>Tags extra en el <code>&lt;head&gt;</code></td></tr>
   <tr><td>cualquier otra</td><td><code>'menu' => 'ventas'</code></td><td>Disponible en el layout como <code>$meta['menu']</code></td></tr>
 </table>
 
-<h3>Caché de páginas</h3>
-<p>Con <code>'cache' => 300</code> se guarda el HTML completo. El token CSRF y los toasts se inyectan en cada request, así que los formularios siguen funcionando y no se filtran datos entre usuarios. Si el contenido depende del usuario (por ejemplo el header muestra su nombre), agregá <code>'userKey' => (string) (Auth::id() ?? 'guest')</code>.</p>
+<h3 id="cache-paginas">Caché de páginas</h3>
+<p>Con <code>'cache' => 300</code> se guarda el HTML completo. El token CSRF y los toasts se inyectan en cada request, así que los formularios siguen funcionando y no se filtran datos entre usuarios. Los visitantes comparten una copia y cada usuario con sesión tiene la suya. Si la página es igual para todos, <code>'userKey' => ''</code> usa una sola.</p>
 
-<h2>action(): acciones de servidor</h2>
+<h2 id="action">action(): acciones de servidor</h2>
 <p>Una acción se ejecuta cuando llega un <code>POST</code> a la misma URL con su nombre (header <code>X-Bluebird-Action</code> que manda el cliente, o el campo oculto <code>_action</code> para formularios sin JavaScript). El token CSRF se valida automáticamente antes.</p>
 <div class="code" data-lang="php"><textarea>
 action('eliminar', function (array $input) {      // $input = todo el input (JSON, POST, query)
@@ -120,7 +120,7 @@ action('eliminar', function (array $input) {      // $input = todo el input (JSO
 
 <p>Un <code>&lt;form method="post"&gt;</code> común sin <code>_action</code> ejecuta la acción llamada <code>default</code>.</p>
 
-<h2>Validación</h2>
+<h2 id="validacion">Validación</h2>
 <div class="code" data-lang="php"><textarea>
 action('registrar', function () {
     $data = validate([
@@ -135,7 +135,7 @@ action('registrar', function () {
 </textarea></div>
 <p><code>validate()</code> llama a <code>fail()</code> si algo no pasa. Reglas disponibles en <a href="database.html#validacion">Validación</a>.</p>
 
-<h3>Errores sin JavaScript</h3>
+<h3 id="errores-sin-js">Errores sin JavaScript</h3>
 <p>Los componentes <code>UI::input()</code> ya muestran el valor anterior y el error. A mano:</p>
 <div class="code" data-lang="php"><textarea>
 <input name="email" value="<?= e(old('email')) ?>" class="...">
@@ -143,7 +143,7 @@ action('registrar', function () {
 </textarea></div>
 <p>Bluebird usa el mismo <code>data-bb-error-for</code> para pintar los errores que vienen por fetch, así que el HTML es uno solo para los dos casos.</p>
 
-<h2>Layouts</h2>
+<h2 id="layouts">Layouts</h2>
 <p>Un layout recibe tres variables obligatorias: <code>$head</code> (title, meta, canonical, JSON-LD, CSRF), <code>$bodyAttrs</code> (<code>data-layout="..."</code>) y <code>$outlet</code> (la página).</p>
 <div class="code" data-lang="php" data-title="app/ui/layouts/app.php (o app/layouts/app.php)"><textarea>
 <!DOCTYPE html>
@@ -152,7 +152,7 @@ action('registrar', function () {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <?= $head ?>
-    <?= \Core\View::tailwind() ?>
+    <?= \Core\View::styles() ?>
 </head>
 <body <?= $bodyAttrs ?> class="min-h-screen">
     <?= component('header') ?>
@@ -165,7 +165,7 @@ action('registrar', function () {
 </textarea></div>
 <p>Todo lo que está fuera de <code>$outlet</code> (header, menú, scripts) queda montado al navegar entre páginas del mismo layout. Cuando cambia el layout (por ejemplo de <code>/login</code> a <code>/panel</code>) se reemplaza el <code>&lt;body&gt;</code> completo, igual sin recargar. También tenés <code>$meta</code>, <code>$title</code>, <code>$layout</code> y <code>$content</code> (la página sin envolver).</p>
 
-<h2>Componentes propios</h2>
+<h2 id="componentes">Componentes propios</h2>
 <div class="code" data-lang="php" data-title="app/ui/components/precio.php (o app/components/precio.php)"><textarea>
 <?php /** @var float $monto @var string $moneda */ ?>
 <span class="font-mono"><?= e($moneda ?? 'UYU') ?> <?= number_format((float) $monto, 2, ',', '.') ?></span>
@@ -179,13 +179,13 @@ action('registrar', function () {
 <?php }) ?>
 </textarea></div>
 
-<h2>Errores</h2>
+<h2 id="errores">Errores</h2>
 <ul>
   <li><code>abort(404)</code>, <code>abort(403, 'Sin permiso')</code>: corta la página y muestra <code>app/pages/_404.php</code> o <code>_error.php</code> (variables <code>$status</code> y <code>$message</code>). En una API o un fetch responde JSON.</li>
   <li>Excepciones no capturadas: en desarrollo ves una página con el código y el stack trace; en producción un 500 genérico y el detalle en <code>storage/logs/AAAA-MM-DD/error.log</code>.</li>
 </ul>
 
-<h2>Responder sin layout</h2>
+<h2 id="sin-layout">Responder sin layout</h2>
 <div class="code" data-lang="php" data-title="app/pages/exportar.php"><textarea>
 <?php
 page(['middleware' => [Middleware\Auth::class]]);

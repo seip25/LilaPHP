@@ -4,10 +4,10 @@ namespace Core;
 
 /**
  * High-Performance Event Emitter & Listener Suite.
- * 
+ *
  * Provides static in-memory & Redis Pub/Sub event dispatching with APCu RAM fallback.
- * 
- * @package Core
+ *
+ * @link https://seip25.github.io/LilaPHP/reference.html#logs-eventos
  */
 class Event
 {
@@ -15,11 +15,16 @@ class Event
 
     /**
      * Registers an event listener callback.
-     * 
+     *
      * @param string $event Event identifier name (e.g. 'user.created')
      * @param callable $listener Callback handler
-     * @return void
-     * @example \Core\Event::listen('user.created', function($user) { ... });
+     *
+     * @example
+     * ```php
+     * \Core\Event::listen('user.created', function($user) { ... });
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/reference.html#logs-eventos
      */
     public static function listen(string $event, callable $listener): void
     {
@@ -28,11 +33,16 @@ class Event
 
     /**
      * Dispatches an event locally and broadcasts via Redis if connected.
-     * 
+     *
      * @param string $event Event identifier name
      * @param mixed $payload Data payload passed to listeners
-     * @return void
-     * @example \Core\Event::dispatch('user.created', ['id' => 42, 'email' => 'user@example.com']);
+     *
+     * @example
+     * ```php
+     * \Core\Event::dispatch('user.created', ['id' => 42, 'email' => 'user@example.com']);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/reference.html#logs-eventos
      */
     public static function dispatch(string $event, mixed $payload = null): void
     {

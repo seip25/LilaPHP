@@ -12,7 +12,7 @@ use Core\Cache;
  * writing live progress snapshots into Redis every ~500ms for real-time
  * dashboard synchronization. Calculates P50/P95/P99 latency percentiles.
  *
- * @package Cli
+ * @link https://seip25.github.io/LilaPHP/cli.html#segundo-plano
  */
 class Benchmark extends Command
 {
@@ -26,6 +26,13 @@ class Benchmark extends Command
      *
      * @param array $args CLI arguments (--url, --concurrency, --duration, --id)
      * @return int Exit code
+     *
+     * @example
+     * ```php
+     * // php cli.php benchmark --duration=10
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/cli.html#segundo-plano
      */
     public function run(array $args): int
     {
@@ -105,6 +112,7 @@ class Benchmark extends Command
      * Runs the curl_multi benchmark loop with live Redis progress reporting.
      *
      * @param string $targetUrl Fully resolved target URL
+     * @param string $displayUrl
      * @param int $concurrency Number of concurrent connections
      * @param int $duration Test duration in seconds
      * @param string $benchId Unique benchmark identifier
@@ -170,7 +178,7 @@ class Benchmark extends Command
                     }
 
                     curl_multi_remove_handle($mh, $ch);
-                    curl_close($ch);
+
                     unset($handles[$key]);
 
                     if (!$stopped && microtime(true) < $endTime) {
@@ -219,7 +227,7 @@ class Benchmark extends Command
 
         foreach ($handles as $data) {
             curl_multi_remove_handle($mh, $data['handle']);
-            curl_close($data['handle']);
+
         }
         curl_multi_close($mh);
 
@@ -357,7 +365,6 @@ class Benchmark extends Command
      * @param string $benchId Benchmark identifier
      * @param array $snapshot Snapshot data array
      * @param int $ttl Time to live in seconds (0 = no expiry)
-     * @return void
      */
     private function writeSnapshot(string $benchId, array $snapshot, int $ttl = 60): void
     {
@@ -393,7 +400,6 @@ class Benchmark extends Command
      * Prints a single-line progress update to the terminal.
      *
      * @param array $snapshot Current benchmark snapshot
-     * @return void
      */
     private function printProgress(array $snapshot): void
     {
@@ -409,7 +415,6 @@ class Benchmark extends Command
      * Prints the final benchmark results summary to the terminal.
      *
      * @param array $snapshot Final benchmark snapshot
-     * @return void
      */
     private function printFinalResults(array $snapshot): void
     {

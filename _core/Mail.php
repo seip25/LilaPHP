@@ -9,12 +9,19 @@ namespace Core;
  *
  *   Mail::send('user@example.com', 'Bienvenido', '<h1>Hola!</h1>');
  *   Mail::template('user@example.com', 'Recuperar clave', 'reset', ['link' => $url]);
+ *
+ * @link https://seip25.github.io/LilaPHP/reference.html#mail
  */
 class Mail
 {
     /** @var array<int, array<string, mixed>> Recorded messages when driver is `memory`. */
     public static array $sent = [];
 
+    /**
+     * Forgets the messages recorded by the `memory` driver (tests).
+     *
+     * @link https://seip25.github.io/LilaPHP/reference.html#mail
+     */
     public static function clearSent(): void
     {
         self::$sent = [];
@@ -28,8 +35,20 @@ class Mail
      *   replyTo (string), cc (string|array), bcc (string|array), driver (string),
      *   attachments (array<int, array{path?:string, content?:string, name?:string, mime?:string}>)
      *
-     * @param string|array<int, string> $to
-     * @param array<string, mixed> $options
+     * @param string|array<int, string> $to One address or several.
+     * @param string $subject Subject.
+     * @param string $body HTML of the message.
+     * @param array<string, mixed> $options See send().
+     * @return bool True when it was accepted by the driver.
+     *
+     * @example
+     * ```php
+     * Mail::send('cliente@ejemplo.com', 'Tu comprobante', '<p>Gracias por tu compra</p>', [
+     *     'attachments' => [['path' => storage_path('facturas/001.pdf'), 'name' => 'factura-001.pdf']],
+     * ]);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/reference.html#mail
      */
     public static function send(string|array $to, string $subject, string $body, array $options = []): bool
     {
@@ -100,9 +119,19 @@ class Mail
     /**
      * Renders a PHP email template (`app/views/emails/{name}.php` or `app/components/{name}.php`) and sends it.
      *
-     * @param string|array<int, string> $to
-     * @param array<string, mixed> $data
-     * @param array<string, mixed> $options
+     * @param string|array<int, string> $to One address or several.
+     * @param string $subject Subject.
+     * @param string $template Name of the PHP template.
+     * @param array<string, mixed> $data Variables of the template.
+     * @param array<string, mixed> $options See send().
+     * @return bool True when it was accepted by the driver.
+     *
+     * @example
+     * ```php
+     * Mail::template($user['email'], 'Restablecer contraseña', 'reset', ['link' => $url]);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/reference.html#mail
      */
     public static function template(string|array $to, string $subject, string $template, array $data = [], array $options = []): bool
     {
@@ -133,6 +162,7 @@ class Mail
 
     /**
      * @param array<string, mixed> $msg
+     * @return bool
      */
     private static function sendSmtp(array $msg): bool
     {
@@ -197,7 +227,9 @@ class Mail
 
     /**
      * @param resource $socket
+     * @param string $cmd
      * @param array<int, int> $expected
+     * @return string
      */
     private static function command($socket, string $cmd, array $expected): string
     {
@@ -208,6 +240,7 @@ class Mail
     /**
      * @param resource $socket
      * @param array<int, int> $expected
+     * @return string
      */
     private static function expect($socket, array $expected): string
     {
@@ -228,6 +261,7 @@ class Mail
 
     /**
      * @param array<string, mixed> $msg
+     * @return string
      */
     private static function buildMimeMessage(array $msg): string
     {
@@ -274,6 +308,14 @@ class Mail
         return $out . "--{$mixed}--\r\n";
     }
 
+    /**
+     * HTML and plain text parts of the message.
+     *
+     * @param string $body
+     * @param string $text
+     * @param bool $isHtml
+     * @return string
+     */
     private static function buildBodyPart(string $body, string $text, bool $isHtml): string
     {
         if (!$isHtml) {
@@ -312,11 +354,23 @@ class Mail
         return array_values(array_unique($valid));
     }
 
+    /**
+     * Removes line breaks, so nobody can inject headers.
+     *
+     * @param string $value
+     * @return string
+     */
     private static function sanitizeHeader(string $value): string
     {
         return trim(str_replace(["\r", "\n", "\0"], '', $value));
     }
 
+    /**
+     * Encodes non-ASCII text for a header.
+     *
+     * @param string $value
+     * @return string
+     */
     private static function encodeHeader(string $value): string
     {
         if (preg_match('/[^\x20-\x7E]/', $value) === 1) {
@@ -325,6 +379,13 @@ class Mail
         return $value;
     }
 
+    /**
+     * `Name <address>` for a header.
+     *
+     * @param string $email
+     * @param string $name
+     * @return string
+     */
     private static function formatAddress(string $email, string $name): string
     {
         if ($name === '') {

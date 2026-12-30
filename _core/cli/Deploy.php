@@ -20,6 +20,8 @@ use Core\Config;
  *
  * Without root (or with --dry-run) it only writes the files to deploy/ and prints the commands.
  * Each app is an independent service: deploying, restarting or removing one never touches the others.
+ *
+ * @link https://seip25.github.io/LilaPHP/deploy.html#deploy-setup
  */
 class Deploy extends Command
 {
@@ -30,6 +32,19 @@ class Deploy extends Command
     /** @var array<int, string> */
     private array $failed = [];
 
+    /**
+     * Runs `php cli.php deploy:setup`.
+     *
+     * @param array $args Arguments after the command name.
+     * @return int 0 when everything went well.
+     *
+     * @example
+     * ```php
+     * // php cli.php deploy:setup
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/deploy.html#deploy-setup
+     */
     public function run(array $args): int
     {
         $this->assumeYes = $this->hasFlag($args, 'yes', 'y');
@@ -347,6 +362,15 @@ class Deploy extends Command
     // Templates
     // ----------------------------------------------------------------------
 
+    /**
+     * Caddyfile of the FrankenPHP runtime.
+     *
+     * @param string $project
+     * @param int $port
+     * @param int $threads
+     * @param bool $workerMode
+     * @return string
+     */
     private function caddyfile(string $project, int $port, int $threads, bool $workerMode): string
     {
         $worker = $workerMode
@@ -373,6 +397,18 @@ class Deploy extends Command
 CADDY;
     }
 
+    /**
+     * systemd unit of the app.
+     *
+     * @param string $service
+     * @param string $project
+     * @param string $user
+     * @param string $runtime
+     * @param string $franken
+     * @param int $port
+     * @param int $threads
+     * @return string
+     */
     private function serviceUnit(string $service, string $project, string $user, string $runtime, string $franken, int $port, int $threads): string
     {
         $group = $this->primaryGroup($user);
@@ -414,6 +450,9 @@ UNIT;
     // ----------------------------------------------------------------------
 
     /**
+     * @param string $project
+     * @param string $user
+     * @param bool $isFpm
      * @return array<int, string>
      */
     private function permissionSteps(string $project, string $user, bool $isFpm): array
@@ -486,6 +525,9 @@ UNIT;
 
     /**
      * Prints and runs a command (or only prints it in dry-run mode). Returns the exit code.
+     *
+     * @param string $cmd
+     * @return int
      */
     private function runStep(string $cmd): int
     {
@@ -505,6 +547,8 @@ UNIT;
 
     /**
      * Same PHP as the CLI that runs the setup: its extensions are already the ones the app uses.
+     *
+     * @return string
      */
     private function fpmVersion(): string
     {
@@ -514,7 +558,10 @@ UNIT;
     /**
      * PHP-FPM, unless this app is already installed with another runtime.
      *
+     * @param string $service
      * @param array<int, string> $available
+     * @param bool $hasFranken
+     * @return string
      */
     private function defaultRuntime(string $service, array $available, bool $hasFranken): string
     {
@@ -525,11 +572,21 @@ UNIT;
         return in_array('php-fpm', $available, true) ? 'php-fpm' : ($hasFranken ? 'frankenphp' : 'php');
     }
 
+    /**
+     * Memory of the server, in MB.
+     *
+     * @return int
+     */
     private function ramMb(): int
     {
         return preg_match('/^MemTotal:\s+(\d+)/m', (string) @file_get_contents('/proc/meminfo'), $m) === 1 ? intdiv((int) $m[1], 1024) : 0;
     }
 
+    /**
+     * First free port.
+     *
+     * @return int
+     */
     private function suggestPort(): int
     {
         if (Config::$PORT !== 8000 && Config::$PORT > 0) {
@@ -543,6 +600,11 @@ UNIT;
         return 3000;
     }
 
+    /**
+     * Linux user suggested for the app.
+     *
+     * @return string
+     */
     private function defaultUser(): string
     {
         $sudoUser = (string) (getenv('SUDO_USER') ?: '');
@@ -558,11 +620,23 @@ UNIT;
         return 'www-data';
     }
 
+    /**
+     * True when the Linux user exists.
+     *
+     * @param string $user
+     * @return bool
+     */
     private function userExists(string $user): bool
     {
         return function_exists('posix_getpwnam') ? posix_getpwnam($user) !== false : true;
     }
 
+    /**
+     * Main group of a Linux user.
+     *
+     * @param string $user
+     * @return string
+     */
     private function primaryGroup(string $user): string
     {
         if (function_exists('posix_getpwnam') && ($pw = posix_getpwnam($user)) !== false && function_exists('posix_getgrgid')) {
@@ -571,6 +645,12 @@ UNIT;
         return $user;
     }
 
+    /**
+     * Name for services: lower case letters, numbers and dashes.
+     *
+     * @param string $value
+     * @return string
+     */
     private function slug(string $value): string
     {
         $slug = strtolower(trim((string) preg_replace('/[^a-z0-9]+/i', '-', $value), '-'));

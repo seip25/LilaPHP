@@ -13,9 +13,24 @@ use Core\Config;
  * declare `'robots' => 'noindex'`, `middleware` or the admin layout.
  * Dynamic URLs: create `app/sitemap.php` returning an array of paths, e.g.
  *   return array_map(fn ($p) => '/blog/' . $p['slug'], DB::fetchAll('SELECT slug FROM posts'));
+ *
+ * @link https://seip25.github.io/LilaPHP/cli.html#produccion
  */
 class Sitemap extends Command
 {
+    /**
+     * Runs `php cli.php sitemap`.
+     *
+     * @param array $args Arguments after the command name.
+     * @return int 0 when everything went well.
+     *
+     * @example
+     * ```php
+     * // php cli.php sitemap
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/cli.html#produccion
+     */
     public function run(array $args): int
     {
         $base = rtrim(Config::$APP_URL, '/');
@@ -50,6 +65,8 @@ class Sitemap extends Command
      * Indexable static page paths.
      *
      * @return array<int, string>
+     *
+     * @link https://seip25.github.io/LilaPHP/cli.html#produccion
      */
     public static function publicPages(): array
     {

@@ -13,9 +13,24 @@ use Core\Security;
  * `php cli.php admin:create [--no-2fa] [--yes]`
  *
  * Interactive CLI to create an admin user and enroll/verify TOTP 2FA immediately.
+ *
+ * @link https://seip25.github.io/LilaPHP/security.html#admin-panel
  */
 class AdminCreate extends Command
 {
+    /**
+     * Runs `php cli.php admin:create`.
+     *
+     * @param array $args Arguments after the command name.
+     * @return int 0 when everything went well.
+     *
+     * @example
+     * ```php
+     * // php cli.php admin:create
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/security.html#admin-panel
+     */
     public function run(array $args): int
     {
         $this->assumeYes = $this->hasFlag($args, 'yes', 'y');

@@ -10,6 +10,8 @@ namespace Core;
  * Compiles `<x-button>`, `<x-card>`, `<x-form>`, `<x-input>`, `<x-react>`, or custom
  * `app/components/*.php` tags into cached PHP files under `storage/cache/views/`.
  * Plain PHP templates without `<x-` tags bypass compilation with zero overhead.
+ *
+ * @link https://seip25.github.io/LilaPHP/components.html#como-funciona
  */
 class Template
 {
@@ -18,6 +20,11 @@ class Template
     /** @var array<int, array{name: string, props: array<string, mixed>}> */
     private static array $stack = [];
 
+    /**
+     * Clears the per-request state (called by App on every request).
+     *
+     * @link https://seip25.github.io/LilaPHP/components.html#como-funciona
+     */
     public static function reset(): void
     {
         self::$stack = [];
@@ -25,6 +32,11 @@ class Template
 
     /**
      * Returns the compiled PHP file path for `$file` (or `$file` directly when no `<x-` tags exist).
+     *
+     * @param string $file Page or component.
+     * @return string File to include: the compiled one, or the same file when it has no `<x-*>` tags.
+     *
+     * @link https://seip25.github.io/LilaPHP/components.html#como-funciona
      */
     public static function compileFile(string $file): string
     {
@@ -42,32 +54,67 @@ class Template
             return $cacheFile;
         }
 
-        if (!is_dir($dir) && !@mkdir($dir, 0775, true) && !is_dir($dir)) {
-            $dir = sys_get_temp_dir() . '/lilaphp-views';
-            @mkdir($dir, 0775, true);
-            $cacheFile = $dir . '/' . sha1($file . '|v' . self::CACHE_VERSION) . '.php';
-            if (is_file($cacheFile) && (@filemtime($cacheFile) ?: 0) >= $srcMtime) {
-                return $cacheFile;
-            }
-        }
-
         $compiled = self::compile($source);
-        $tmp = $cacheFile . '.' . bin2hex(random_bytes(4)) . '.tmp';
-        if (@file_put_contents($tmp, $compiled, LOCK_EX) !== false && @rename($tmp, $cacheFile)) {
+        @mkdir($dir, 0775, true);
+        if (self::writeCompiled($cacheFile, $compiled)) {
             return $cacheFile;
         }
-        @unlink($tmp);
 
-        // Fallback to system temp dir if storage/ is not writable
-        $fallbackDir = sys_get_temp_dir() . '/lilaphp-views';
-        @mkdir($fallbackDir, 0775, true);
-        $fallbackFile = $fallbackDir . '/' . sha1($file . '|v' . self::CACHE_VERSION) . '.php';
-        @file_put_contents($fallbackFile, $compiled, LOCK_EX);
+        // storage/ is not writable: use a private folder in the system temp dir.
+        $fallbackFile = self::tempDir() . '/' . basename($cacheFile);
+        self::writeCompiled($fallbackFile, $compiled);
         return $fallbackFile;
     }
 
     /**
+     * Writes the compiled file in one step, so no request reads half a file.
+     *
+     * @param string $target
+     * @param string $code
+     * @return bool
+     */
+    private static function writeCompiled(string $target, string $code): bool
+    {
+        $tmp = $target . '.' . bin2hex(random_bytes(4)) . '.tmp';
+        if (@file_put_contents($tmp, $code, LOCK_EX) !== false && @rename($tmp, $target)) {
+            return true;
+        }
+        @unlink($tmp);
+        return false;
+    }
+
+    /**
+     * The folder holds PHP that gets executed, so it must belong to this user: on a shared server anyone can
+     * create files in /tmp beforehand.
+     *
+     * @return string
+     */
+    private static function tempDir(): string
+    {
+        $uid = function_exists('posix_geteuid') ? posix_geteuid() : null;
+        $dir = sys_get_temp_dir() . '/lilaphp-views-' . substr(sha1(Config::$DIR_PROJECT . '|' . $uid), 0, 16);
+        if (!is_dir($dir)) {
+            @mkdir($dir, 0700);
+        }
+        clearstatcache(true, $dir);
+        if (!is_dir($dir) || is_link($dir) || ($uid !== null && (fileowner($dir) !== $uid || (fileperms($dir) & 0022) !== 0))) {
+            throw new \RuntimeException('storage/ is not writable and the temporary folder is not safe: ' . $dir);
+        }
+        return $dir;
+    }
+
+    /**
      * Compiles `<x-*>` tags in HTML segments while leaving PHP blocks and `<script>/<style>/<pre>/<code>` untouched.
+     *
+     * @param string $source PHP/HTML code.
+     * @return string
+     *
+     * @example
+     * ```php
+     * echo Template::compile('<x-button label="Ok" />');
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/components.html#como-funciona
      */
     public static function compile(string $source): string
     {
@@ -98,7 +145,10 @@ class Template
     /**
      * Starts capturing slot content for a paired `<x-name>...</x-name>` component.
      *
-     * @param array<string, mixed> $props
+     * @param string $name Component name, without `x-`.
+     * @param array<string, mixed> $props Attributes.
+     *
+     * @link https://seip25.github.io/LilaPHP/components.html#como-funciona
      */
     public static function open(string $name, array $props = []): void
     {
@@ -108,6 +158,11 @@ class Template
 
     /**
      * Closes the matching `<x-name>` component and renders it with the captured slot.
+     *
+     * @param string $name Component name.
+     * @return string
+     *
+     * @link https://seip25.github.io/LilaPHP/components.html#como-funciona
      */
     public static function close(string $name): string
     {
@@ -125,7 +180,17 @@ class Template
     /**
      * Renders a project component (`app/components/*.php`) or built-in `Core\UI` / `Core\Vite` component.
      *
-     * @param array<string, mixed> $props
+     * @param string $name Component name, without `x-`.
+     * @param array<string, mixed> $props Attributes.
+     * @param string $slot HTML between the tags.
+     * @return string
+     *
+     * @example
+     * ```php
+     * echo Template::render('badge', ['type' => 'success'], 'Activo');
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/components.html#como-funciona
      */
     public static function render(string $name, array $props = [], string $slot = ''): string
     {
@@ -198,6 +263,7 @@ class Template
             ),
             'icon' => UI::icon((string) ($props['name'] ?? self::slotText($slot)), $props),
             'qr' => UI::qr((string) ($props['value'] ?? self::slotText($slot)), $props),
+            'theme-switch' => UI::themeSwitch($props),
             'react' => self::renderReact($props),
             default => throw new \RuntimeException("Component `<x-{$name}>` not found in app/components/ or Core\\UI."),
         };
@@ -205,6 +271,10 @@ class Template
 
     /**
      * Deletes compiled view cache files.
+     *
+     * @return int Number of files removed.
+     *
+     * @link https://seip25.github.io/LilaPHP/components.html#como-funciona
      */
     public static function clearCache(): int
     {
@@ -227,6 +297,8 @@ class Template
 
     /**
      * @param array<string, mixed> $props
+     * @param string $slot
+     * @return string
      */
     private static function renderButton(array $props, string $slot): string
     {
@@ -240,13 +312,21 @@ class Template
         return UI::button($label, $opts);
     }
 
+    /**
+     * Slot as plain text, for components that escape their content.
+     *
+     * @param string $slot
+     * @return string
+     */
     private static function slotText(string $slot): string
     {
         return html_entity_decode(trim(strip_tags($slot)), ENT_QUOTES | ENT_HTML5, 'UTF-8');
     }
 
     /**
+     * @param string $kind
      * @param array<string, mixed> $props
+     * @return string
      */
     private static function renderField(string $kind, array $props): string
     {
@@ -264,6 +344,7 @@ class Template
 
     /**
      * @param array<string, mixed> $props
+     * @return string
      */
     private static function renderSelect(array $props): string
     {
@@ -277,6 +358,7 @@ class Template
 
     /**
      * @param array<string, mixed> $props
+     * @return string
      */
     private static function renderReact(array $props): string
     {
@@ -314,6 +396,12 @@ class Template
         return $opts;
     }
 
+    /**
+     * True when the project has its own component with that name.
+     *
+     * @param string $relative
+     * @return bool
+     */
     private static function hasProjectComponent(string $relative): bool
     {
         $safe = trim(str_replace('\\', '/', $relative), '/');
@@ -333,6 +421,10 @@ class Template
 
     /**
      * Compiles `<x-*>` tags inside a `T_INLINE_HTML` chunk, skipping `<script>`, `<style>`, `<pre>`, `<code>`.
+     *
+     * @param string $html
+     * @param string|null $skipTag
+     * @return string
      */
     private static function compileHtmlChunk(string $html, ?string &$skipTag): string
     {
@@ -396,6 +488,9 @@ class Template
      *   - `:prop="expr"` or `:prop='expr'` → `'prop' => (expr)`
      *   - `prop="value"` or `prop='value'` → `'prop' => 'value'`
      *   - `required` (bare boolean)        → `'required' => true`
+     *
+     * @param string $attrString
+     * @return string
      */
     private static function parseAttributes(string $attrString): string
     {

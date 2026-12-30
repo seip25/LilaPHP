@@ -1,0 +1,13 @@
+{
+  "name": "lilaphp",
+  "displayName": "LilaPHP",
+  "description": "Autocompletado y ayuda para los componentes <x-*> de LilaPHP, incluidos los tuyos.",
+  "version": "1.0.0",
+  "publisher": "seip25",
+  "license": "MIT",
+  "repository": { "type": "git", "url": "https://github.com/seip25/LilaPHP" },
+  "engines": { "vscode": "^1.89.0" },
+  "categories": ["Programming Languages"],
+  "activationEvents": ["onLanguage:php", "onLanguage:html"],
+  "main": "./extension.js"
+}

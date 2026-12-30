@@ -10,9 +10,24 @@ use Core\Config;
 /**
  * `php cli.php optimize`          compiles .env, clears caches, resets OPcache.
  * `php cli.php cache:clear [--expired]` clears caches (or only expired file entries).
+ *
+ * @link https://seip25.github.io/LilaPHP/cli.html#produccion
  */
 class Optimize extends Command
 {
+    /**
+     * Runs `php cli.php optimize`.
+     *
+     * @param array $args Arguments after the command name.
+     * @return int 0 when everything went well.
+     *
+     * @example
+     * ```php
+     * // php cli.php optimize
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/cli.html#produccion
+     */
     public function run(array $args): int
     {
         if ($this->hasFlag($args, 'expired')) {

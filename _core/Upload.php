@@ -6,11 +6,11 @@ namespace Core;
 
 /**
  * Secure High-Performance File Upload & Inspection Helper (`Core\Upload`).
- * 
+ *
  * Protects against MIME spoofing, PHP script injection (`<?php`), double extensions,
  * and oversized files while assigning cryptographically random filenames.
- * 
- * @package Core
+ *
+ * @link https://seip25.github.io/LilaPHP/reference.html#uploads
  */
 class Upload
 {
@@ -25,11 +25,23 @@ class Upload
         'application/pdf' => 'pdf'
     ];
 
+    /**
+     * Clears the per-request state (called by App on every request).
+     *
+     * @link https://seip25.github.io/LilaPHP/reference.html#uploads
+     */
     public static function reset(): void
     {
         self::$lastError = null;
     }
 
+    /**
+     * Reason of the last rejected file, or null.
+     *
+     * @return string|null
+     *
+     * @link https://seip25.github.io/LilaPHP/reference.html#uploads
+     */
     public static function lastError(): ?string
     {
         return self::$lastError;
@@ -37,12 +49,20 @@ class Upload
 
     /**
      * Safely processes and saves an uploaded file (`$_FILES['key']`).
-     * 
+     *
      * @param array $file $_FILES['input_name'] associative array
-     * @param string|null $destinationDir Absolute storage directory (defaults to `app/uploads/`)
+     * @param string|null $destinationDir Absolute storage directory (defaults to `storage/uploads/`)
      * @param array|null $allowedMimes Map of allowed MIME types => extension
      * @param int $maxSizeMax Max allowed bytes (default: 10MB)
      * @return string|false Saved filename or false on error/security failure
+     *
+     * @example
+     * ```php
+     * $name = Upload::save(Request::file('foto'), null, ['image/jpeg' => 'jpg', 'image/png' => 'png'], 2 * 1024 * 1024)
+     *     ?: fail(Upload::lastError() ?? 'Archivo no permitido');
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/reference.html#uploads
      */
     public static function save(
         array $file,
@@ -77,7 +97,6 @@ class Upload
             return false;
         }
         $realMime = finfo_file($finfo, $tmpPath);
-        finfo_close($finfo);
 
         $allowed = $allowedMimes ?? self::$defaultAllowedMimes;
         if (!isset($allowed[$realMime])) {
@@ -114,6 +133,18 @@ class Upload
 
     /**
      * Safely serves an uploaded file from storage (prevents path traversal and forces nosniff).
+     *
+     * @param string $filename Name returned by save().
+     * @param string|null $directory Folder. Default: storage/uploads/.
+     * @param bool $download true = always download.
+     * @return never
+     *
+     * @example
+     * ```php
+     * Upload::serve($row['file']); // después de chequear permisos
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/reference.html#uploads
      */
     public static function serve(string $filename, ?string $directory = null, bool $download = false): never
     {
@@ -127,9 +158,8 @@ class Upload
 
         $finfo = finfo_open(FILEINFO_MIME_TYPE);
         $mime = $finfo !== false ? (finfo_file($finfo, $path) ?: 'application/octet-stream') : 'application/octet-stream';
-        if ($finfo !== false) {
-            finfo_close($finfo);
-        }
+        // Only passive types open in the browser: an SVG or HTML file would run its scripts on this domain.
+        $inline = !$download && preg_match('#^(image/(jpeg|png|gif|webp|avif|bmp|x-icon|vnd\.microsoft\.icon)|application/pdf|text/plain|(audio|video)/.+)$#', $mime) === 1;
 
         Response::discardOutput();
         if (!headers_sent()) {
@@ -138,8 +168,7 @@ class Upload
             header('Content-Length: ' . (string) filesize($path));
             header('X-Content-Type-Options: nosniff');
             header('Cache-Control: private, max-age=3600');
-            $disposition = $download ? 'attachment' : 'inline';
-            header('Content-Disposition: ' . $disposition . '; filename="' . str_replace('"', '', $cleanName) . '"');
+            header('Content-Disposition: ' . ($inline ? 'inline' : 'attachment') . '; filename="' . preg_replace('/[\x00-\x1F"\\\\]/', '', $cleanName) . '"');
         }
 
         if (Request::getMethod() !== 'HEAD') {
@@ -151,10 +180,17 @@ class Upload
 
     /**
      * Deletes a previously uploaded file from the storage directory.
-     * 
+     *
      * @param string $filename Filename to delete
-     * @param string|null $directory Storage directory (defaults to `app/uploads/`)
+     * @param string|null $directory Storage directory (defaults to `storage/uploads/`)
      * @return bool
+     *
+     * @example
+     * ```php
+     * Upload::delete($row['file']);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/reference.html#uploads
      */
     public static function delete(string $filename, ?string $directory = null): bool
     {

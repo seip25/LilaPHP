@@ -34,7 +34,7 @@ return [
         assert_contains('Error', $badge);
     },
 
-    'UI emits semantic classes; material (default) and shadcn themes with per-theme palettes' => function (): void {
+    'UI emits semantic classes; lila (default), shadcn, material and bootstrap themes with per-theme palettes' => function (): void {
         $ta = UI::textarea('body', 'Contenido');
         assert_contains('textarea', $ta);
         assert_contains('min-h-24', $ta);
@@ -64,16 +64,19 @@ return [
         assert_true(!str_contains(UI::input('n', 'Nombre', ['float' => false]), 'field-float'));
         assert_true(!str_contains(Template::render('input', ['name' => 'n', 'label' => 'Nombre', 'float' => 'false']), 'field-float'));
 
-        $prev = [Config::get('UI_THEME'), Config::get('UI_ACCENT')];
+        $prev = [Config::get('UI_THEME'), Config::get('UI_ACCENT'), Config::get('UI_FRAMEWORK')];
         try {
+            Config::set('UI_FRAMEWORK', '');
             $cases = [
-                [null, null, 'material', 'indigo'],         // new projects: material + classic Indigo/Pink
+                [null, null, 'lila', 'blue'],               // new projects
+                ['lila', 'violet', 'lila', 'violet'],
                 ['material', 'teal', 'material', 'teal'],
                 ['material', 'pink', 'material', 'indigo'], // shadcn-only accent → theme default
                 ['shadcn', null, 'shadcn', 'black'],
                 ['shadcn', 'blue', 'shadcn', 'blue'],
                 [null, 'blue', 'shadcn', 'blue'],           // 2.4 .env (only UI_ACCENT) stays on shadcn
-                ['nope', null, 'material', 'indigo'],
+                ['nope', null, 'lila', 'blue'],
+                ['bootstrap', 'teal', 'bootstrap', 'default'],
             ];
             foreach ($cases as [$theme, $accent, $expTheme, $expAccent]) {
                 Config::set('UI_THEME', $theme ?? '');
@@ -82,6 +85,30 @@ return [
                 assert_eq($expTheme, View::themeName(), $ctx);
                 assert_eq($expAccent, View::accent(), $ctx);
             }
+
+            assert_eq(['bootstrap', 'material', 'teal'], Config::resolveTheme('material', 'teal', 'bootstrap'));
+            assert_eq(['bootstrap', 'material', 'indigo'], Config::resolveTheme('lila', 'blue', 'bootstrap'), 'lila needs Tailwind');
+            assert_eq(['tailwind', 'lila', 'blue'], Config::resolveTheme('bootstrap', '', 'tailwind'));
+            assert_eq(['tailwind', 'material', 'indigo'], Config::resolveTheme('material'), '2.6 projects stay on Tailwind');
+
+            Config::set('UI_THEME', 'lila');
+            $lila = View::styles();
+            assert_contains('data-bs-theme', str_replace('dataset.bsTheme', 'data-bs-theme', $lila));
+            assert_contains('--radius-xl: 0', $lila);
+            assert_eq($lila, View::tailwind(), 'tailwind() stays as an alias');
+
+            Config::set('UI_THEME', 'bootstrap');
+            $bs = View::styles();
+            assert_contains('bootstrap@5.3.3/dist/css/bootstrap.min.css" integrity="sha384-', $bs);
+            assert_true(!str_contains($bs, 'tailwind.js') && !str_contains($bs, 'mdl-bootstrap'));
+            assert_contains('form-control', UI::input('n', 'Nombre'));
+            assert_true(!str_contains(UI::input('n', 'Nombre'), 'field-float'));
+            assert_contains('form-select', UI::select('r', 'Rol', ['a' => 'A']));
+            Config::set('UI_FRAMEWORK', 'bootstrap');
+            Config::set('UI_THEME', 'material');
+            assert_contains('mdl-bootstrap.min.css', View::styles());
+            assert_true(!str_contains(View::bootstrapCss(), '@layer'));
+            Config::set('UI_FRAMEWORK', '');
 
             Config::set('UI_THEME', 'material');
             Config::set('UI_ACCENT', '');
@@ -97,14 +124,50 @@ return [
             assert_contains('--lila-bg:', $sh);
             assert_contains('background-color: var(--lila-accent);', $sh);
             assert_true(!str_contains($sh, '--mdl-primary'));
-            assert_true(!str_contains($sh, 'fonts.googleapis.com'));
+            assert_contains('family=Inter', $sh);
+            Config::set('UI_FONT_CDN', 'false');
+            assert_true(!str_contains(View::styles(), 'fonts.googleapis.com'));
         } finally {
             Config::set('UI_THEME', $prev[0] ?? '');
             Config::set('UI_ACCENT', $prev[1] ?? '');
+            Config::set('UI_FRAMEWORK', $prev[2] ?? '');
+            Config::set('UI_FONT_CDN', 'true');
         }
 
-        assert_true(is_file(dirname(__DIR__) . '/_core/assets/themes/material.css'));
-        assert_true(is_file(dirname(__DIR__) . '/_core/assets/themes/shadcn.css'));
+        // Every theme styles the same class names, so pages do not change with the theme.
+        $dir = dirname(__DIR__) . '/_core/assets/themes/';
+        foreach (['lila', 'shadcn', 'material', 'bootstrap'] as $theme) {
+            $css = (string) file_get_contents($dir . $theme . '.css');
+            foreach (['app-header', 'app-nav-link', 'btn-soft-danger', 'stat-value', 'tab-trigger', 'empty-state', 'chip', 'qr-box', 'auth-card', 'page-title', 'muted', 'hero-title', 'gradient-text', 'carousel-nav', 'modal-title', 'drawer'] as $class) {
+                assert_contains('.' . $class, $css, "{$theme}.css has no .{$class}");
+            }
+        }
+    },
+
+    'x-theme-switch only exists in development and its cookie expires when .env changes' => function (): void {
+        $prev = [Config::get('APP_ENV'), Config::get('UI_THEME'), Config::get('UI_ACCENT'), Config::get('UI_FRAMEWORK')];
+        try {
+            Config::set('APP_ENV', 'development');
+            Config::set('UI_FRAMEWORK', 'tailwind');
+            Config::set('UI_THEME', 'lila');
+            Config::set('UI_ACCENT', 'blue');
+            assert_contains('value="shadcn|black|tailwind"', Template::render('theme-switch', []));
+            $_COOKIE[View::THEME_COOKIE] = 'material|teal|bootstrap|tailwind-lila-blue';
+            assert_eq(['bootstrap', 'material', 'teal'], [View::framework(), View::themeName(), View::accent()]);
+            $_COOKIE[View::THEME_COOKIE] = '"><script>|x|y|tailwind-lila-blue';
+            assert_eq('lila', View::themeName());
+            $_COOKIE[View::THEME_COOKIE] = 'material|teal|bootstrap|tailwind-shadcn-black';
+            assert_eq('lila', View::themeName(), 'picked for another .env');
+            $_COOKIE[View::THEME_COOKIE] = 'material|teal|bootstrap|tailwind-lila-blue';
+            Config::set('APP_ENV', 'production');
+            assert_eq('lila', View::themeName(), 'ignored in production');
+            assert_eq('', Template::render('theme-switch', []));
+        } finally {
+            unset($_COOKIE[View::THEME_COOKIE]);
+            foreach (['APP_ENV', 'UI_THEME', 'UI_ACCENT', 'UI_FRAMEWORK'] as $i => $key) {
+                Config::set($key, $prev[$i] ?? '');
+            }
+        }
     },
 
     'Qr encodes byte data with valid structure; x-qr renders an SVG' => function (): void {
@@ -628,5 +691,20 @@ return [
         } finally {
             \Cli\BuildBinary::removeTree($tmp);
         }
+    },
+    'IDE: the autocomplete lists built-in and project components' => function () {
+        $builtIn = \Cli\Ide::builtIn();
+        foreach (['button', 'form', 'input', 'select', 'card', 'modal', 'datatable', 'theme-switch'] as $name) {
+            assert_true(isset($builtIn[$name]['props']), "components.json lacks {$name}");
+        }
+        $docs = (string) @file_get_contents(dirname(__DIR__) . '/docs/components.html');
+        foreach (array_keys($builtIn) as $name) {
+            assert_true($docs === '' || str_contains($docs, "id=\"x-{$name}\""), "docs/components.html lacks #x-{$name}");
+        }
+        $describe = new ReflectionMethod(\Cli\Ide::class, 'describe');
+        $own = $describe->invoke(null, "<?php\n/**\n * Price tag.\n * @var string \$value  Amount\n * @var array \$rows\n */\n?>\n<?= \$slot ?>", 'app/x.php');
+        assert_contains('Price tag.', $own['text']);
+        assert_contains('Amount', $own['props']['value']['text']);
+        assert_true($own['props']['rows']['dynamic'] && $own['slot']);
     },
 ];

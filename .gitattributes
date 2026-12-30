@@ -7,3 +7,5 @@ tests/ export-ignore
 walkthrough.md export-ignore
 task.md export-ignore
 implementation_plan.md export-ignore
+# These files hold bash scripts that run on Linux: with CRLF (Git for Windows) bash fails.
+/_core/cli/*.php text eol=lf

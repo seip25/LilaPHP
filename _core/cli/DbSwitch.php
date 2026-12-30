@@ -8,9 +8,24 @@ use Core\Config;
 
 /**
  * `php cli.php db:switch sqlite|mysql|pgsql` — changes DB_TYPE in .env.
+ *
+ * @link https://seip25.github.io/LilaPHP/database.html#configuracion
  */
 class DbSwitch extends Command
 {
+    /**
+     * Runs `php cli.php db:switch`.
+     *
+     * @param array $args Arguments after the command name.
+     * @return int 0 when everything went well.
+     *
+     * @example
+     * ```php
+     * // php cli.php db:switch mysql
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/database.html#configuracion
+     */
     public function run(array $args): int
     {
         $driver = strtolower((string) ($args[0] ?? ''));

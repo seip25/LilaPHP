@@ -14,6 +14,8 @@ namespace Core;
  *   ]);
  *   $result = $tq->paginate('users');   // ['data' => [...], 'meta' => [...]]
  *   $rows   = $tq->all('users');        // for CSV exports
+ *
+ * @link https://seip25.github.io/LilaPHP/database.html#tablequery
  */
 class TableQuery
 {
@@ -35,6 +37,7 @@ class TableQuery
     private array $filterDefs = [];
     private bool $softDelete = false;
 
+    /** Use fromRequest(). */
     private function __construct()
     {
     }
@@ -42,12 +45,21 @@ class TableQuery
     /**
      * Parses query parameters using explicit whitelists (`searchable`, `sortable`, `filters`).
      *
-     * @param array<string, mixed> $options
-     * @param array<string, mixed>|null $query
+     * @param array<string, mixed> $options searchable, filters, sortable, defaultSort, defaultDir, perPage, maxPerPage.
+     * @param array<string, mixed>|null $query Default: the query string of the request.
+     * @return self
+     *
+     * @example
+     * ```php
+     * $result = TableQuery::fromRequest(['searchable' => ['title'], 'sortable' => ['id', 'title']])
+     *     ->paginate('notes', '*', 'user_id = ?', [Auth::id()]);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/database.html#tablequery
      */
     public static function fromRequest(array $options = [], ?array $query = null): self
     {
-        $query ??= $_GET;
+        $query = array_filter($query ?? $_GET, is_scalar(...)); // `?q[]=x` is ignored instead of failing
         $instance = new self();
 
         $instance->searchable = array_values(array_map('strval', (array) ($options['searchable'] ?? [])));
@@ -105,9 +117,19 @@ class TableQuery
     /**
      * Executes a paginated query and returns `['data' => [...], 'meta' => [...]]`.
      *
-     * @param string|array<int, string> $columns
-     * @param array<int, mixed> $baseParams
+     * @param string $table Table name.
+     * @param string|array<int, string> $columns Columns to select.
+     * @param string|null $baseWhere Fixed condition, e.g. 'user_id = ?'.
+     * @param array<int, mixed> $baseParams Values of the fixed condition.
+     * @param Database|null $db Connection to use.
      * @return array{data: array<int, array<string, mixed>>, meta: array<string, mixed>}
+     *
+     * @example
+     * ```php
+     * $result = $query->paginate('notes');
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/database.html#tablequery
      */
     public function paginate(string $table, string|array $columns = '*', ?string $baseWhere = null, array $baseParams = [], ?Database $db = null): array
     {
@@ -145,9 +167,20 @@ class TableQuery
     /**
      * Returns all matching rows without pagination (useful for CSV exports).
      *
-     * @param string|array<int, string> $columns
-     * @param array<int, mixed> $baseParams
+     * @param string $table Table name.
+     * @param string|array<int, string> $columns Columns to select.
+     * @param string|null $baseWhere Fixed condition, e.g. 'user_id = ?'.
+     * @param array<int, mixed> $baseParams Values of the fixed condition.
+     * @param int $limit Maximum number of rows.
+     * @param Database|null $db Connection to use.
      * @return array<int, array<string, mixed>>
+     *
+     * @example
+     * ```php
+     * Export::csv('notas.csv', $query->all('notes'));
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/database.html#tablequery
      */
     public function all(string $table, string|array $columns = '*', ?string $baseWhere = null, array $baseParams = [], int $limit = 10000, ?Database $db = null): array
     {
@@ -165,7 +198,8 @@ class TableQuery
     }
 
     /**
-     * @param array<int, mixed> $baseParams
+     * @param string|null $baseWhere Fixed condition, e.g. 'user_id = ?'.
+     * @param array<int, mixed> $baseParams Values of the fixed condition.
      * @return array{0: string, 1: array<int, mixed>}
      */
     private function buildWhere(?string $baseWhere, array $baseParams): array
@@ -186,7 +220,7 @@ class TableQuery
             $pattern = '%' . self::escapeLike($this->q) . '%';
             $parts = [];
             foreach ($this->searchable as $col) {
-                $parts[] = Database::ident($col) . " LIKE ? ESCAPE '\\'";
+                $parts[] = Database::ident($col) . " LIKE ? ESCAPE '!'";
                 $params[] = $pattern;
             }
             $clauses[] = '(' . implode(' OR ', $parts) . ')';
@@ -199,7 +233,7 @@ class TableQuery
             }
             $ident = Database::ident($def['column']);
             if ($def['op'] === 'LIKE') {
-                $clauses[] = "{$ident} LIKE ? ESCAPE '\\'";
+                $clauses[] = "{$ident} LIKE ? ESCAPE '!'";
                 $params[] = '%' . self::escapeLike($value) . '%';
             } else {
                 $clauses[] = "{$ident} {$def['op']} ?";
@@ -211,6 +245,11 @@ class TableQuery
         return [$whereSql, $params];
     }
 
+    /**
+     * ORDER BY with whitelisted columns.
+     *
+     * @return string
+     */
     private function buildOrderBy(): string
     {
         $col = Database::ident($this->sort);
@@ -219,7 +258,8 @@ class TableQuery
     }
 
     /**
-     * @param string|array<int, string> $columns
+     * @param string|array<int, string> $columns Columns to select.
+     * @return string
      */
     private function compileColumns(string|array $columns): string
     {
@@ -244,12 +284,20 @@ class TableQuery
         return $safe !== [] ? implode(', ', $safe) : '*';
     }
 
+    /**
+     * Escapes the wildcards of LIKE.
+     *
+     * @param string $value
+     * @return string
+     */
     private static function escapeLike(string $value): string
     {
-        return str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $value);
+        return str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $value); // `\` means different things in MySQL and SQLite
     }
 
     /**
+     * @param Database|null $db Connection to use.
+     * @param string $sql
      * @param array<int, mixed> $params
      * @return array<int, array<string, mixed>>
      */
@@ -268,7 +316,10 @@ class TableQuery
     }
 
     /**
+     * @param Database|null $db Connection to use.
+     * @param string $sql
      * @param array<int, mixed> $params
+     * @return mixed
      */
     private function fetchColumn(?Database $db, string $sql, array $params): mixed
     {

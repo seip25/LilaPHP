@@ -11,11 +11,26 @@ use Core\Config;
  *
  * git pull → backup → migrate → css:build (if the binary exists) → sitemap → optimize → reload this app's
  * PHP-FPM pool or restart ONLY its systemd service (and its worker). Other apps on the server are not touched.
+ *
+ * @link https://seip25.github.io/LilaPHP/deploy.html#actualizar
  */
 class DeployUpdate extends Command
 {
     use ServerApp;
 
+    /**
+     * Runs `php cli.php deploy:update`.
+     *
+     * @param array $args Arguments after the command name.
+     * @return int 0 when everything went well.
+     *
+     * @example
+     * ```php
+     * // php cli.php deploy:update
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/deploy.html#actualizar
+     */
     public function run(array $args): int
     {
         $this->assumeYes = true;

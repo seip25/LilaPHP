@@ -1,0 +1,949 @@
+/* ==========================================================================
+   LilaPHP Theme: Lila (UI_THEME=lila · default)
+   Frosted glass over a soft aurora, square corners, depth made of light:
+   surfaces are raised (highlight on top, layered shadow below) and fields are
+   sunken (inner shadow). Palettes (UI_ACCENT → <body data-accent="...">):
+   blue (default), violet, teal, rose, graphite.
+   Everything hangs from the --lila-* variables: override them in your app.css.
+   ========================================================================== */
+
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+
+  /* Surfaces */
+  --lila-bg: #edf1f8;
+  --lila-surface: rgba(255, 255, 255, 0.72);
+  --lila-surface-solid: #fbfcff;
+  --lila-surface-muted: rgba(28, 52, 104, 0.05);
+  --lila-surface-hover: rgba(28, 52, 104, 0.08);
+  --lila-field: rgba(255, 255, 255, 0.62);
+
+  /* Text */
+  --lila-text: #141a27;
+  --lila-text-muted: #525d73;
+
+  /* Lines: hairline for surfaces, stronger for controls (3:1) */
+  --lila-border: rgba(28, 52, 104, 0.14);
+  --lila-border-control: #7b879d;
+  --lila-edge: rgba(255, 255, 255, 0.95);
+
+  /* Relief */
+  --lila-raise: inset 0 1px 0 var(--lila-edge), 0 1px 2px rgba(24, 40, 80, 0.07), 0 10px 24px -14px rgba(24, 40, 80, 0.28);
+  --lila-raise-lg: inset 0 1px 0 var(--lila-edge), 0 2px 4px rgba(24, 40, 80, 0.06), 0 28px 64px -24px rgba(24, 40, 80, 0.42);
+  --lila-raise-control: inset 0 1px 0 var(--lila-edge), 0 1px 2px rgba(24, 40, 80, 0.12);
+  --lila-sink: inset 0 1px 3px rgba(24, 40, 80, 0.16), 0 1px 0 rgba(255, 255, 255, 0.7);
+  --lila-press: inset 0 2px 5px rgba(24, 40, 80, 0.24);
+
+  /* Aurora */
+  --lila-glow-1: rgba(96, 150, 255, 0.24);
+  --lila-glow-2: rgba(158, 122, 255, 0.17);
+  --lila-glow-3: rgba(72, 196, 214, 0.15);
+
+  /* State colors, readable on the surface */
+  --lila-info: #2f6bde;
+  --lila-success: #0b7a55;
+  --lila-warning: #8f5a00;
+  --lila-danger: #c02a4a;
+}
+
+.dark,
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --lila-bg: #0e1118;
+  --lila-surface: rgba(255, 255, 255, 0.045);
+  --lila-surface-solid: #171b24;
+  --lila-surface-muted: rgba(255, 255, 255, 0.05);
+  --lila-surface-hover: rgba(255, 255, 255, 0.08);
+  --lila-field: rgba(0, 0, 0, 0.26);
+
+  --lila-text: #e5e9f2;
+  --lila-text-muted: #9ca7ba;
+
+  --lila-border: rgba(255, 255, 255, 0.1);
+  --lila-border-control: #68748a;
+  --lila-edge: rgba(255, 255, 255, 0.09);
+
+  --lila-raise: inset 0 1px 0 var(--lila-edge), 0 1px 2px rgba(0, 0, 0, 0.4), 0 14px 32px -16px rgba(0, 0, 0, 0.7);
+  --lila-raise-lg: inset 0 1px 0 var(--lila-edge), 0 2px 6px rgba(0, 0, 0, 0.4), 0 32px 72px -20px rgba(0, 0, 0, 0.85);
+  --lila-raise-control: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 1px 2px rgba(0, 0, 0, 0.5);
+  --lila-sink: inset 0 1px 4px rgba(0, 0, 0, 0.55), 0 1px 0 rgba(255, 255, 255, 0.04);
+  --lila-press: inset 0 2px 6px rgba(0, 0, 0, 0.55);
+
+  --lila-glow-1: rgba(84, 134, 236, 0.17);
+  --lila-glow-2: rgba(132, 104, 224, 0.12);
+  --lila-glow-3: rgba(48, 150, 170, 0.09);
+
+  --lila-info: #8ab4f8;
+  --lila-success: #6dd6a8;
+  --lila-warning: #f2c063;
+  --lila-danger: #ff98a8;
+}
+
+/* Palettes. --lila-accent fills (text on top: --lila-accent-fg); --lila-hero-* tint .gradient-text. */
+:root,
+[data-accent="blue"] {
+  --lila-accent: #2f6bde;
+  --lila-accent-fg: #ffffff;
+  --lila-hero-1: #2f6bde;
+  --lila-hero-2: #7a55d6;
+  --lila-hero-3: #b0488f;
+}
+[data-accent="violet"] {
+  --lila-accent: #6d4fd0;
+  --lila-accent-fg: #ffffff;
+  --lila-hero-1: #6d4fd0;
+  --lila-hero-2: #a344b8;
+  --lila-hero-3: #c2416f;
+}
+[data-accent="teal"] {
+  --lila-accent: #0b7580;
+  --lila-accent-fg: #ffffff;
+  --lila-hero-1: #0b7580;
+  --lila-hero-2: #2a70b8;
+  --lila-hero-3: #6459c8;
+}
+[data-accent="rose"] {
+  --lila-accent: #bf3b63;
+  --lila-accent-fg: #ffffff;
+  --lila-hero-1: #bf3b63;
+  --lila-hero-2: #a2479f;
+  --lila-hero-3: #6a58cc;
+}
+[data-accent="graphite"] {
+  --lila-accent: #2c3443;
+  --lila-accent-fg: #ffffff;
+  --lila-hero-1: #2c3443;
+  --lila-hero-2: #55617a;
+  --lila-hero-3: #6a7790;
+}
+
+/* Dark: pastel fills with dark text, easier on the eyes than a saturated block. */
+.dark,
+[data-theme="dark"],
+.dark [data-accent="blue"],
+[data-theme="dark"] [data-accent="blue"] {
+  --lila-accent: #8ab4f8;
+  --lila-accent-fg: #0b1526;
+  --lila-hero-1: #8ab4f8;
+  --lila-hero-2: #b9a2fb;
+  --lila-hero-3: #f0a3c6;
+}
+.dark [data-accent="violet"],
+[data-theme="dark"] [data-accent="violet"] {
+  --lila-accent: #b7a6fa;
+  --lila-accent-fg: #171028;
+  --lila-hero-1: #b7a6fa;
+  --lila-hero-2: #e0a0ee;
+  --lila-hero-3: #f7a5bd;
+}
+.dark [data-accent="teal"],
+[data-theme="dark"] [data-accent="teal"] {
+  --lila-accent: #74cfd6;
+  --lila-accent-fg: #071c1f;
+  --lila-hero-1: #74cfd6;
+  --lila-hero-2: #8ab8f5;
+  --lila-hero-3: #b4a9f7;
+}
+.dark [data-accent="rose"],
+[data-theme="dark"] [data-accent="rose"] {
+  --lila-accent: #f5a3b9;
+  --lila-accent-fg: #2a0c15;
+  --lila-hero-1: #f5a3b9;
+  --lila-hero-2: #e2a4e6;
+  --lila-hero-3: #b5abf8;
+}
+.dark [data-accent="graphite"],
+[data-theme="dark"] [data-accent="graphite"] {
+  --lila-accent: #d5dbe7;
+  --lila-accent-fg: #12161f;
+  --lila-hero-1: #f0f3f9;
+  --lila-hero-2: #c3cbda;
+  --lila-hero-3: #98a4ba;
+}
+
+/* Tailwind tokens: square corners for rounded-* (rounded-full stays round: dots and avatars) and a zinc scale
+   with the same cool tint as the theme, so page utilities (text-zinc-500, dark:bg-zinc-900...) match it. */
+:root {
+  --radius-xs: 0;
+  --radius-sm: 0;
+  --radius-md: 0;
+  --radius-lg: 0;
+  --radius-xl: 0;
+  --radius-2xl: 0;
+  --radius-3xl: 0;
+  --radius-4xl: 0;
+  --color-zinc-50: #f4f7fc;
+  --color-zinc-100: #e9eef6;
+  --color-zinc-200: #d7deea;
+  --color-zinc-300: #bfc8d8;
+  --color-zinc-400: #98a3b7;
+  --color-zinc-500: #5b667c;
+  --color-zinc-600: #48536a;
+  --color-zinc-700: #353e50;
+  --color-zinc-800: #252c3a;
+  --color-zinc-900: #181d27;
+  --color-zinc-950: #0e1118;
+}
+
+@layer base {
+  body {
+    font-family: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    background-color: var(--lila-bg);
+    color: var(--lila-text);
+  }
+
+  ::selection {
+    background-color: var(--lila-accent);
+    color: var(--lila-accent-fg);
+  }
+}
+
+@layer components {
+  /* Shell / Header / Sidebar */
+  .app-body {
+    min-height: 100vh;
+    background-color: var(--lila-bg);
+    color: var(--lila-text);
+    accent-color: var(--lila-accent);
+    scrollbar-color: var(--lila-border-control) transparent;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Glass needs something behind it. One fixed layer: it is painted once and does not repaint on scroll. */
+  .app-body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background:
+      radial-gradient(60rem 38rem at 12% -8%, var(--lila-glow-1), transparent 70%),
+      radial-gradient(52rem 34rem at 92% 4%, var(--lila-glow-2), transparent 70%),
+      radial-gradient(56rem 40rem at 60% 108%, var(--lila-glow-3), transparent 70%);
+  }
+
+  .app-header {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    border-bottom: 1px solid var(--lila-border);
+    background-color: color-mix(in srgb, var(--lila-surface-solid) 72%, transparent);
+    box-shadow: 0 10px 28px -22px rgba(0, 0, 0, 0.55);
+    backdrop-filter: blur(18px) saturate(150%);
+    color: var(--lila-text);
+  }
+
+  .app-brand {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    color: var(--lila-text);
+  }
+
+  .app-nav-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid transparent;
+    padding: 0.4rem 0.65rem;
+    color: var(--lila-text-muted);
+    transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+    cursor: pointer;
+  }
+
+  .app-nav-btn:hover {
+    border-color: var(--lila-border);
+    background-color: var(--lila-surface);
+    box-shadow: var(--lila-raise-control);
+    color: var(--lila-text);
+  }
+
+  .app-nav-btn:active { box-shadow: var(--lila-press); }
+
+  .app-header-link {
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: var(--lila-text-muted);
+    transition: color 0.15s ease;
+  }
+
+  .app-header-link:hover,
+  .app-header-link.is-active {
+    color: var(--lila-text);
+  }
+
+  .app-sidebar {
+    background-color: color-mix(in srgb, var(--lila-surface-solid) 60%, transparent);
+    border-right: 1px solid var(--lila-border);
+  }
+
+  .app-nav-link {
+    position: relative;
+    display: block;
+    border: 1px solid transparent;
+    padding: 0.5rem 0.75rem;
+    font-size: 0.875rem;
+    color: var(--lila-text-muted);
+    transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+  }
+
+  .app-nav-link:hover {
+    background-color: var(--lila-surface-hover);
+    color: var(--lila-text);
+  }
+
+  .app-nav-link.is-active {
+    border-color: var(--lila-border);
+    background-color: var(--lila-surface);
+    box-shadow: var(--lila-raise);
+    color: var(--lila-text);
+    font-weight: 600;
+  }
+
+  .app-nav-link.is-active::before {
+    content: "";
+    position: absolute;
+    inset-block: -1px;
+    left: -1px;
+    width: 3px;
+    background-color: var(--lila-accent);
+  }
+
+  .app-nav-btn:focus-visible,
+  .app-nav-link:focus-visible,
+  .app-header-link:focus-visible,
+  .btn:focus-visible,
+  .tab-trigger:focus-visible,
+  .page-link:focus-visible,
+  .modal-close:focus-visible,
+  .carousel-nav:focus-visible,
+  .checkbox:focus-visible,
+  .link:focus-visible,
+  a.card:focus-visible {
+    outline: 2px solid var(--lila-accent);
+    outline-offset: 2px;
+  }
+
+  /* Buttons: a lit top edge and a soft shadow; pressing sinks them. */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    border: 1px solid transparent;
+    font-weight: 600;
+    letter-spacing: -0.005em;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
+    cursor: pointer;
+  }
+
+  .btn:disabled {
+    opacity: 0.5;
+    pointer-events: none;
+  }
+
+  .btn-sm { padding: 0.35rem 0.75rem; font-size: 0.75rem; }
+  .btn-md { padding: 0.5rem 1.05rem; font-size: 0.875rem; }
+  .btn-lg { padding: 0.75rem 1.5rem; font-size: 0.9375rem; }
+
+  .btn-primary,
+  .btn-accent,
+  .btn-danger,
+  .btn-success {
+    --fill: var(--lila-accent);
+    border-color: color-mix(in srgb, var(--fill) 82%, #000);
+    background-color: var(--fill);
+    background-image: linear-gradient(rgba(255, 255, 255, 0.13), rgba(255, 255, 255, 0) 55%);
+    color: var(--lila-accent-fg);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.32),
+      0 1px 2px rgba(0, 0, 0, 0.22),
+      0 10px 22px -12px color-mix(in srgb, var(--fill) 75%, transparent);
+  }
+  .btn-primary:hover,
+  .btn-accent:hover,
+  .btn-danger:hover,
+  .btn-success:hover {
+    background-color: color-mix(in srgb, var(--fill) 90%, #000);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.32),
+      0 2px 4px rgba(0, 0, 0, 0.24),
+      0 16px 28px -12px color-mix(in srgb, var(--fill) 85%, transparent);
+  }
+  .dark .btn-primary:hover,
+  .dark .btn-accent:hover,
+  [data-theme="dark"] .btn-primary:hover,
+  [data-theme="dark"] .btn-accent:hover {
+    background-color: color-mix(in srgb, var(--fill) 86%, #fff);
+  }
+  .btn-danger { --fill: #c02a4a; color: #ffffff; }
+  .btn-success { --fill: #0b7a55; color: #ffffff; }
+
+  .btn-secondary,
+  .btn-outline {
+    border-color: var(--lila-border);
+    background-color: var(--lila-surface);
+    color: var(--lila-text);
+    box-shadow: var(--lila-raise-control);
+  }
+  .btn-outline {
+    border-color: var(--lila-border-control);
+    background-color: transparent;
+    box-shadow: none;
+  }
+  .btn-secondary:hover,
+  .btn-outline:hover {
+    border-color: color-mix(in srgb, var(--lila-accent) 55%, var(--lila-border));
+    background-color: var(--lila-surface-hover);
+  }
+
+  .btn-soft-danger,
+  .btn-subtle-danger {
+    border-color: color-mix(in srgb, var(--lila-danger) 38%, transparent);
+    background-color: color-mix(in srgb, var(--lila-danger) 10%, transparent);
+    color: var(--lila-danger);
+  }
+  .btn-soft-danger:hover,
+  .btn-subtle-danger:hover {
+    border-color: color-mix(in srgb, var(--lila-danger) 60%, transparent);
+    background-color: color-mix(in srgb, var(--lila-danger) 17%, transparent);
+  }
+
+  .btn-ghost,
+  .btn-flat {
+    background-color: transparent;
+    color: var(--lila-text-muted);
+  }
+  .btn-flat { color: var(--lila-text); }
+  .btn-flat-primary,
+  .btn-flat-accent {
+    background-color: transparent;
+    color: var(--lila-accent);
+  }
+  .btn-ghost:hover,
+  .btn-flat:hover,
+  .btn-flat-primary:hover,
+  .btn-flat-accent:hover {
+    background-color: var(--lila-surface-hover);
+  }
+  .btn-ghost:hover { color: var(--lila-text); }
+
+  .btn:active {
+    box-shadow: var(--lila-press);
+    filter: brightness(0.96);
+  }
+  .btn-ghost:active,
+  .btn-flat:active,
+  .btn-flat-primary:active,
+  .btn-flat-accent:active { filter: none; }
+
+  .btn-fab { width: 3rem; height: 3rem; padding: 0; }
+  .btn-icon { width: 2.25rem; height: 2.25rem; padding: 0; background-color: transparent; }
+  .btn-icon:hover { background-color: var(--lila-surface-hover); }
+
+  /* Forms: sunken fields */
+  .field { display: block; }
+
+  .label {
+    display: block;
+    margin-bottom: 0.375rem;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--lila-text);
+  }
+
+  .hint {
+    margin-top: 0.375rem;
+    font-size: 0.75rem;
+    color: var(--lila-text-muted);
+  }
+
+  .input {
+    display: block;
+    width: 100%;
+    border: 1px solid var(--lila-border-control);
+    background-color: var(--lila-field);
+    padding: 0.55rem 0.75rem;
+    font-size: 0.875rem;
+    color: var(--lila-text);
+    box-shadow: var(--lila-sink);
+    transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+  }
+
+  .input::placeholder { color: var(--lila-text-muted); opacity: 1; }
+  .input:hover { border-color: color-mix(in srgb, var(--lila-accent) 45%, var(--lila-border-control)); }
+
+  .input:focus {
+    outline: 2px solid transparent; /* visible in forced colors */
+    border-color: var(--lila-accent);
+    box-shadow: inset 0 0 0 1px var(--lila-accent), 0 0 0 4px color-mix(in srgb, var(--lila-accent) 20%, transparent);
+  }
+
+  .input[aria-invalid="true"] {
+    border-color: var(--lila-danger);
+    box-shadow: inset 0 0 0 1px var(--lila-danger);
+  }
+
+  .input:disabled { opacity: 0.6; cursor: not-allowed; }
+
+  .select {
+    -webkit-appearance: none;
+    appearance: none;
+    height: 2.5rem;
+    padding-right: 2.25rem;
+    line-height: 1.4;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23525d73' stroke-width='1.75'%3E%3Cpath d='m5 7.5 5 5 5-5'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.7rem center;
+    background-size: 1rem 1rem;
+    cursor: pointer;
+  }
+  .select::picker-icon { display: none; }
+  .dark .select,
+  [data-theme="dark"] .select {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%239ca7ba' stroke-width='1.75'%3E%3Cpath d='m5 7.5 5 5 5-5'/%3E%3C/svg%3E");
+  }
+  .select option { background-color: var(--lila-surface-solid); color: var(--lila-text); }
+
+  .checkbox-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.875rem;
+    color: var(--lila-text);
+    cursor: pointer;
+  }
+
+  .checkbox {
+    -webkit-appearance: none;
+    appearance: none;
+    display: inline-grid;
+    place-content: center;
+    flex-shrink: 0;
+    width: 1.125rem;
+    height: 1.125rem;
+    border: 1px solid var(--lila-border-control);
+    background-color: var(--lila-field);
+    box-shadow: var(--lila-sink);
+    cursor: pointer;
+    transition: background-color 0.12s ease, border-color 0.12s ease;
+  }
+  .checkbox::before {
+    content: "";
+    width: 0.65rem;
+    height: 0.65rem;
+    transform: scale(0);
+    background-color: var(--lila-accent-fg);
+    clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0%, 43% 62%);
+  }
+  .checkbox:checked {
+    border-color: var(--lila-accent);
+    background-color: var(--lila-accent);
+    box-shadow: var(--lila-raise-control);
+  }
+  .checkbox:checked::before { transform: scale(1); }
+
+  /* Cards & Stats. No blur here: behind them there is only the aurora, which is already soft. */
+  .card,
+  .stat,
+  .table-wrap {
+    border: 1px solid var(--lila-border);
+    background-color: var(--lila-surface);
+    background-image: linear-gradient(160deg, color-mix(in srgb, var(--lila-edge) 45%, transparent), transparent 42%);
+    color: var(--lila-text);
+    box-shadow: var(--lila-raise);
+  }
+
+  .card { padding: 1.5rem; }
+  .stat { padding: 1.25rem; }
+
+  a.card { transition: border-color 0.18s ease, box-shadow 0.18s ease, translate 0.18s ease; }
+  a.card:hover {
+    border-color: color-mix(in srgb, var(--lila-accent) 45%, var(--lila-border));
+    box-shadow: var(--lila-raise-lg);
+    translate: 0 -2px;
+  }
+
+  .card-title {
+    margin-bottom: 0.75rem;
+    font-size: 1rem;
+    font-weight: 600;
+    letter-spacing: -0.015em;
+    color: var(--lila-text);
+  }
+
+  .card-body { font-size: 0.875rem; color: var(--lila-text-muted); }
+
+  .card-footer {
+    margin-top: 1.25rem;
+    display: flex;
+    gap: 0.5rem;
+    border-top: 1px solid var(--lila-border);
+    padding-top: 1rem;
+  }
+
+  .stat-label { font-size: 0.75rem; font-weight: 500; color: var(--lila-text-muted); }
+  .stat-value {
+    margin-top: 0.5rem;
+    font-size: 1.75rem;
+    line-height: 1.15;
+    font-weight: 600;
+    letter-spacing: -0.03em;
+    font-variant-numeric: tabular-nums;
+    color: var(--lila-text);
+  }
+  .stat-hint { margin-top: 0.375rem; font-size: 0.75rem; color: var(--lila-text-muted); }
+
+  /* Tables */
+  .table-wrap { overflow-x: auto; }
+  .table { width: 100%; border-collapse: collapse; text-align: left; font-size: 0.875rem; }
+  .table thead tr {
+    border-bottom: 1px solid var(--lila-border);
+    background-color: var(--lila-surface-muted);
+    font-size: 0.75rem;
+    color: var(--lila-text-muted);
+  }
+  .table th { padding: 0.75rem 1rem; font-weight: 600; }
+  .table tbody tr { border-bottom: 1px solid var(--lila-border); transition: background-color 0.12s ease; }
+  .table tbody tr:last-child { border-bottom: 0; }
+  .table tbody tr:hover { background-color: var(--lila-surface-hover); }
+  .table td { padding: 0.75rem 1rem; color: var(--lila-text); }
+
+  /* Tabs */
+  .tab-list { display: flex; gap: 0.25rem; overflow-x: auto; border-bottom: 1px solid var(--lila-border); }
+  .tab-trigger {
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+    padding: 0.6rem 1rem;
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: var(--lila-text-muted);
+    transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+  }
+  .tab-trigger:hover { background-color: var(--lila-surface-hover); color: var(--lila-text); }
+  .tab-trigger.active,
+  .tab-trigger[aria-selected="true"] {
+    border-bottom-color: var(--lila-accent);
+    color: var(--lila-text);
+    font-weight: 600;
+  }
+  .tab-content { padding-block: 1rem; font-size: 0.875rem; color: var(--lila-text-muted); }
+
+  /* Modals & Drawers: they float over content, so here the glass is blurred. */
+  .modal,
+  .drawer {
+    border: 1px solid var(--lila-border);
+    background-color: color-mix(in srgb, var(--lila-surface-solid) 86%, transparent);
+    backdrop-filter: blur(24px) saturate(150%);
+    color: var(--lila-text);
+    box-shadow: var(--lila-raise-lg);
+  }
+  .modal { margin: auto; width: 100%; padding: 0; }
+  .modal::backdrop { background-color: rgba(8, 12, 22, 0.5); backdrop-filter: blur(3px); }
+  .modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--lila-border);
+    padding: 1rem 1.25rem;
+  }
+  .modal-title { font-size: 1rem; font-weight: 600; letter-spacing: -0.015em; }
+  .modal-close {
+    padding: 0.25rem 0.5rem;
+    color: var(--lila-text-muted);
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease;
+  }
+  .modal-close:hover { background-color: var(--lila-surface-hover); color: var(--lila-text); }
+  .modal-body { padding: 1.125rem 1.25rem; font-size: 0.875rem; color: var(--lila-text-muted); }
+  .modal-footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    border-top: 1px solid var(--lila-border);
+    background-color: var(--lila-surface-muted);
+    padding: 0.875rem 1.25rem;
+  }
+  .drawer { position: fixed; z-index: 50; overflow-y: auto; padding: 1.25rem; transition: transform 0.3s ease, translate 0.3s ease; }
+  /* Closed: out of sight for the keyboard and screen readers too, and without its shadow on the page edge. */
+  .drawer:not(.open, .active) { visibility: hidden; transition: transform 0.3s ease, translate 0.3s ease, visibility 0s linear 0.3s; }
+  .drawer-header { margin-bottom: 1rem; display: flex; align-items: center; justify-content: space-between; }
+
+  /* Alerts & Badges */
+  .alert {
+    --tone: var(--lila-info);
+    display: flex;
+    align-items: flex-start;
+    gap: 0.75rem;
+    border: 1px solid var(--lila-border);
+    border-left: 3px solid var(--tone);
+    background-color: var(--lila-surface);
+    background-image: linear-gradient(90deg, color-mix(in srgb, var(--tone) 11%, transparent), transparent 60%);
+    padding: 0.75rem 1rem;
+    font-size: 0.875rem;
+    color: var(--lila-text);
+    box-shadow: var(--lila-raise);
+  }
+  .alert-success { --tone: var(--lila-success); }
+  .alert-warning { --tone: var(--lila-warning); }
+  .alert-error,
+  .alert-danger { --tone: var(--lila-danger); }
+
+  .badge,
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    border: 1px solid var(--lila-border);
+    background-color: var(--lila-surface);
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: var(--lila-text);
+    box-shadow: inset 0 1px 0 var(--lila-edge);
+  }
+  .badge { padding: 0.125rem 0.55rem; }
+  .chip { padding: 0.25rem 0.75rem; }
+  .chip-contact {
+    display: inline-grid;
+    place-items: center;
+    width: 1.25rem;
+    height: 1.25rem;
+    margin-inline-start: -0.375rem;
+    background-color: var(--lila-accent);
+    color: var(--lila-accent-fg);
+    font-size: 0.625rem;
+  }
+  .chip-delete { color: var(--lila-text-muted); cursor: pointer; }
+
+  /* Pagination, Empty & Carousel */
+  .pagination { margin-top: 1rem; display: flex; align-items: center; justify-content: center; gap: 0.375rem; }
+  .page-link {
+    border: 1px solid var(--lila-border);
+    background-color: var(--lila-surface);
+    padding: 0.375rem 0.75rem;
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: var(--lila-text);
+    box-shadow: var(--lila-raise-control);
+    transition: background-color 0.15s ease;
+    cursor: pointer;
+  }
+  .page-link:hover { background-color: var(--lila-surface-hover); }
+  .page-link.is-active {
+    border-color: var(--lila-accent);
+    background-color: var(--lila-accent);
+    color: var(--lila-accent-fg);
+    font-weight: 600;
+  }
+  .page-link.is-disabled,
+  .page-link:disabled { opacity: 0.4; pointer-events: none; }
+
+  .empty-state {
+    border: 1px dashed var(--lila-border-control);
+    background-color: var(--lila-surface-muted);
+    padding: 3rem 1.5rem;
+    text-align: center;
+    color: var(--lila-text-muted);
+  }
+
+  .carousel-nav {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 10;
+    display: grid;
+    height: 2.25rem;
+    width: 2.25rem;
+    place-items: center;
+    border: 1px solid var(--lila-border);
+    background-color: var(--lila-surface);
+    color: var(--lila-text);
+    box-shadow: var(--lila-raise);
+    cursor: pointer;
+    transition: background-color 0.15s ease;
+  }
+  .carousel-nav:hover { background-color: var(--lila-surface-hover); }
+
+  /* Text helpers */
+  .page-title {
+    font-size: 1.625rem;
+    line-height: 1.2;
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    text-wrap: balance;
+    color: var(--lila-text);
+  }
+  .page-subtitle,
+  .muted { color: var(--lila-text-muted); }
+  .page-subtitle { margin-top: 0.25rem; font-size: 0.875rem; }
+  .link {
+    font-weight: 500;
+    color: var(--lila-accent);
+    text-decoration: underline;
+    text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+    text-underline-offset: 4px;
+  }
+  .link:hover { text-decoration-color: currentColor; }
+  .code-box {
+    border: 1px solid var(--lila-border);
+    background-color: var(--lila-surface-muted);
+    padding: 0.75rem;
+    font-size: 0.75rem;
+    box-shadow: var(--lila-sink);
+  }
+
+  /* Hero */
+  .hero { padding-block: 3.5rem; text-align: center; }
+  .hero-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    border: 1px solid var(--lila-border);
+    background-color: var(--lila-surface);
+    padding: 0.3rem 0.8rem;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: var(--lila-text-muted);
+    box-shadow: var(--lila-raise);
+  }
+  .hero-title {
+    max-width: 52rem;
+    margin: 1.5rem auto 0;
+    font-size: clamp(2.25rem, 1.4rem + 3.6vw, 3.75rem);
+    line-height: 1.08;
+    font-weight: 700;
+    letter-spacing: -0.04em;
+    text-wrap: balance;
+    color: var(--lila-text);
+  }
+  .hero-lead {
+    max-width: 42rem;
+    margin: 1.25rem auto 0;
+    font-size: 1.125rem;
+    line-height: 1.65;
+    text-wrap: pretty;
+    color: var(--lila-text-muted);
+  }
+  .hero-actions { margin-top: 2rem; display: flex; flex-wrap: wrap; justify-content: center; gap: 0.75rem; }
+  .gradient-text {
+    background-image: linear-gradient(95deg, var(--lila-hero-1), var(--lila-hero-2) 55%, var(--lila-hero-3));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  /* Material Icons (UI_ICONS=material): the font CSS comes from View::themeFonts().
+     width:1em + overflow hide the ligature text while the font loads. */
+  .material-icons {
+    display: inline-block;
+    width: 1em;
+    overflow: hidden;
+    font-family: "Material Icons";
+    font-weight: normal;
+    font-style: normal;
+    font-size: 1.5rem;
+    line-height: 1;
+    letter-spacing: normal;
+    text-transform: none;
+    white-space: nowrap;
+    word-wrap: normal;
+    direction: ltr;
+    vertical-align: middle;
+    flex-shrink: 0;
+    -webkit-font-smoothing: antialiased;
+    font-feature-settings: "liga";
+  }
+
+  /* QR codes (UI::qr / <x-qr>): always dark on white so they scan in dark mode too. */
+  .qr-box {
+    display: inline-block;
+    line-height: 0;
+    border: 1px solid var(--lila-border);
+    padding: 0.5rem;
+    background-color: #ffffff;
+    box-shadow: var(--lila-raise);
+  }
+  .qr-box svg { max-width: 100%; height: auto; }
+
+  /* Copyable value: <div class="copy-field"><code>…</code><button data-copy=…></div> */
+  .copy-field { display: flex; align-items: center; gap: 0.25rem; min-width: 0; }
+  .copy-field > code {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.8125rem;
+  }
+
+  /* Auth screens (login, register, forgot, reset, 2FA) */
+  .auth-page { display: flex; justify-content: center; padding-block: 1rem 2rem; }
+  .auth-card { width: 100%; max-width: 25rem; padding: 2rem; box-shadow: var(--lila-raise-lg); }
+  .auth-header { margin-bottom: 1.5rem; text-align: center; }
+  .auth-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 3.25rem;
+    height: 3.25rem;
+    margin-bottom: 1rem;
+    border: 1px solid var(--lila-border);
+    background-color: color-mix(in srgb, var(--lila-accent) 12%, transparent);
+    color: var(--lila-accent);
+    box-shadow: var(--lila-raise-control);
+  }
+  .auth-icon svg { width: 1.625rem; height: 1.625rem; }
+  .auth-title { font-size: 1.5rem; line-height: 2rem; font-weight: 700; letter-spacing: -0.03em; color: var(--lila-text); }
+  .auth-subtitle { margin-top: 0.25rem; font-size: 0.875rem; color: var(--lila-text-muted); }
+  .auth-submit { width: 100%; margin-top: 0.5rem; }
+  .auth-links { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+  .auth-links:has(> :only-child) { justify-content: center; }
+}
+
+/* Outside @layer: these win over the utilities written by bluebird-client.js and over Google's icon stylesheet. */
+.toast,
+#snackbar,
+#bb-confirm-dialog,
+.command-dialog {
+  border-color: var(--lila-border);
+  background-color: color-mix(in srgb, var(--lila-surface-solid) 86%, transparent);
+  backdrop-filter: blur(20px) saturate(150%);
+  color: var(--lila-text);
+  box-shadow: var(--lila-raise-lg);
+}
+.bluebird-drawer.app-sidebar { background-color: var(--lila-surface-solid); }
+
+.btn .material-icons { font-size: 1.125rem; }
+.btn-fab .material-icons { font-size: 1.5rem; }
+.auth-icon .material-icons { font-size: 1.625rem; }
+.app-nav-btn .material-icons { font-size: 1.25rem; }
+.app-nav-link .material-icons { font-size: 1.25rem; }
+
+/* People who ask the system for less transparency, more contrast or less motion. */
+@media (prefers-reduced-transparency: reduce) {
+  :root, .dark, [data-theme] { --lila-surface: var(--lila-surface-solid); --lila-field: var(--lila-surface-solid); }
+  .app-body::before { display: none; }
+  .app-header, .modal, .drawer, .toast, #snackbar, #bb-confirm-dialog, .command-dialog {
+    background-color: var(--lila-surface-solid);
+    backdrop-filter: none;
+  }
+}
+@media (prefers-contrast: more) {
+  :root, .dark, [data-theme] {
+    --lila-border: var(--lila-border-control);
+    --lila-text-muted: var(--lila-text);
+  }
+  .gradient-text { background: none; color: inherit; }
+}
+@media (prefers-reduced-motion: reduce) {
+  a.card, .btn, .drawer { transition: none; }
+  a.card:hover { translate: none; }
+}
+@media (forced-colors: active) {
+  .btn, .page-link, .app-nav-link.is-active { border-color: ButtonBorder; }
+  .checkbox { appearance: auto; }
+  .gradient-text { background: none; color: CanvasText; }
+}

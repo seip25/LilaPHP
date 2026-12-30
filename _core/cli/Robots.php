@@ -8,9 +8,24 @@ use Core\Config;
 
 /**
  * `php cli.php robots` — writes public/robots.txt (blocks /api and protected sections).
+ *
+ * @link https://seip25.github.io/LilaPHP/cli.html#produccion
  */
 class Robots extends Command
 {
+    /**
+     * Runs `php cli.php robots`.
+     *
+     * @param array $args Arguments after the command name.
+     * @return int 0 when everything went well.
+     *
+     * @example
+     * ```php
+     * // php cli.php robots
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/cli.html#produccion
+     */
     public function run(array $args): int
     {
         $disallow = ['/api/', '/_lila/'];

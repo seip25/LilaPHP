@@ -32,7 +32,7 @@
                 <h1>Componentes &lt;x-*&gt;</h1>
                 <p class="lead">LilaPHP incluye un precompilador nativo (<code>Core\Template</code>) que transforma
                     etiquetas declarativas <code>&lt;x-*&gt;</code> en componentes UI listos para producción, con estilo
-                    <a href="#temas-clases">Material Design (por defecto) o shadcn</a> y cableados automáticamente a
+                    <a href="#temas-clases">el tema que elijas</a> y cableados automáticamente a
                     <a href="frontend.html">Bluebird</a>.</p>
 
                 <h2 id="como-funciona">Cómo funciona el compilador</h2>
@@ -628,28 +628,64 @@ $productos = DB::fetchAll('SELECT id, nombre, precio FROM productos ORDER BY id 
 </x-modal>
 </textarea></div>
 
-                <h2 id="temas-clases">Temas: Material (default) y shadcn, paletas y clases semánticas</h2>
-                <p><code>UI_THEME</code> en <code>.env</code> (o <code>--theme</code> en <code>lila init</code>) elige el tema;
-                    <code>UI_ACCENT</code> elige la paleta de ese tema. Los dos usan las mismas clases, así que el HTML no cambia.</p>
-                <ul>
-                    <li><strong>material</strong> (por defecto): Material Design Lite, igual que
-                        <a href="https://seip25.github.io/bootstrap-material/">bootstrap-material</a>. AppBar con el color
-                        primario y sombra, cards de papel (2dp), botones en mayúsculas con ripple, inputs subrayados con
-                        <strong>etiqueta flotante</strong> (al enfocar, la línea se rellena desde el centro con el color de
-                        acento y la etiqueta sube en gris), snackbar en los toasts y modo oscuro <code>#121212</code>.
-                        Paletas: <code>indigo</code> (Indigo + Pink clásico), <code>soft</code>, <code>pastel</code>,
-                        <code>deep-purple</code>, <code>teal</code>. Carga Roboto desde Google Fonts (no en modo desktop;
-                        desactivable con <code>UI_FONT_CDN=false</code>).</li>
-                    <li><strong>shadcn</strong>: minimalista zinc; solo el botón primario toma el acento:
-                        <code>black</code> (por defecto), <code>blue</code>, <code>indigo</code>, <code>teal</code>,
-                        <code>pink</code>, <code>violet</code>, <code>orange</code>.</li>
-                </ul>
-                <div class="code" data-lang="ini" data-title=".env"><textarea>
-UI_THEME=material      # material (por defecto) | shadcn
-UI_ACCENT=indigo       # paleta del tema elegido
-UI_ICONS=material      # material | none: Material Icons para icon() / <x-icon>
-# UI_FONT_CDN=false    # no cargar Roboto ni Material Icons desde Google Fonts
+                <h2 id="temas-clases">Temas y clases semánticas</h2>
+                <p>Todos los temas usan las mismas clases (<code>.btn</code>, <code>.card</code>, <code>.input</code>...) y los mismos
+                    <code>&lt;x-*&gt;</code>: cambiar de tema no obliga a tocar tus páginas. Primero elegís el framework CSS y después el estilo:</p>
+                <table>
+                    <tr><th><code>UI_FRAMEWORK</code></th><th><code>UI_THEME</code></th><th>Estilo</th></tr>
+                    <tr><td rowspan="3"><code>tailwind</code> (por defecto)</td><td><code>lila</code> (por defecto)</td><td>Vidrio, esquinas rectas y relieve hecho con sombras. Azul que en modo oscuro se vuelve pastel</td></tr>
+                    <tr><td><code>shadcn</code></td><td>Minimalista, bordes finos, botón casi negro</td></tr>
+                    <tr><td><code>material</code></td><td>Material Design sobre Tailwind (el tema por defecto de la 2.5 y la 2.6)</td></tr>
+                    <tr><td rowspan="2"><code>bootstrap</code></td><td><code>material</code> (por defecto)</td><td>Bootstrap 5.3 + <a href="https://seip25.github.io/bootstrap-material/">bootstrap-material</a></td></tr>
+                    <tr><td><code>bootstrap</code></td><td>Bootstrap 5.3 sin cambios</td></tr>
+                </table>
+
+                <h3 id="cambiar-tema">Cambiar de tema</h3>
+                <div class="code" data-lang="bash"><textarea>
+php cli.php theme                                  # pregunta framework, tema y paleta
+php cli.php theme lila violet                      # o directo
+php cli.php theme shadcn
+php cli.php theme material --framework=bootstrap
 </textarea></div>
+                <p>El comando solo escribe estas claves en <code>.env</code>; también podés editarlas a mano:</p>
+                <div class="code" data-lang="ini" data-title=".env"><textarea>
+UI_FRAMEWORK=tailwind  # tailwind | bootstrap
+UI_THEME=lila          # tailwind: lila | shadcn | material · bootstrap: material | bootstrap
+UI_ACCENT=blue         # paleta del tema elegido
+UI_ICONS=none          # material: Material Icons para icon() / <x-icon>
+# UI_FONT_CDN=false    # no cargar Inter, Roboto ni Material Icons desde Google Fonts
+</textarea></div>
+                <p id="x-theme-switch-uso">Para comparar temas en tu propia app poné <code>&lt;x-theme-switch /&gt;</code> en el layout (los proyectos nuevos ya
+                    lo traen). Muestra un selector que solo cambia tu navegador, y solo existe en desarrollo: en producción no imprime nada.
+                    Cuando te guste uno, guardalo con <code>php cli.php theme</code>.</p>
+                <p>Si usás CSS compilado, cambiar <code>UI_ACCENT</code> no requiere nada, pero cambiar de framework o de tema sí: corré
+                    <code>php cli.php css:build</code>. Mientras no lo hagas, LilaPHP nota que el archivo es de otro tema y no lo usa.</p>
+                <div class="callout warn"><strong>Proyectos anteriores</strong><p>Un <code>.env</code> con <code>UI_THEME=material</code> se ve igual que antes, y uno
+                    de la 2.4 que solo tiene <code>UI_ACCENT</code> sigue en shadcn. Si tu <code>.env</code> no tiene ninguna de las dos claves, pasa a
+                    <code>lila</code>: para quedarte como estabas, corré <code>php cli.php theme material</code>.</p></div>
+
+                <h3 id="paletas-lila">Paletas de lila</h3>
+                <table>
+                    <tr><th><code>UI_ACCENT</code></th><th>Descripción</th><th>Claro</th><th>Oscuro</th></tr>
+                                    <tr><td><code>blue</code></td><td>Azul (por defecto)</td><td><span style="display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:4px;background:#2f6bde"></span><code>#2f6bde</code></td><td><span style="display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:4px;background:#8ab4f8"></span><code>#8ab4f8</code></td></tr>
+                                    <tr><td><code>violet</code></td><td>Violeta</td><td><span style="display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:4px;background:#6d4fd0"></span><code>#6d4fd0</code></td><td><span style="display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:4px;background:#b7a6fa"></span><code>#b7a6fa</code></td></tr>
+                                    <tr><td><code>teal</code></td><td>Verde azulado</td><td><span style="display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:4px;background:#0b7580"></span><code>#0b7580</code></td><td><span style="display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:4px;background:#74cfd6"></span><code>#74cfd6</code></td></tr>
+                                    <tr><td><code>rose</code></td><td>Rosa</td><td><span style="display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:4px;background:#bf3b63"></span><code>#bf3b63</code></td><td><span style="display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:4px;background:#f5a3b9"></span><code>#f5a3b9</code></td></tr>
+                                    <tr><td><code>graphite</code></td><td>Grafito</td><td><span style="display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:4px;background:#2c3443"></span><code>#2c3443</code></td><td><span style="display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:4px;background:#d5dbe7"></span><code>#d5dbe7</code></td></tr>
+                </table>
+                <p>Todo sale de variables <code>--lila-*</code> que podés cambiar en tu <code>app.css</code>:
+                    <code>[data-accent] { --lila-accent: #0ea5e9; }</code>. Las más útiles son <code>--lila-bg</code>, <code>--lila-surface</code>,
+                    <code>--lila-border</code>, <code>--lila-raise</code> (relieve de las cards) y <code>--lila-sink</code> (hundido de los campos).</p>
+
+                <h3 id="bootstrap">Bootstrap</h3>
+                <p>Con <code>UI_FRAMEWORK=bootstrap</code> no se carga Tailwind: se usan Bootstrap 5.3.3 y, con el tema <code>material</code>, bootstrap-material,
+                    desde jsDelivr y con verificación de integridad. Los <code>&lt;x-*&gt;</code> imprimen las clases de Bootstrap (<code>form-control</code>,
+                    <code>form-select</code>...) y tu <code>app.css</code> se carga al final. Sirve para llevar un proyecto que ya usa Bootstrap.</p>
+                <ul>
+                    <li><strong>Utilidades:</strong> se incluyen solo las de Tailwind que usan los componentes y las páginas generadas. En tus páginas escribí clases de Bootstrap.</li>
+                    <li><strong>Sin internet o en escritorio:</strong> copiá los archivos a <code>public/css/bootstrap.min.css</code> y
+                        <code>public/js/bootstrap.bundle.min.js</code> (y <code>mdl-bootstrap.min.css</code> / <code>.js</code> con material). Si existen, se usan esos.</li>
+                </ul>
 
                 <h3 id="paletas-material">Paletas de material</h3>
                 <p>Las mismas del selector de <a href="https://seip25.github.io/bootstrap-material/components.html">bootstrap-material</a>.
@@ -740,9 +776,7 @@ UI_ICONS=material      # material | none: Material Icons para icon() / <x-icon>
                     </tr>
                 </table>
 
-                <p>El CSS incluye todas las paletas del tema: cambiar <code>UI_ACCENT</code> no requiere
-                    <code>css:build</code>; cambiar <code>UI_THEME</code> sí (si usás CSS compilado). Un <code>.env</code> de la
-                    2.4 que solo tiene <code>UI_ACCENT</code> sigue en shadcn. Colores propios en <code>app.css</code>:
+                <p>Colores propios en <code>app.css</code>:
                     <code>[data-accent] { --mdl-primary: #009688; --mdl-primary-rgb: 0, 150, 136; --mdl-accent: #ff5722; }</code>
                     (material) o <code>[data-accent] { --lila-accent: #0ea5e9; }</code> (shadcn).</p>
                 <p>Detalle de la etiqueta flotante en <a href="#etiqueta-flotante">Formularios e inputs</a>.</p>
@@ -761,9 +795,65 @@ UI_ICONS=material      # material | none: Material Icons para icon() / <x-icon>
                     <code>.btn-sm|md|lg</code>), <code>.field-float</code>, <code>.input</code>, <code>.textarea</code>, <code>.select</code>,
                     <code>.checkbox</code>, <code>.card</code>, <code>.stat</code>, <code>.table-wrap</code>,
                     <code>.table</code>, <code>.alert</code>, <code>.badge</code>, <code>.pagination</code>,
-                    <code>.page-link</code>, <code>.empty-state</code>, <code>.modal</code>, <code>.drawer</code>, <code>.chip</code>
+                    <code>.page-link</code>, <code>.empty-state</code>, <code>.hero</code>
+                    (<code>.hero-badge</code>, <code>.hero-title</code>, <code>.hero-lead</code>, <code>.hero-actions</code>), <code>.modal</code>, <code>.drawer</code>, <code>.chip</code>
                     (<code>.chip-contact</code>, <code>.chip-delete</code>), <code>.page-title</code>, <code>.page-subtitle</code>,
                     <code>.muted</code>, <code>.link</code>, <code>.code-box</code>.</p>
+
+                <h2 id="referencia">Referencia de componentes</h2>
+                <p>Atributos de cada componente. Los que empiezan con <code>:</code> reciben una expresión PHP; cualquier otro también la acepta
+                    (<code>:value="$nota['title']"</code>). Pasá el mouse sobre un atributo para ver qué hace.</p>
+                <table>
+                    <tr><th>Componente</th><th>Qué es</th><th>Atributos</th></tr>
+                    <tr id="x-button"><td><code>&lt;x-button&gt;</code></td><td>Botón o link. Con action llama a un action() de la página, sin escribir JavaScript.</td><td><code title="Texto, si no usás el contenido de la etiqueta">label</code>, <code title="Estilo">variant</code>, <code title="Tamaño">size</code> (sm, md, lg), <code title="Tipo de botón">type</code> (button, submit, reset), <code title="Material Icon (UI_ICONS=material), ej. save">icon</code>, <code title="Lo convierte en link (navegación SPA)">href</code>, <code title="El link abre en otra pestaña">external</code>, <code title="Nombre del action() a ejecutar">action</code>, <code title="Endpoint, si la acción no está en esta página">url</code>, <code title="Verbo HTTP para url">method</code> (POST, GET, PUT, PATCH, DELETE), <code title="Datos que recibe la acción. :payload=&quot;[&#039;id&#039; =&gt; $id]&quot;">:payload</code>, <code title="Pregunta antes de ejecutar">confirm</code>, <code title="Mensaje al terminar (false = ninguno)">toast</code>, <code title="Página a la que va al terminar">redirect</code>, <code title="Selector CSS que se reemplaza con el HTML de la respuesta">partial</code>, <code title="Texto mientras espera">loading</code>, <code title="Muestra el spinner">spinner</code>, <code title="Id del &lt;x-modal&gt; que abre">modal</code>, <code title="Id del &lt;x-drawer&gt; que abre">drawer</code>, <code title="Deshabilitado">disabled</code>, <code title="Clases extra">class</code>, <code title="Array de atributos HTML extra">:attrs</code></td></tr>
+                    <tr id="x-form"><td><code>&lt;x-form&gt;</code></td><td>Formulario conectado a un action(): token CSRF, errores por campo y toasts incluidos. Funciona también sin JavaScript.</td><td><code title="Nombre del action() que lo recibe">action</code>, <code title="Endpoint, si no es esta página">url</code>, <code title="Verbo HTTP">method</code> (POST, GET, PUT, PATCH, DELETE), <code title="Id del formulario">id</code>, <code title="Lo limpia al guardar">reset</code>, <code title="Página a la que va al terminar">redirect</code>, <code title="Mensaje al terminar">toast</code>, <code title="Selector CSS que se reemplaza con el HTML de la respuesta">partial</code>, <code title="Pregunta antes de enviar">confirm</code>, <code title="Permite subir archivos">files</code>, <code title="Texto del botón mientras envía">loading</code>, <code title="Desactiva la validación del navegador">novalidate</code>, <code title="Clases (por defecto space-y-4)">class</code>, <code title="Array de atributos HTML extra">:attrs</code></td></tr>
+                    <tr id="x-input"><td><code>&lt;x-input&gt;</code></td><td>Campo de texto con etiqueta, ayuda y error de validación.</td><td><code title="Nombre del campo (el que recibe validate())">name</code>, <code title="Texto de la etiqueta">label</code>, <code title="Id del campo. Por defecto se genera solo">id</code>, <code title="Valor inicial. Con :value=&quot;$x&quot; es una expresión PHP">value</code>, <code title="Campo obligatorio (agrega el asterisco)">required</code>, <code title="Tipo de campo">type</code>, <code title="Texto de ejemplo">placeholder</code>, <code title="Autocompletado del navegador">autocomplete</code>, <code title="Etiqueta flotante">float</code>, <code title="Texto de ayuda debajo del campo">hint</code>, <code title="Clases extra">class</code>, <code title="Array de atributos HTML extra: [&#039;min&#039; =&gt; 1]">:attrs</code></td></tr>
+                    <tr id="x-textarea"><td><code>&lt;x-textarea&gt;</code></td><td>Texto de varias líneas que crece con el contenido.</td><td><code title="Nombre del campo (el que recibe validate())">name</code>, <code title="Texto de la etiqueta">label</code>, <code title="Id del campo. Por defecto se genera solo">id</code>, <code title="Valor inicial. Con :value=&quot;$x&quot; es una expresión PHP">value</code>, <code title="Campo obligatorio (agrega el asterisco)">required</code>, <code title="Filas iniciales">:rows</code>, <code title="Texto de ejemplo">placeholder</code>, <code title="Crece con el contenido">autoResize</code>, <code title="Etiqueta flotante">float</code>, <code title="Texto de ayuda debajo del campo">hint</code>, <code title="Clases extra">class</code>, <code title="Array de atributos HTML extra: [&#039;min&#039; =&gt; 1]">:attrs</code></td></tr>
+                    <tr id="x-select"><td><code>&lt;x-select&gt;</code></td><td>Lista desplegable.</td><td><code title="Nombre del campo (el que recibe validate())">name</code>, <code title="Texto de la etiqueta">label</code>, <code title="Id del campo. Por defecto se genera solo">id</code>, <code title="Valor inicial. Con :value=&quot;$x&quot; es una expresión PHP">value</code>, <code title="Campo obligatorio (agrega el asterisco)">required</code>, <code title="Array valor =&gt; texto. :options=&quot;[&#039;uy&#039; =&gt; &#039;Uruguay&#039;]&quot;">:options</code>, <code title="Primera opción vacía">placeholder</code>, <code title="Texto de ayuda debajo del campo">hint</code>, <code title="Clases extra">class</code>, <code title="Array de atributos HTML extra: [&#039;min&#039; =&gt; 1]">:attrs</code></td></tr>
+                    <tr id="x-checkbox"><td><code>&lt;x-checkbox&gt;</code></td><td>Casilla con etiqueta.</td><td><code title="Nombre del campo (el que recibe validate())">name</code>, <code title="Texto de la etiqueta">label</code>, <code title="Id del campo. Por defecto se genera solo">id</code>, <code title="Valor inicial. Con :value=&quot;$x&quot; es una expresión PHP">value</code>, <code title="Campo obligatorio (agrega el asterisco)">required</code>, <code title="Marcada al inicio">checked</code>, <code title="Texto de ayuda debajo del campo">hint</code>, <code title="Clases extra">class</code>, <code title="Array de atributos HTML extra: [&#039;min&#039; =&gt; 1]">:attrs</code></td></tr>
+                    <tr id="x-card"><td><code>&lt;x-card&gt;</code></td><td>Caja con título, contenido y pie.</td><td><code title="Título">title</code>, <code title="HTML del pie">footer</code>, <code title="Clases extra">class</code></td></tr>
+                    <tr id="x-modal"><td><code>&lt;x-modal&gt;</code></td><td>Ventana sobre la página (&lt;dialog&gt; nativo). Se abre con &lt;x-button modal="id"&gt;.</td><td><code title="Id para abrirla">id</code>, <code title="Título">title</code>, <code title="HTML del pie">footer</code>, <code title="Ancho máximo">size</code> (max-w-sm, max-w-lg, max-w-2xl)</td></tr>
+                    <tr id="x-drawer"><td><code>&lt;x-drawer&gt;</code></td><td>Panel lateral. Se abre con &lt;x-button drawer="id"&gt;.</td><td><code title="Id para abrirlo">id</code>, <code title="Título">title</code>, <code title="Lado por el que entra">side</code> (right, left, top, bottom)</td></tr>
+                    <tr id="x-tabs"><td><code>&lt;x-tabs&gt;</code></td><td>Pestañas.</td><td><code title="Array título =&gt; HTML">:tabs</code>, <code title="Título de la pestaña abierta">active</code></td></tr>
+                    <tr id="x-datatable"><td><code>&lt;x-datatable&gt;</code></td><td>Tabla con búsqueda, paginado y tarjetas en el celular.</td><td><code title="Array de filas">:rows</code>, <code title="Array columna =&gt; título">:columns</code>, <code title="Filas por página">rowsPerPage</code> (10, 25, 50), <code title="Muestra el buscador">search</code>, <code title="Muestra el paginado">pagination</code>, <code title="Columnas visibles en la tarjeta del celular">:summaryFields</code>, <code title="Botón editar por fila: [&#039;href&#039; =&gt; &#039;/clientes/{id}&#039;]">:edit</code>, <code title="Botón borrar por fila: [&#039;action&#039; =&gt; &#039;eliminar&#039;, &#039;confirm&#039; =&gt; &#039;¿Eliminar?&#039;]">:delete</code>, <code title="Ancho en px desde el que se ve como tabla">breakpoint</code>, <code title="Texto sin resultados">empty</code>, <code title="Id de la tabla">id</code>, <code title="Clases extra">class</code></td></tr>
+                    <tr id="x-carousel"><td><code>&lt;x-carousel&gt;</code></td><td>Carrusel deslizable con scroll nativo.</td><td><code title="Array de HTML, uno por slide">:items</code>, <code title="Avanza solo">autoplay</code>, <code title="Milisegundos entre slides">interval</code>, <code title="Clases extra">class</code>, <code title="Clases de cada slide">itemClass</code></td></tr>
+                    <tr id="x-stat"><td><code>&lt;x-stat&gt;</code></td><td>Métrica para dashboards.</td><td><code title="Nombre de la métrica">label</code>, <code title="Valor">value</code>, <code title="Texto chico debajo">hint</code>, <code title="Variación: +12% (verde) o -3% (rojo)">trend</code></td></tr>
+                    <tr id="x-alert"><td><code>&lt;x-alert&gt;</code></td><td>Aviso destacado.</td><td><code title="Tipo">type</code> (info, success, warning, error), <code title="Título">title</code>, <code title="Texto, si no usás el contenido de la etiqueta">message</code></td></tr>
+                    <tr id="x-badge"><td><code>&lt;x-badge&gt;</code></td><td>Etiqueta chica para estados.</td><td><code title="Color">type</code> (neutral, success, warning, error, info), <code title="Texto, si no usás el contenido de la etiqueta">text</code></td></tr>
+                    <tr id="x-pagination"><td><code>&lt;x-pagination&gt;</code></td><td>Links de página para resultados del servidor.</td><td><code title="meta de TableQuery::paginate()">:meta</code>, <code title="URL de los links. Por defecto la actual">baseUrl</code></td></tr>
+                    <tr id="x-empty"><td><code>&lt;x-empty&gt;</code></td><td>Mensaje para listas sin datos.</td><td><code title="Texto">message</code>, <code title="HTML de un botón">action</code></td></tr>
+                    <tr id="x-icon"><td><code>&lt;x-icon&gt;</code></td><td>Material Icon (UI_ICONS=material).</td><td><code title="Nombre en fonts.google.com/icons">name</code>, <code title="Texto si los íconos están apagados">fallback</code>, <code title="Texto para lectores de pantalla">label</code>, <code title="Clases extra">class</code></td></tr>
+                    <tr id="x-qr"><td><code>&lt;x-qr&gt;</code></td><td>Código QR en SVG, generado en PHP.</td><td><code title="Texto o URL">value</code>, <code title="Lado en px">size</code>, <code title="Corrección de errores">ecl</code> (L, M, Q, H), <code title="Texto para lectores de pantalla">label</code>, <code title="Clases extra">class</code></td></tr>
+                    <tr id="x-react"><td><code>&lt;x-react&gt;</code></td><td>Isla de React (opcional, con react:init).</td><td><code title="Componente de resources/react/">name</code>, <code title="Array de props">:props</code>, <code title="Id del contenedor">id</code>, <code title="Clases extra">class</code>, <code title="Entrada de Vite">entry</code>, <code title="Agrega los tags de Vite">autoTags</code>, <code title="Se mantiene al navegar">persist</code></td></tr>
+                    <tr id="x-theme-switch"><td><code>&lt;x-theme-switch&gt;</code></td><td>Selector para probar todos los temas en tu app. Solo aparece en desarrollo.</td><td><code title="Clases extra">class</code></td></tr>
+                </table>
+
+                <h2 id="autocompletado">Autocompletado en VS Code</h2>
+                <div class="code" data-lang="bash"><textarea>
+php cli.php ide
+</textarea></div>
+                <p>Escribís <code>&lt;x-</code> y aparecen los componentes de LilaPHP y los de <code>app/ui/components</code>, con sus atributos, valores y ayuda.
+                    <code>lila init</code> ya lo deja hecho; <code>make:component</code> lo mantiene al día. Genera dentro de <code>.vscode/</code>:</p>
+                <ul>
+                    <li><strong>Extensión local</strong> (<code>extensions/lilaphp</code>): autocompletado y ayuda en archivos <code>.php</code>. Se instala una vez por
+                        proyecto: Extensiones → Recomendadas → LilaPHP → <em>Instalar extensión del área de trabajo</em>. Hace falta porque VS Code no aplica
+                        <code>html.customData</code> dentro de los <code>.php</code>.</li>
+                    <li><strong>Snippets</strong> (<code>lila.code-snippets</code>), sin instalar nada: <code>x-button</code>, <code>x-form</code>..., <code>lila-page</code>,
+                        <code>lila-action</code> y <code>lila-route</code>.</li>
+                    <li><strong>Datos</strong> (<code>lila.html-data.json</code>), también para archivos <code>.html</code>.</li>
+                </ul>
+                <p>Tus componentes se documentan con su propio docblock:</p>
+                <div class="code" data-lang="php" data-title="app/ui/components/precio.php"><textarea>
+<?php
+/**
+ * Precio con su moneda.
+ *
+ * @var string $valor   Importe ya formateado
+ * @var bool   $oferta  Lo muestra en rojo
+ */
+?>
+</textarea></div>
+                <p>Las clases y funciones de PHP no necesitan nada: con Intelephense, al pasar el mouse se ven los parámetros, un ejemplo y el link a esta documentación.</p>
 
                 <h2 id="core-ui">Uso equivalente con Core\UI (PHP directo)</h2>
                 <p>Todas las etiquetas integradas delegan en <code>Core\UI</code>, por lo que podés usar llamadas PHP

@@ -8,6 +8,8 @@ use Core\Config;
 
 /**
  * Shared CLI entrypoint used by both `bin/lila` (Composer) and `cli.php` (standalone).
+ *
+ * @link https://seip25.github.io/LilaPHP/cli.html
  */
 class Runner
 {
@@ -15,6 +17,14 @@ class Runner
      * Dispatches a CLI command and returns the exit code.
      *
      * @param array<int, string> $argv
+     * @return int
+     *
+     * @example
+     * ```php
+     * exit(\Cli\Runner::run($argv));
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/cli.html
      */
     public static function run(array $argv): int
     {
@@ -25,13 +35,15 @@ class Runner
 
         $commands = [
             // Project setup
-            'init' => [Init::class, 'Inicializa un proyecto minimalista [--auth=none|login|full] [--theme=material|shadcn] [--accent=<paleta>] [--icons=material|none] [--react] [--yes] · --assets: solo actualiza public/js tras composer update', 'Scaffold a minimal project [--auth=none|login|full] [--theme=material|shadcn] [--accent=<palette>] [--icons=material|none] [--react] [--yes] · --assets: only refresh public/js after composer update'],
+            'init' => [Init::class, 'Inicializa un proyecto minimalista [--auth=none|login|full] [--framework=tailwind|bootstrap] [--theme=lila|shadcn|material|bootstrap] [--accent=<paleta>] [--icons=material|none] [--react] [--yes] · --assets: solo actualiza public/js tras composer update', 'Scaffold a minimal project [--auth=none|login|full] [--framework=tailwind|bootstrap] [--theme=lila|shadcn|material|bootstrap] [--accent=<palette>] [--icons=material|none] [--react] [--yes] · --assets: only refresh public/js after composer update'],
             'admin:init' => [AdminInit::class, 'Genera el panel /admin con métricas, caché y 2FA [--force] [--yes]', 'Scaffold the /admin panel with metrics, cache purge and 2FA [--force] [--yes]'],
             'admin:create' => [AdminCreate::class, 'Crea un usuario administrador con 2FA TOTP en CLI', 'Create an admin user with TOTP 2FA in CLI'],
             'react:init' => [ReactInit::class, 'Agrega soporte opcional de React + Vite (islas o /dashboard)', 'Add optional React + Vite support (islands or /dashboard)'],
             // Development
             'dev' => [Dev::class, 'Servidor de desarrollo con hot reload (php -S)', 'Development server with hot reload (php -S)'],
             'serve' => [Serve::class, 'Servidor (FrankenPHP si está instalado, si no php -S)', 'Server (FrankenPHP when installed, php -S otherwise)'],
+            'theme' => [Theme::class, 'Cambia el tema visual [lila|shadcn|material|bootstrap] [paleta] [--framework=tailwind|bootstrap]', 'Change the UI theme [lila|shadcn|material|bootstrap] [palette] [--framework=tailwind|bootstrap]'],
+            'ide' => [Ide::class, 'Autocompletado de <x-*> en VS Code (los de LilaPHP y los tuyos)', 'VS Code autocomplete for <x-*> (LilaPHP components and yours)'],
             'routes' => [Routes::class, 'Lista páginas y rutas', 'List pages and routes'],
             'make' => [Make::class, 'Generadores: page, route, api, model, component, middleware, job, crud', 'Generators: page, route, api, model, component, middleware, job, crud'],
             // Database
@@ -55,7 +67,7 @@ class Runner
             'optimize' => [Optimize::class, 'Compila .env y limpia cachés', 'Compile .env and clear caches'],
             'cache:clear' => [Optimize::class, 'Limpia cachés [--expired]', 'Clear caches [--expired]'],
             'key:generate' => [KeyGen::class, 'Genera APP_KEY', 'Generate APP_KEY'],
-            'css:build' => [CssBuild::class, 'Compila Tailwind con el binario standalone (sin Node) [--watch]', 'Compile Tailwind with the standalone binary (no Node) [--watch]'],
+            'css:build' => [CssBuild::class, 'Compila public/css/app.css para producción (Tailwind sin Node, o el tema Bootstrap) [--watch]', 'Compile public/css/app.css for production (Tailwind without Node, or the Bootstrap theme) [--watch]'],
             'sitemap' => [Sitemap::class, 'Genera public/sitemap.xml desde app/pages', 'Generate public/sitemap.xml from app/pages'],
             'robots' => [Robots::class, 'Genera public/robots.txt', 'Generate public/robots.txt'],
             'doctor' => [Doctor::class, 'Diagnóstico del proyecto y del servidor', 'Project and server diagnostics'],

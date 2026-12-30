@@ -11,13 +11,31 @@ use Core\Config;
  *
  * Compiles app/assets/app.css → public/css/app.css with the Tailwind v4 standalone binary
  * (single executable, no Node.js). The binary is downloaded once to `bin/tailwindcss`.
- * Layouts use the compiled file automatically in production (see View::tailwind()).
+ * Layouts use the compiled file automatically in production (see View::styles()).
+ *
+ * @link https://seip25.github.io/LilaPHP/cli.html#produccion
  */
 class CssBuild extends Command
 {
+    /**
+     * Runs `php cli.php css:build`.
+     *
+     * @param array $args Arguments after the command name.
+     * @return int 0 when everything went well.
+     *
+     * @example
+     * ```php
+     * // php cli.php css:build
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/cli.html#produccion
+     */
     public function run(array $args): int
     {
         $this->assumeYes = $this->hasFlag($args, 'yes', 'y');
+        if (\Core\View::framework() === 'bootstrap') {
+            return $this->buildBootstrap();
+        }
         $binary = $this->binary();
         if ($binary === null) {
             return 1;
@@ -68,11 +86,45 @@ class CssBuild extends Command
             @unlink($tempEntry);
         }
         if ($code === 0 && !$this->hasFlag($args, 'watch')) {
+            file_put_contents($output, "\n" . self::signature(), FILE_APPEND);
             $this->success('public/css/app.css (' . round(filesize($output) / 1024, 1) . ' KB)');
         }
         return $code;
     }
 
+    /**
+     * With UI_FRAMEWORK=bootstrap there is nothing to compile: joins the theme CSS and your app.css in one file.
+     *
+     * @return int
+     */
+    private function buildBootstrap(): int
+    {
+        $output = Config::$DIR_PUBLIC . '/css/app.css';
+        @mkdir(dirname($output), 0775, true);
+        $css = (string) preg_replace(['#/\*.*?\*/#s', '/\s+/'], ['', ' '], \Core\View::bootstrapCss() . "\n" . \Core\View::userCss());
+        if (file_put_contents($output, trim($css) . "\n" . self::signature()) === false) {
+            $this->error($this->t('No se pudo escribir public/css/app.css', 'Could not write public/css/app.css'));
+            return 1;
+        }
+        $this->success('public/css/app.css (' . round(filesize($output) / 1024, 1) . ' KB, Bootstrap)');
+        return 0;
+    }
+
+    /**
+     * Last line of the compiled file: View::styles() checks that it matches the active theme.
+     *
+     * @return string
+     */
+    private static function signature(): string
+    {
+        return '/*! lila-theme:' . \Core\View::framework() . '/' . \Core\View::themeName() . " */\n";
+    }
+
+    /**
+     * Path of the Tailwind binary. Offers to download it when it is missing.
+     *
+     * @return string|null
+     */
     private function binary(): ?string
     {
         $local = Config::$DIR_PROJECT . '/bin/tailwindcss' . (PHP_OS_FAMILY === 'Windows' ? '.exe' : '');

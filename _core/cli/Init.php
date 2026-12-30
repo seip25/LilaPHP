@@ -7,22 +7,41 @@ namespace Cli;
 use Core\Config;
 
 /**
- * `lila init [--auth=none|login|full] [--theme=material|shadcn] [--accent=<palette>] [--icons=material|none] [--react] [--no-ai] [--name=...] [--force] [--yes]`
+ * `lila init [--auth=none|login|full] [--framework=tailwind|bootstrap] [--theme=lila|shadcn|material|bootstrap] [--accent=<palette>] [--icons=material|none] [--react] [--no-ai] [--name=...] [--force] [--yes]`
  *
  * Scaffolds a minimal LilaPHP project with only the requested pieces.
+ *
+ * @link https://seip25.github.io/LilaPHP/cli.html#desarrollo
  */
 class Init extends Command
 {
+    use PicksTheme;
+
     /**
      * Browser runtime files copied from the package into the project's public/js/.
      *
      * @return array<int, string>
+     *
+     * @link https://seip25.github.io/LilaPHP/cli.html#desarrollo
      */
     public static function runtimeAssets(): array
     {
         return ['bluebird-client.js', 'tailwind.js'];
     }
 
+    /**
+     * Runs `php cli.php init`.
+     *
+     * @param array $args Arguments after the command name.
+     * @return int 0 when everything went well.
+     *
+     * @example
+     * ```php
+     * // php cli.php init --auth=full --theme=lila
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/cli.html#desarrollo
+     */
     public function run(array $args): int
     {
         $this->assumeYes = $this->hasFlag($args, 'yes', 'y');
@@ -68,47 +87,13 @@ class Init extends Command
             ], 'none');
         }
 
-        $themeOpt = strtolower(trim((string) ($this->option($args, 'theme') ?: '')));
-        if (in_array($themeOpt, Config::UI_THEMES, true)) {
-            $uiTheme = $themeOpt;
-        } else {
-            $uiTheme = $this->choice($this->t('Tema visual', 'UI theme'), [
-                'material' => $this->t('Material Design (AppBar, sombras, ripple, inputs con etiqueta flotante) [recomendado]', 'Material Design (app bar, elevations, ripple, floating-label inputs) [recommended]'),
-                'shadcn' => $this->t('Shadcn (minimalista zinc)', 'Shadcn (minimal zinc)'),
-            ], 'material');
-        }
+        [$uiFramework, $uiTheme, $uiAccent] = $this->pickTheme(
+            (string) ($this->option($args, 'framework') ?: ''),
+            (string) ($this->option($args, 'theme') ?: ''),
+            (string) ($this->option($args, 'accent') ?: '')
+        );
 
-        $accents = Config::UI_THEME_ACCENTS[$uiTheme];
-        $accentOpt = strtolower(trim((string) ($this->option($args, 'accent') ?: '')));
-        if (in_array($accentOpt, $accents, true)) {
-            $uiAccent = $accentOpt;
-        } elseif ($accentOpt !== '' || $this->assumeYes) {
-            if ($accentOpt !== '') {
-                $this->warning($this->t("--accent={$accentOpt} no existe en {$uiTheme}: se usa ", "--accent={$accentOpt} is not a {$uiTheme} palette: using ") . $accents[0]);
-            }
-            $uiAccent = $accents[0];
-        } else {
-            $labels = $uiTheme === 'material'
-                ? [
-                    'indigo' => $this->t('Indigo + Pink clásico [recomendado]', 'Classic Indigo + Pink [recommended]'),
-                    'soft' => $this->t('Indigo + Pink suave', 'Soft Indigo + Pink'),
-                    'pastel' => 'Pastel',
-                    'deep-purple' => 'Deep Purple + Pink',
-                    'teal' => 'Teal + Pink',
-                ]
-                : [
-                    'black' => $this->t('Negro (monocromo) [recomendado]', 'Black (monochrome) [recommended]'),
-                    'blue' => $this->t('Azul', 'Blue'),
-                    'indigo' => 'Indigo',
-                    'teal' => 'Teal',
-                    'pink' => $this->t('Rosa', 'Pink'),
-                    'violet' => $this->t('Violeta', 'Violet'),
-                    'orange' => $this->t('Naranja', 'Orange'),
-                ];
-            $uiAccent = $this->choice($this->t('Paleta de colores', 'Color palette'), $labels, $accents[0]);
-        }
-
-        // Material Icons (Google font, icon() / <x-icon>): recommended with material, optional with shadcn.
+        // Material Icons (Google font, icon() / <x-icon>): recommended with material, optional with the rest.
         $iconsOpt = strtolower(trim((string) ($this->option($args, 'icons') ?: '')));
         if (in_array($iconsOpt, ['material', 'none'], true)) {
             $uiIcons = $iconsOpt;
@@ -159,8 +144,8 @@ class Init extends Command
         $files = [
             'public/index.php' => $this->frontController(),
             'cli.php' => $this->cliWrapper(),
-            '.env_example' => $this->envTemplate($pkg, $appName, $slug, $uiTheme, $uiAccent, $uiIcons),
-            'app/ui/assets/app.css' => $this->appCssTemplate($root),
+            '.env_example' => $this->envTemplate($pkg, $appName, $slug, $uiFramework, $uiTheme, $uiAccent, $uiIcons),
+            'app/ui/assets/app.css' => $this->appCssTemplate($root, $uiFramework),
             'app/ui/components/.gitkeep' => '',
             'app/ui/layouts/app.php' => $this->layoutTemplate($appName, $auth),
             'app/ui/layouts/admin.php' => self::adminLayoutStub($appName),
@@ -200,11 +185,12 @@ class Init extends Command
         if (!is_file($envFile) || $force) {
             file_put_contents($envFile, $files['.env_example']);
             Config::reload();
-            $this->writeEnv(['APP_KEY' => KeyGen::newKey(), 'UI_THEME' => $uiTheme, 'UI_ACCENT' => $uiAccent, 'UI_ICONS' => $uiIcons]);
-            $this->success(".env (APP_KEY, UI_THEME={$uiTheme}, UI_ACCENT={$uiAccent}, UI_ICONS={$uiIcons})");
+            $this->writeEnv(['APP_KEY' => KeyGen::newKey(), 'UI_FRAMEWORK' => $uiFramework, 'UI_THEME' => $uiTheme, 'UI_ACCENT' => $uiAccent, 'UI_ICONS' => $uiIcons]);
+            $this->success(".env (APP_KEY, UI_FRAMEWORK={$uiFramework}, UI_THEME={$uiTheme}, UI_ACCENT={$uiAccent}, UI_ICONS={$uiIcons})");
         }
 
         Config::set('APP_NAME', $appName);
+        Config::set('UI_FRAMEWORK', $uiFramework);
         Config::set('UI_THEME', $uiTheme);
         Config::set('UI_ACCENT', $uiAccent);
         Config::set('UI_ICONS', $uiIcons);
@@ -216,6 +202,10 @@ class Init extends Command
 
         if ($withAi) {
             $this->copyAiGuides($pkg, $root, $force);
+        }
+
+        if (!$this->hasFlag($args, 'no-ide') && (new Ide())->generate()) {
+            $this->success('.vscode/ ' . $this->t('(autocompletado de <x-*>)', '(<x-*> autocomplete)'));
         }
 
         if ($auth !== 'none') {
@@ -236,6 +226,13 @@ class Init extends Command
         return 0;
     }
 
+    /**
+     * Copies AGENTS.md and the AI skills.
+     *
+     * @param string $pkg
+     * @param string $root
+     * @param bool $force
+     */
     private function copyAiGuides(string $pkg, string $root, bool $force): void
     {
         if (realpath($pkg) === realpath($root)) {
@@ -261,6 +258,11 @@ class Init extends Command
         }
     }
 
+    /**
+     * Code of public/index.php.
+     *
+     * @return string
+     */
     private function frontController(): string
     {
         return <<<'PHP'
@@ -291,6 +293,11 @@ Core\App::run();
 PHP . "\n";
     }
 
+    /**
+     * Code of cli.php.
+     *
+     * @return string
+     */
     private function cliWrapper(): string
     {
         return <<<'PHP'
@@ -323,17 +330,29 @@ exit(\Cli\Runner::run($argv));
 PHP . "\n";
     }
 
-    private function envTemplate(string $pkg, string $appName, string $slug, string $uiTheme = 'material', string $uiAccent = 'indigo', string $uiIcons = 'none'): string
+    /**
+     * Text of .env_example with the chosen options.
+     *
+     * @param string $pkg
+     * @param string $appName
+     * @param string $slug
+     * @param string $uiFramework
+     * @param string $uiTheme
+     * @param string $uiAccent
+     * @param string $uiIcons
+     * @return string
+     */
+    private function envTemplate(string $pkg, string $appName, string $slug, string $uiFramework = 'tailwind', string $uiTheme = 'lila', string $uiAccent = 'blue', string $uiIcons = 'none'): string
     {
         $example = $pkg . '/.env_example';
         $raw = is_file($example)
             ? (string) file_get_contents($example)
-            : "APP_NAME=LilaPHP\nAPP_ENV=development\nAPP_DEBUG=true\nAPP_URL=http://localhost:8000\nAPP_LANG=es\nHOST=127.0.0.1\nPORT=8000\nSERVICE_NAME=lilaphp\nUI_THEME=material\nUI_ACCENT=indigo\nUI_ICONS=none\nAPP_KEY=\nDB_TYPE=sqlite\nDB_FILE=storage/database/app.sqlite\n";
+            : "APP_NAME=LilaPHP\nAPP_ENV=development\nAPP_DEBUG=true\nAPP_URL=http://localhost:8000\nAPP_LANG=es\nHOST=127.0.0.1\nPORT=8000\nSERVICE_NAME=lilaphp\nUI_FRAMEWORK=tailwind\nUI_THEME=lila\nUI_ACCENT=blue\nUI_ICONS=none\nAPP_KEY=\nDB_TYPE=sqlite\nDB_FILE=storage/database/app.sqlite\n";
 
         $quotedName = preg_match('/[\s#"\']/', $appName) ? '"' . str_replace('"', '\"', $appName) . '"' : $appName;
         $raw = (string) preg_replace('/^APP_NAME=.*$/m', 'APP_NAME=' . $quotedName, $raw);
         $raw = (string) preg_replace('/^SERVICE_NAME=.*$/m', 'SERVICE_NAME=' . $slug, $raw);
-        foreach (['UI_THEME' => $uiTheme, 'UI_ACCENT' => $uiAccent, 'UI_ICONS' => $uiIcons] as $key => $value) {
+        foreach (['UI_FRAMEWORK' => $uiFramework, 'UI_THEME' => $uiTheme, 'UI_ACCENT' => $uiAccent, 'UI_ICONS' => $uiIcons] as $key => $value) {
             if (preg_match('/^' . $key . '=.*$/m', $raw)) {
                 $raw = (string) preg_replace('/^' . $key . '=.*$/m', $key . '=' . $value, $raw);
             } elseif (preg_match('/^UI_ACCENT=.*$/m', $raw)) {
@@ -345,6 +364,12 @@ PHP . "\n";
         return $raw;
     }
 
+    /**
+     * Creates .gitignore or adds the missing rules.
+     *
+     * @param string $file
+     * @param bool $force
+     */
     private function ensureGitignore(string $file, bool $force): void
     {
         if (!is_file($file) || $force) {
@@ -369,6 +394,11 @@ PHP . "\n";
         }
     }
 
+    /**
+     * Text of .gitignore.
+     *
+     * @return string
+     */
     private function gitignoreTemplate(): string
     {
         return <<<'GIT'
@@ -398,8 +428,24 @@ Thumbs.db
 GIT . "\n";
     }
 
-    private function appCssTemplate(string $root): string
+    /**
+     * Code of app/ui/assets/app.css.
+     *
+     * @param string $root
+     * @param string $framework
+     * @return string
+     */
+    private function appCssTemplate(string $root, string $framework = 'tailwind'): string
     {
+        if ($framework === 'bootstrap') {
+            return <<<'CSS'
+/*
+ * Your styles. They load after Bootstrap 5.3 and the core theme, so you can override any --bs-* variable, e.g.
+ *   body { --bs-primary: #0d9488; --bs-primary-rgb: 13, 148, 136; }
+ * In production `php cli.php css:build` joins the theme and this file in public/css/app.css.
+ */
+CSS . "\n";
+        }
         $coreSource = is_dir($root . '/vendor/seip25/lila-php/_core')
             ? '@source "../../../vendor/seip25/lila-php/_core";'
             : '@source "../../../_core";';
@@ -407,10 +453,10 @@ GIT . "\n";
         return <<<CSS
 /*
  * Tailwind CSS v4 entry point.
- * The core theme (UI_THEME=material|shadcn) loads before these rules and UI_ACCENT
+ * The core theme (UI_THEME=lila|shadcn|material) loads before these rules and UI_ACCENT
  * picks its palette. To use your own colors, override the tokens, e.g.
- *   material: [data-accent] { --mdl-primary: #009688; --mdl-primary-rgb: 0, 150, 136; --mdl-accent: #ff5722; }
- *   shadcn:   [data-accent] { --lila-accent: #0ea5e9; --lila-accent-hover: #0284c7; --lila-accent-fg: #fff; }
+ *   material:      [data-accent] { --mdl-primary: #009688; --mdl-primary-rgb: 0, 150, 136; --mdl-accent: #ff5722; }
+ *   lila / shadcn: [data-accent] { --lila-accent: #0ea5e9; --lila-accent-hover: #0284c7; --lila-accent-fg: #fff; }
  * or add custom Tailwind rules right here.
  */
 @import "tailwindcss";
@@ -428,6 +474,14 @@ GIT . "\n";
 CSS . "\n";
     }
 
+    /**
+     * Code of app/ui/layouts/admin.php for a new project.
+     *
+     * @param string $appName Name of the app.
+     * @return string
+     *
+     * @link https://seip25.github.io/LilaPHP/cli.html#desarrollo
+     */
     public static function adminLayoutStub(string $appName): string
     {
         return <<<PHP
@@ -456,7 +510,7 @@ if (is_file(\\Core\\Config::\$DIR_APP . '/pages/admin/index.php') && \\Core\\Aut
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <?= \$head ?>
-    <?= \\Core\\View::tailwind() ?>
+    <?= \\Core\\View::styles() ?>
 </head>
 <body <?= \$bodyAttrs ?> class="app-body">
     <header class="app-header">
@@ -465,6 +519,7 @@ if (is_file(\\Core\\Config::\$DIR_APP . '/pages/admin/index.php') && \\Core\\Aut
                 <span><?= e(config('APP_NAME', '{$appName}')) ?></span>
             </a>
             <div class="ml-auto flex items-center gap-2 text-sm">
+                <div class="hidden md:block"><x-theme-switch /></div>
                 <button type="button" data-toggle="theme" class="app-nav-btn" aria-label="Tema"><?= icon('dark_mode', '◐') ?></button>
                 <span class="hidden opacity-85 sm:inline"><?= e(\$user['name'] ?? '') ?></span>
                 <?php if (route_enabled('/logout')): ?>
@@ -494,6 +549,13 @@ if (is_file(\\Core\\Config::\$DIR_APP . '/pages/admin/index.php') && \\Core\\Aut
 PHP . "\n";
     }
 
+    /**
+     * Code of app/ui/layouts/app.php.
+     *
+     * @param string $appName
+     * @param string $auth
+     * @return string
+     */
     private function layoutTemplate(string $appName, string $auth): string
     {
         $navLinks = $auth !== 'none'
@@ -518,7 +580,7 @@ PHP
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <?= \$head ?>
-    <?= \\Core\\View::tailwind() ?>
+    <?= \\Core\\View::styles() ?>
 </head>
 <body <?= \$bodyAttrs ?> class="app-body">
     <header class="app-header">
@@ -526,6 +588,7 @@ PHP
             <a href="/" data-no-active class="app-brand"><?= e(config('APP_NAME', '{$appName}')) ?></a>
             <div class="flex items-center gap-4">
 {$navLinks}
+                <div class="hidden md:block"><x-theme-switch /></div>
                 <button type="button" data-toggle="theme" class="app-nav-btn" aria-label="Tema"><?= icon('dark_mode', '◐') ?></button>
             </div>
         </nav>
@@ -541,6 +604,14 @@ PHP
 PHP . "\n";
     }
 
+    /**
+     * Code of the home page.
+     *
+     * @param string $appName
+     * @param string $auth
+     * @param bool $withReact
+     * @return string
+     */
     private function indexPage(string $appName, string $auth, bool $withReact): string
     {
         $cta = $auth !== 'none'
@@ -559,14 +630,14 @@ page([
     'description' => 'Aplicación construida con LilaPHP.',
 ]);
 ?>
-<section class="py-12 text-center">
-    <h1 class="page-title text-4xl">
+<section class="hero">
+    <h1 class="hero-title">
         <?= e(config('APP_NAME', '{$appName}')) ?>
     </h1>
-    <p class="mx-auto mt-4 max-w-xl text-base muted">
+    <p class="hero-lead">
         Proyecto minimalista listo. Editá <code class="font-mono">app/pages/index.php</code> para empezar.
     </p>
-    <div class="mt-6 flex justify-center gap-3">
+    <div class="hero-actions">
         {$cta}
     </div>
 </section>
@@ -582,6 +653,11 @@ page([
 PHP . "\n";
     }
 
+    /**
+     * Code of app/models/User.php.
+     *
+     * @return string
+     */
     private function userModel(): string
     {
         return <<<'PHP'
@@ -633,6 +709,11 @@ class User extends Model
 PHP . "\n";
     }
 
+    /**
+     * Code of app/middleware/Auth.php.
+     *
+     * @return string
+     */
     private function authMiddleware(): string
     {
         return <<<'PHP'
@@ -653,6 +734,12 @@ class Auth
 PHP . "\n";
     }
 
+    /**
+     * Code of the login page, with the 2FA step.
+     *
+     * @param bool $fullAuth
+     * @return string
+     */
     private function loginPage(bool $fullAuth): string
     {
         $links = $fullAuth
@@ -663,6 +750,7 @@ PHP . "\n";
 <?php
 
 use Core\Auth;
+use Core\Cache;
 use Core\Otp;
 use Core\Session;
 
@@ -705,7 +793,12 @@ action('verify2fa', function () {
         fail('Usuario inválido.');
     }
 
-    \$ok = Otp::verify((string) \$user['totp_secret'], \$code);
+    // 6 digits can be guessed by trying: 10 attempts every 5 minutes per account.
+    if (Cache::increment('2fa:' . \$user['id'], 300) > 10) {
+        fail('Demasiados intentos. Probá de nuevo en unos minutos.');
+    }
+
+    \$ok = Otp::verifyOnce((string) \$user['totp_secret'], \$code);
     if (!\$ok && !empty(\$user['recovery_codes'])) {
         \$hashes = json_decode((string) \$user['recovery_codes'], true) ?: [];
         if (is_array(\$hashes) && Otp::consumeRecoveryCode(\$code, \$hashes)) {
@@ -719,7 +812,8 @@ action('verify2fa', function () {
     }
 
     Session::forget('_pending_2fa');
-    Auth::login(\$user);
+    Cache::delete('2fa:' . \$user['id']);
+    Auth::login(\$user, 'users');
     redirect(Auth::intended('/dashboard'), '¡Bienvenido!');
 });
 
@@ -758,6 +852,11 @@ action('verify2fa', function () {
 PHP . "\n";
     }
 
+    /**
+     * Code of the register page.
+     *
+     * @return string
+     */
     private function registerPage(): string
     {
         return <<<'PHP'
@@ -785,7 +884,7 @@ action('register', function () {
         'role' => 'user',
     ]);
 
-    Auth::login(DB::fetch('SELECT * FROM users WHERE id = ?', [$id]) ?? []);
+    Auth::login(DB::fetch('SELECT * FROM users WHERE id = ?', [$id]) ?? [], 'users');
     redirect('/dashboard', 'Cuenta creada. ¡Bienvenido!');
 });
 ?>
@@ -811,6 +910,11 @@ action('register', function () {
 PHP . "\n";
     }
 
+    /**
+     * Code of the page that sends the reset link.
+     *
+     * @return string
+     */
     private function forgotPage(): string
     {
         return <<<'PHP'
@@ -828,14 +932,18 @@ if (Auth::check()) {
 
 action('forgot', function () {
     $data = validate(['email' => 'required|email']);
+    if (!Security::rateLimit(5, 600, 'forgot')) {
+        fail('Demasiados pedidos. Probá de nuevo en unos minutos.');
+    }
     $email = strtolower(trim((string) $data['email']));
-    $user = DB::fetch('SELECT id, name, email FROM users WHERE LOWER(email) = ? AND deleted_at IS NULL LIMIT 1', [$email]);
+    $user = DB::fetch('SELECT id, name, email, password FROM users WHERE LOWER(email) = ? AND deleted_at IS NULL LIMIT 1', [$email]);
 
     if ($user !== null) {
         $token = Security::signToken([
             'purpose' => 'password_reset',
             'uid' => $user['id'],
-            'email' => $user['email'],
+            // Tied to the current password: once it changes, the link stops working (single use).
+            'pw' => substr(hash('sha256', (string) $user['password']), 0, 24),
         ], 1800);
         $link = url('/reset', ['token' => $token]);
         Mail::send(
@@ -869,6 +977,11 @@ action('forgot', function () {
 PHP . "\n";
     }
 
+    /**
+     * Code of the page that sets the new password.
+     *
+     * @return string
+     */
     private function resetPage(): string
     {
         return <<<'PHP'
@@ -892,6 +1005,10 @@ action('reset', function () {
     $claims = $token !== '' ? Security::verifyToken($token) : null;
     if (!is_array($claims) || ($claims['purpose'] ?? '') !== 'password_reset' || empty($claims['uid'])) {
         fail('El enlace expiró o es inválido.');
+    }
+    $user = DB::fetch('SELECT password FROM users WHERE id = ? AND deleted_at IS NULL LIMIT 1', [$claims['uid']]);
+    if ($user === null || !hash_equals(substr(hash('sha256', (string) $user['password']), 0, 24), (string) ($claims['pw'] ?? ''))) {
+        fail('Este enlace ya se usó. Pedí uno nuevo.');
     }
 
     $data = validate(['password' => 'required|min_length:8|confirmed']);
@@ -924,6 +1041,12 @@ action('reset', function () {
 PHP . "\n";
     }
 
+    /**
+     * Code of the dashboard.
+     *
+     * @param bool $withReact
+     * @return string
+     */
     private function dashboardPage(bool $withReact): string
     {
         $body = $withReact
@@ -987,6 +1110,11 @@ action('logout', function () {
 PHP . "\n";
     }
 
+    /**
+     * Code of the profile page, with 2FA.
+     *
+     * @return string
+     */
     private function profilePage(): string
     {
         return <<<'PHP'
@@ -1014,6 +1142,11 @@ action('updateProfile', function () use ($dbUser) {
     ]);
     $update = ['name' => trim((string) $data['name'])];
     if (!empty($data['password'])) {
+        // An open session is not enough to take over the account: ask for the current password too.
+        $hash = (string) DB::fetchColumn('SELECT password FROM users WHERE id = ?', [Auth::id()]);
+        if (!Security::verifyPassword((string) input('current_password_check', ''), $hash)) {
+            fail('Contraseña actual incorrecta.', ['current_password_check' => ['Escribí tu contraseña actual para cambiarla.']]);
+        }
         $update['password'] = Security::hashPassword((string) $data['password']);
     }
     DB::update('users', $update, 'id = ?', [$dbUser['id']]);
@@ -1044,6 +1177,11 @@ action('enable2fa', function () use ($dbUser) {
 });
 
 action('disable2fa', function () use ($dbUser) {
+    // An open session is not enough to remove the second factor.
+    $data = validate(['current_password' => 'required']);
+    if (!Security::verifyPassword((string) $data['current_password'], (string) ($dbUser['password'] ?? ''))) {
+        fail('Contraseña incorrecta.', ['current_password' => ['Contraseña incorrecta.']]);
+    }
     DB::update('users', ['totp_secret' => null, 'totp_enabled' => 0, 'recovery_codes' => null], 'id = ?', [$dbUser['id']]);
     Auth::refresh(['totp_enabled' => 0]);
     redirect('/profile', '2FA desactivado.');
@@ -1080,6 +1218,7 @@ $recoveryShown = Session::pull('_last_recovery_codes', []);
         <x-form action="updateProfile">
             <x-input name="name" label="Nombre" :value="(string) ($dbUser['name'] ?? '')" required />
             <x-input name="password" label="Nueva contraseña (opcional)" type="password" autocomplete="new-password" hint="Dejá vacío para mantener la actual" />
+            <x-input name="current_password_check" label="Contraseña actual" type="password" autocomplete="current-password" hint="Solo si vas a cambiarla" />
             <x-button type="submit">Guardar cambios</x-button>
         </x-form>
     </x-card>
@@ -1088,7 +1227,10 @@ $recoveryShown = Session::pull('_last_recovery_codes', []);
         <?php if ($enabled): ?>
             <div class="mb-4"><x-badge type="success" text="2FA Activo" /></div>
             <p class="mb-4 text-sm muted">Tu cuenta solicita código TOTP al iniciar sesión.</p>
-            <x-button action="disable2fa" variant="soft-danger" confirm="¿Desactivar 2FA en tu cuenta?">Desactivar 2FA</x-button>
+            <x-form action="disable2fa" confirm="¿Desactivar 2FA en tu cuenta?">
+                <x-input name="current_password" label="Tu contraseña" type="password" autocomplete="current-password" required />
+                <x-button type="submit" variant="soft-danger">Desactivar 2FA</x-button>
+            </x-form>
         <?php else: ?>
             <div class="mb-4"><x-badge type="warning" text="2FA Inactivo" /></div>
             <p class="mb-3 text-sm muted"><strong>1.</strong> Escaneá el código con tu app autenticadora (Google Authenticator, Microsoft Authenticator, Authy, 1Password...).</p>
@@ -1115,6 +1257,11 @@ $recoveryShown = Session::pull('_last_recovery_codes', []);
 PHP . "\n";
     }
 
+    /**
+     * Code of the logout route.
+     *
+     * @return string
+     */
     private function logoutRoute(): string
     {
         return <<<'PHP'
@@ -1126,12 +1273,21 @@ use Core\Auth;
 use Core\Request;
 
 Request::GET(function () {
+    // Links on other sites cannot sign your users out.
+    if (($_SERVER['HTTP_SEC_FETCH_SITE'] ?? '') === 'cross-site') {
+        redirect('/');
+    }
     Auth::logout();
     redirect('/', 'Sesión cerrada.', 'info');
 });
 PHP . "\n";
     }
 
+    /**
+     * Code of /api/health.
+     *
+     * @return string
+     */
     private function healthRoute(): string
     {
         return <<<'PHP'
@@ -1165,6 +1321,12 @@ Request::GET(function () {
 PHP . "\n";
     }
 
+    /**
+     * Name for services: lower case letters, numbers and dashes.
+     *
+     * @param string $value
+     * @return string
+     */
     private function slug(string $value): string
     {
         $slug = strtolower(trim((string) preg_replace('/[^a-z0-9]+/i', '-', $value), '-'));

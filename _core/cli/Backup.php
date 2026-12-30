@@ -13,9 +13,24 @@ use Core\Database;
  * SQLite: consistent online copy with `VACUUM INTO` (the app keeps running).
  * MySQL:  mysqldump (must be installed). Old backups beyond --keep are deleted.
  * `--if-exists`: exit 0 when the SQLite file was not created yet (first deploy).
+ *
+ * @link https://seip25.github.io/LilaPHP/database.html#backups
  */
 class Backup extends Command
 {
+    /**
+     * Runs `php cli.php db:backup`.
+     *
+     * @param array $args Arguments after the command name.
+     * @return int 0 when everything went well.
+     *
+     * @example
+     * ```php
+     * // php cli.php db:backup --keep=14
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/database.html#backups
+     */
     public function run(array $args): int
     {
         $keep = max(1, (int) ($this->option($args, 'keep') ?: 14));

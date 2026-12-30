@@ -35,8 +35,8 @@ $notes = array_map(static fn (Note $n) => [
 ?>
 <div class="mb-6 flex flex-wrap items-center justify-between gap-3">
     <div>
-        <h1 class="text-2xl font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">Notas</h1>
-        <p class="text-sm text-zinc-500 dark:text-zinc-400">CRUD completo con <code>action()</code>, <code>&lt;x-datatable&gt;</code> y <code>&lt;x-modal&gt;</code>.</p>
+        <h1 class="page-title">Notas</h1>
+        <p class="text-sm muted">CRUD completo con <code>action()</code>, <code>&lt;x-datatable&gt;</code> y <code>&lt;x-modal&gt;</code>.</p>
     </div>
     <x-button modal="nueva-nota">Nueva nota</x-button>
 </div>

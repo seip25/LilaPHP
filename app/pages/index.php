@@ -38,25 +38,23 @@ $features = [
 ];
 
 $slides = [
-    '<div class="grid h-44 place-items-center rounded-xl border border-zinc-200 bg-zinc-50/70 px-6 text-center dark:border-zinc-800 dark:bg-zinc-900/50"><div><p class="font-mono text-lg font-semibold text-zinc-950 dark:text-zinc-50">&lt;x-carousel /&gt;</p><p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">Deslizamiento nativo con snap y autoplay</p></div></div>',
-    '<div class="grid h-44 place-items-center rounded-xl border border-zinc-200 bg-zinc-50/70 px-6 text-center dark:border-zinc-800 dark:bg-zinc-900/50"><div><p class="font-mono text-lg font-semibold text-zinc-950 dark:text-zinc-50">&lt;x-datatable /&gt;</p><p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">Búsqueda, paginación y tarjetas en móvil</p></div></div>',
-    '<div class="grid h-44 place-items-center rounded-xl border border-zinc-200 bg-zinc-50/70 px-6 text-center dark:border-zinc-800 dark:bg-zinc-900/50"><div><p class="font-mono text-lg font-semibold text-zinc-950 dark:text-zinc-50">&lt;x-form&gt; + action()</p><p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">Validación en el servidor sin recargar</p></div></div>',
+    '<div class="empty-state grid h-44 place-items-center"><div><p class="font-mono text-lg font-semibold">&lt;x-carousel /&gt;</p><p class="mt-1 text-xs muted">Deslizamiento nativo con snap y autoplay</p></div></div>',
+    '<div class="empty-state grid h-44 place-items-center"><div><p class="font-mono text-lg font-semibold">&lt;x-datatable /&gt;</p><p class="mt-1 text-xs muted">Búsqueda, paginación y tarjetas en móvil</p></div></div>',
+    '<div class="empty-state grid h-44 place-items-center"><div><p class="font-mono text-lg font-semibold">&lt;x-form&gt; + action()</p><p class="mt-1 text-xs muted">Validación en el servidor sin recargar</p></div></div>',
 ];
 ?>
-<section class="py-12 text-center sm:py-20">
-    <span
-        class="inline-flex items-center gap-2 rounded-full border border-zinc-200 bg-zinc-50 px-3 py-1 text-xs font-medium text-zinc-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400">
+<section class="hero">
+    <span class="hero-badge">
         <span class="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true"></span>
         PHP 8.3+ · sin build · sin Docker
     </span>
-    <h1 class="mx-auto mt-6 max-w-3xl text-4xl font-bold tracking-tight text-zinc-950 sm:text-6xl dark:text-zinc-50">
-        Apps web en PHP que se sienten <span
-            class="bg-gradient-to-r from-violet-500 to-sky-500 dark:from-violet-400 dark:to-sky-400 bg-clip-text text-transparent">como una SPA</span>
+    <h1 class="hero-title">
+        Apps web en PHP que se sienten <span class="gradient-text">como una SPA</span>
     </h1>
-    <p class="mx-auto mt-5 max-w-2xl text-lg text-zinc-500 dark:text-zinc-400">
+    <p class="hero-lead">
         Escribí el 90% en PHP. Bluebird se encarga de la navegación sin recarga, formularios, toasts, tablas y modales.
     </p>
-    <div class="mt-8 flex flex-wrap justify-center gap-3">
+    <div class="hero-actions">
         <x-button href="/panel" size="lg" variant="primary">Ver el panel de ejemplo</x-button>
         <x-button href="https://seip25.github.io/LilaPHP/" variant="outline" size="lg" external>Documentación</x-button>
     </div>
@@ -69,7 +67,7 @@ $slides = [
 </section>
 
 <section class="mt-16">
-    <h2 class="mb-4 text-xl font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">Componentes desde PHP</h2>
+    <h2 class="mb-4 page-title">Componentes desde PHP</h2>
     <x-carousel :items="$slides" autoplay :interval="3000" />
 </section>
 

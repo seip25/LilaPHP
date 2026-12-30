@@ -13,6 +13,8 @@ namespace Core;
  *
  * Do not catch it in application code. If you use `catch (\Exception $e)` around code
  * that may send a response, rethrow it: `catch (HaltResponse $h) { throw $h; }`.
+ *
+ * @link https://seip25.github.io/LilaPHP/routes.html#respuestas
  */
 final class HaltResponse extends \Exception
 {

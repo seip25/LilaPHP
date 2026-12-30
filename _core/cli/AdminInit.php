@@ -11,9 +11,24 @@ use Core\Config;
  *
  * Scaffolds the built-in Lila Admin Panel (`/admin`) protected by 2FA, with system metrics,
  * cache purge, and declarative models/links/actions registration in `app/admin.php`.
+ *
+ * @link https://seip25.github.io/LilaPHP/security.html#admin-panel
  */
 class AdminInit extends Command
 {
+    /**
+     * Runs `php cli.php admin:init`.
+     *
+     * @param array $args Arguments after the command name.
+     * @return int 0 when everything went well.
+     *
+     * @example
+     * ```php
+     * // php cli.php admin:init
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/security.html#admin-panel
+     */
     public function run(array $args): int
     {
         $this->assumeYes = $this->hasFlag($args, 'yes', 'y');
@@ -50,6 +65,11 @@ class AdminInit extends Command
         return 0;
     }
 
+    /**
+     * Code of app/admin.php.
+     *
+     * @return string
+     */
     private function adminConfigStub(): string
     {
         return <<<'PHP'
@@ -79,6 +99,11 @@ Admin::register([
 PHP . "\n";
     }
 
+    /**
+     * Code of the Admin middleware.
+     *
+     * @return string
+     */
     private function adminMiddlewareStub(): string
     {
         return <<<'PHP'
@@ -99,6 +124,11 @@ class Admin
 PHP . "\n";
     }
 
+    /**
+     * Code of the /admin page.
+     *
+     * @return string
+     */
     private function adminPageStub(): string
     {
         return <<<'ADMINPAGE'

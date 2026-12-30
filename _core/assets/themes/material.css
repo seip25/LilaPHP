@@ -329,6 +329,12 @@ body {
     color: #ffffff;
   }
 
+  /* Controls placed on the coloured bar */
+  .app-header :is(.btn-ghost, .btn-flat, .select) { color: #ffffff; }
+  .app-header :is(.btn-ghost, .btn-flat):hover { background-color: rgba(255, 255, 255, 0.14); }
+  .app-header .select { border-bottom-color: rgba(255, 255, 255, 0.5); }
+  .app-header .select :is(option, optgroup) { background-color: var(--mdl-surface); color: var(--mdl-text-primary); }
+
   .app-sidebar {
     background-color: var(--mdl-surface);
     box-shadow: var(--mdl-shadow-2dp);
@@ -365,6 +371,38 @@ body {
     letter-spacing: 0;
     color: var(--mdl-text-primary);
   }
+
+  /* Hero */
+  .hero { padding-block: 3.5rem; text-align: center; }
+  .hero-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    border-radius: 16px;
+    background-color: var(--mdl-surface-muted);
+    padding: 0.375rem 0.875rem;
+    font-size: 0.8125rem;
+    color: var(--mdl-text-primary);
+    box-shadow: var(--mdl-shadow-2dp);
+  }
+  .hero-title {
+    max-width: 52rem;
+    margin: 1.5rem auto 0;
+    font-size: clamp(2.125rem, 1.4rem + 3.2vw, 3.5rem);
+    line-height: 1.12;
+    font-weight: 300;
+    text-wrap: balance;
+    color: var(--mdl-text-primary);
+  }
+  .hero-lead {
+    max-width: 42rem;
+    margin: 1.25rem auto 0;
+    font-size: 1.125rem;
+    line-height: 1.65;
+    color: var(--mdl-text-secondary);
+  }
+  .hero-actions { margin-top: 2rem; display: flex; flex-wrap: wrap; justify-content: center; gap: 0.75rem; }
+  .gradient-text { color: var(--mdl-primary-text); font-weight: 400; }
 
   .page-subtitle,
   .muted {
@@ -949,8 +987,10 @@ body {
     padding: 0 0 1rem;
     color: var(--mdl-text-primary);
     box-shadow: var(--mdl-shadow-16dp);
-    transition: transform 0.3s var(--mdl-ease);
+    transition: transform 0.3s ease, translate 0.3s ease;
   }
+  /* Closed: out of sight for the keyboard and screen readers too, and without its shadow on the page edge. */
+  .drawer:not(.open, .active) { visibility: hidden; transition: transform 0.3s ease, translate 0.3s ease, visibility 0s linear 0.3s; }
 
   .drawer > :not(.drawer-header) {
     margin-inline: 1rem;
@@ -1334,7 +1374,7 @@ body {
   color: var(--mdl-primary-text);
 }
 
-#bb-confirm-dialog [data-bb-confirm-ok][class*="bg-rose"] {
+#bb-confirm-dialog [data-bb-confirm-ok].btn-danger {
   color: var(--mdl-danger);
 }
 

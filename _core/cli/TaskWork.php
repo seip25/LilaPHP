@@ -10,9 +10,24 @@ use Core\Task;
 /**
  * `php cli.php task:work [--max=N]`   Processes queued jobs (QUEUE_DRIVER=database|redis).
  * `php cli.php task:run <job> [json]` Runs one job immediately.
+ *
+ * @link https://seip25.github.io/LilaPHP/cli.html#segundo-plano
  */
 class TaskWork extends Command
 {
+    /**
+     * Runs `php cli.php task:work`.
+     *
+     * @param array $args Arguments after the command name.
+     * @return int 0 when everything went well.
+     *
+     * @example
+     * ```php
+     * // php cli.php task:work --max=100
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/cli.html#segundo-plano
+     */
     public function run(array $args): int
     {
         if (($args[0] ?? '') !== '' && !str_starts_with($args[0], '--')) {

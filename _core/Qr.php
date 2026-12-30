@@ -13,6 +13,8 @@ namespace Core;
  *   $rows = Qr::matrix('hello');                             // bool[][] (true = dark)
  *
  * Error correction: L (7%), M (15%, default), Q (25%), H (30%).
+ *
+ * @link https://seip25.github.io/LilaPHP/components.html#qr
  */
 final class Qr
 {
@@ -43,7 +45,11 @@ final class Qr
     /**
      * Module matrix, rows of booleans (true = dark), without quiet zone.
      *
-     * @return array<int, array<int, bool>>
+     * @param string $data Text or URL.
+     * @param string $ecl Error correction: L, M, Q or H.
+     * @return array<int, array<int, bool>> Rows of modules: true = dark.
+     *
+     * @link https://seip25.github.io/LilaPHP/components.html#qr
      */
     public static function matrix(string $data, string $ecl = 'M'): array
     {
@@ -54,7 +60,16 @@ final class Qr
      * Inline SVG. Options: size (px, default 200), border (quiet zone modules, default 4),
      * ecl (L|M|Q|H), class, label (aria-label), dark / light colors.
      *
-     * @param array<string, mixed> $o
+     * @param string $data Text or URL.
+     * @param array<string, mixed> $o Options: size, border, ecl, class, label, dark, light.
+     * @return string
+     *
+     * @example
+     * ```php
+     * echo Qr::svg('https://ejemplo.com', ['size' => 200]);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/components.html#qr
      */
     public static function svg(string $data, array $o = []): string
     {
@@ -83,6 +98,18 @@ final class Qr
     /**
      * Text rendering for terminals: two module rows per line with half blocks, black on white
      * (ANSI colors, so it scans the same on dark and light terminals). $ansi = false prints plain blocks.
+     *
+     * @param string $data Text or URL.
+     * @param string $ecl Error correction: L, M, Q or H.
+     * @param bool $ansi Uses ANSI colors, for dark terminals.
+     * @return string
+     *
+     * @example
+     * ```php
+     * echo Qr::terminal($uri);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/components.html#qr
      */
     public static function terminal(string $data, string $ecl = 'L', bool $ansi = true): string
     {
@@ -103,6 +130,12 @@ final class Qr
         return $out;
     }
 
+    /**
+     * Encodes the data in the smallest version that fits.
+     *
+     * @param string $data Text or URL.
+     * @param string $ecl Error correction: L, M, Q or H.
+     */
     private function __construct(string $data, string $ecl)
     {
         $ecl = strtoupper($ecl);
@@ -172,6 +205,12 @@ final class Qr
         $this->drawFormatBits($best);
     }
 
+    /**
+     * Modules available for data and error correction in a version.
+     *
+     * @param int $ver
+     * @return int
+     */
     private static function numRawDataModules(int $ver): int
     {
         $result = (16 * $ver + 128) * $ver + 64;
@@ -185,18 +224,33 @@ final class Qr
         return $result;
     }
 
+    /**
+     * Bytes of data that fit in a version and level.
+     *
+     * @param int $ver
+     * @param string $ecl Error correction: L, M, Q or H.
+     * @return int
+     */
     private static function numDataCodewords(int $ver, string $ecl): int
     {
         return intdiv(self::numRawDataModules($ver), 8)
             - self::ECC_CODEWORDS_PER_BLOCK[$ecl][$ver] * self::NUM_ERROR_CORRECTION_BLOCKS[$ecl][$ver];
     }
 
+    /**
+     * Draws a module that the mask must not change.
+     *
+     * @param int $x
+     * @param int $y
+     * @param bool $dark
+     */
     private function setFunction(int $x, int $y, bool $dark): void
     {
         $this->modules[$y][$x] = $dark;
         $this->isFunction[$y][$x] = true;
     }
 
+    /** Draws finders, timing and alignment patterns. */
     private function drawFunctionPatterns(): void
     {
         for ($i = 0; $i < $this->size; $i++) {
@@ -251,6 +305,11 @@ final class Qr
         return $result;
     }
 
+    /**
+     * Draws the error correction level and the mask.
+     *
+     * @param int $mask
+     */
     private function drawFormatBits(int $mask): void
     {
         $data = self::FORMAT_BITS[$this->ecl] << 3 | $mask;
@@ -280,6 +339,7 @@ final class Qr
         $this->setFunction(8, $this->size - 8, true); // always-dark module
     }
 
+    /** Draws the version number (7 and up). */
     private function drawVersion(): void
     {
         if ($this->version < 7) {
@@ -300,7 +360,7 @@ final class Qr
     }
 
     /**
-     * @param list<int> $data
+     * @param list<int> $data Text or URL.
      * @return list<int>
      */
     private function addEccAndInterleave(array $data): array
@@ -336,7 +396,10 @@ final class Qr
         return $result;
     }
 
-    /** @return list<int> */
+    /**
+     * @param int $degree
+     * @return list<int>
+     */
     private static function rsDivisor(int $degree): array
     {
         $result = array_fill(0, $degree, 0);
@@ -355,7 +418,7 @@ final class Qr
     }
 
     /**
-     * @param list<int> $data
+     * @param list<int> $data Text or URL.
      * @param list<int> $divisor
      * @return list<int>
      */
@@ -372,6 +435,13 @@ final class Qr
         return $result;
     }
 
+    /**
+     * Product in GF(2^8), used by Reed-Solomon.
+     *
+     * @param int $x
+     * @param int $y
+     * @return int
+     */
     private static function gfMultiply(int $x, int $y): int
     {
         $z = 0;
@@ -382,7 +452,7 @@ final class Qr
         return $z;
     }
 
-    /** @param list<int> $data */
+    /** @param list<int> $data Text or URL. */
     private function drawCodewords(array $data): void
     {
         $total = count($data) * 8;
@@ -405,6 +475,11 @@ final class Qr
         }
     }
 
+    /**
+     * Applies (or removes) one of the eight masks.
+     *
+     * @param int $mask
+     */
     private function applyMask(int $mask): void
     {
         for ($y = 0; $y < $this->size; $y++) {
@@ -426,6 +501,11 @@ final class Qr
         }
     }
 
+    /**
+     * How hard the symbol is to scan: the mask with the lowest score wins.
+     *
+     * @return int
+     */
     private function penaltyScore(): int
     {
         $result = 0;
@@ -483,7 +563,10 @@ final class Qr
         return $result + $k * 10;
     }
 
-    /** @param list<int> $history */
+    /**
+     * @param int $run
+     * @param list<int> $history
+     */
     private function addHistory(int $run, array &$history): void
     {
         if ($history[0] === 0) {
@@ -493,7 +576,10 @@ final class Qr
         array_unshift($history, $run);
     }
 
-    /** @param list<int> $h */
+    /**
+     * @param list<int> $h
+     * @return int
+     */
     private function countFinderPatterns(array $h): int
     {
         $n = $h[1];

@@ -13,11 +13,26 @@ use Core\Logger;
  *
  * Creates the tables declared by `getSchema()` in app/models/*.php and adds new columns
  * to existing tables (never drops data). `--plan` previews changes without touching the DB.
+ *
+ * @link https://seip25.github.io/LilaPHP/database.html#migraciones
  */
 class Migrate extends Command
 {
     private static bool $autoMigrated = false;
 
+    /**
+     * Runs `php cli.php migrate`.
+     *
+     * @param array $args Arguments after the command name.
+     * @return int 0 when everything went well.
+     *
+     * @example
+     * ```php
+     * // php cli.php migrate --plan
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/database.html#migraciones
+     */
     public function run(array $args): int
     {
         $quiet = $this->hasFlag($args, 'quiet');
@@ -73,6 +88,8 @@ class Migrate extends Command
 
     /**
      * Runs additive migrations once per process when `LILA_AUTO_MIGRATE=true`.
+     *
+     * @link https://seip25.github.io/LilaPHP/database.html#migraciones
      */
     public static function autoMigrate(): void
     {
@@ -121,6 +138,8 @@ class Migrate extends Command
 
     /**
      * Hash of everything that decides whether LILA_AUTO_MIGRATE has work to do (null: always run).
+     *
+     * @return string|null
      */
     private static function autoMigrateFingerprint(): ?string
     {
@@ -147,6 +166,7 @@ class Migrate extends Command
     }
 
     /**
+     * @param bool $quiet
      * @return array<int, array{class: string, table: string, schema: array<string, array<string, mixed>>}>
      */
     private function discoverModels(bool $quiet): array
@@ -185,7 +205,9 @@ class Migrate extends Command
     }
 
     /**
+     * @param \Core\Database $db
      * @param array<int, array{class: string, table: string, schema: array<string, array<string, mixed>>}> $models
+     * @return int
      */
     private function printPlan(Database $db, array $models): int
     {

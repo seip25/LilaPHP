@@ -11,9 +11,24 @@ use Core\Config;
  *
  * Runs the app with FrankenPHP when the `frankenphp` binary is available (recommended for
  * production and desktop), otherwise with the PHP built-in server.
+ *
+ * @link https://seip25.github.io/LilaPHP/cli.html#desarrollo
  */
 class Serve extends Command
 {
+    /**
+     * Runs `php cli.php serve`.
+     *
+     * @param array $args Arguments after the command name.
+     * @return int 0 when everything went well.
+     *
+     * @example
+     * ```php
+     * // php cli.php serve
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/cli.html#desarrollo
+     */
     public function run(array $args): int
     {
         $port = (int) ($this->option($args, 'port') ?: Config::$PORT);

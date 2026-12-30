@@ -20,6 +20,8 @@ namespace Core;
  *   ]) ?>
  *
  * Text arguments are escaped. Arguments named `$body`, `$footer`, `$html` or closures are raw HTML.
+ *
+ * @link https://seip25.github.io/LilaPHP/components.html#core-ui
  */
 class UI
 {
@@ -42,7 +44,17 @@ class UI
      *   partial  CSS selector to swap with returned HTML  modal / drawer: id to open
      *   class, attrs (array), icon (raw html)
      *
-     * @param array<string, mixed> $o
+     * @param string $label Text of the button.
+     * @param array<string, mixed> $o Options, see the list above.
+     * @return string
+     *
+     * @example
+     * ```php
+     * echo UI::button('Borrar', ['variant' => 'danger', 'action' => 'delete', 'payload' => ['id' => 5], 'confirm' => '¿Borrar?']);
+     * // <x-button action="delete" :payload="['id' => 5]" variant="danger" confirm="¿Borrar?">Borrar</x-button>
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/components.html#x-button
      */
     public static function button(string $label, array $o = []): string
     {
@@ -94,6 +106,20 @@ class UI
         return '<button' . self::attrs($attrs) . '>' . $content . '</button>';
     }
 
+    /**
+     * Classes of a button, to style a link of your own.
+     *
+     * @param string $variant primary, accent, secondary, outline, danger, soft-danger, success, ghost, flat, flat-primary, flat-accent, fab or icon.
+     * @param string $size sm, md or lg.
+     * @return string
+     *
+     * @example
+     * ```php
+     * <a href="/" class="<?= UI::buttonClasses('outline', 'sm') ?>">Inicio</a>
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/components.html#x-button
+     */
     public static function buttonClasses(string $variant = 'primary', string $size = 'md'): string
     {
         $validSizes = ['sm' => 'btn-sm', 'md' => 'btn-md', 'lg' => 'btn-lg'];
@@ -126,7 +152,16 @@ class UI
      * method (POST|PUT|PATCH|DELETE|GET), reset (bool), redirect, toast (string|false),
      * partial (selector), confirm, files (bool → multipart), loading (text), class, attrs, id.
      *
-     * @param array<string, mixed> $o
+     * @param array<string, mixed> $o Options, see the list above.
+     * @param callable|string $body HTML, or a function that prints the fields.
+     * @return string
+     *
+     * @example
+     * ```php
+     * echo UI::form(['action' => 'save', 'reset' => true], fn () => UI::input('name', 'Nombre') . UI::button('Guardar', ['type' => 'submit']));
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/components.html#x-form
      */
     public static function form(array $o, string|callable $body): string
     {
@@ -171,7 +206,17 @@ class UI
      * Options: type, value, placeholder, required, autocomplete, hint, class, attrs, id,
      * float (default true: floating label in the material theme when there is no placeholder).
      *
-     * @param array<string, mixed> $o
+     * @param string $name Field name.
+     * @param string $label Text of the label.
+     * @param array<string, mixed> $o Options, see the list above.
+     * @return string
+     *
+     * @example
+     * ```php
+     * echo UI::input('email', 'Email', ['type' => 'email', 'required' => true]);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/components.html#x-input
      */
     public static function input(string $name, string $label = '', array $o = []): string
     {
@@ -191,14 +236,24 @@ class UI
             'placeholder' => $o['placeholder'] ?? null,
             'required' => !empty($o['required']) ? true : null,
             'autocomplete' => $o['autocomplete'] ?? null,
-            'class' => trim(self::inputClasses() . ' ' . ($o['class'] ?? '')),
+            'class' => trim(self::inputClasses() . self::bs('form-control') . ' ' . ($o['class'] ?? '')),
         ] + (array) ($o['attrs'] ?? []);
 
         return self::field($name, $label, $id, '<input' . self::attrs($attrs) . '>', $o);
     }
 
     /**
-     * @param array<string, mixed> $o
+     * @param string $name Field name.
+     * @param string $label Text of the label.
+     * @param array<string, mixed> $o Options, see the list above.
+     * @return string
+     *
+     * @example
+     * ```php
+     * echo UI::textarea('body', 'Mensaje', ['rows' => 5]);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/components.html#x-textarea
      */
     public static function textarea(string $name, string $label = '', array $o = []): string
     {
@@ -215,7 +270,7 @@ class UI
             'placeholder' => $o['placeholder'] ?? null,
             'required' => !empty($o['required']) ? true : null,
             'data-auto-resize' => ($o['autoResize'] ?? true) ? true : null,
-            'class' => trim(self::inputClasses() . ' textarea min-h-24 ' . ($o['class'] ?? '')),
+            'class' => trim(self::inputClasses() . ' textarea min-h-24' . self::bs('form-control') . ' ' . ($o['class'] ?? '')),
         ] + (array) ($o['attrs'] ?? []);
 
         return self::field($name, $label, $id, '<textarea' . self::attrs($attrs) . '>' . e($value) . '</textarea>', $o);
@@ -224,8 +279,18 @@ class UI
     /**
      * Select. `$options` = ['value' => 'Label'].
      *
-     * @param array<string|int, string> $options
-     * @param array<string, mixed> $o
+     * @param string $name Field name.
+     * @param string $label Text of the label.
+     * @param array<string|int, string> $options Value => text.
+     * @param array<string, mixed> $o Options, see the list above.
+     * @return string
+     *
+     * @example
+     * ```php
+     * echo UI::select('country', 'País', ['uy' => 'Uruguay', 'ar' => 'Argentina'], ['value' => 'uy']);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/components.html#x-select
      */
     public static function select(string $name, string $label, array $options, array $o = []): string
     {
@@ -242,14 +307,24 @@ class UI
             'id' => $id,
             'name' => $name,
             'required' => !empty($o['required']) ? true : null,
-            'class' => trim(self::inputClasses() . ' select ' . ($o['class'] ?? '')),
+            'class' => trim(self::inputClasses() . ' select' . self::bs('form-select') . ' ' . ($o['class'] ?? '')),
         ] + (array) ($o['attrs'] ?? []);
 
         return self::field($name, $label, $id, '<select' . self::attrs($attrs) . '>' . $html . '</select>', $o);
     }
 
     /**
-     * @param array<string, mixed> $o
+     * @param string $name Field name.
+     * @param string $label Text of the label.
+     * @param array<string, mixed> $o Options, see the list above.
+     * @return string
+     *
+     * @example
+     * ```php
+     * echo UI::checkbox('terms', 'Acepto los términos', ['required' => true]);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/components.html#x-checkbox
      */
     public static function checkbox(string $name, string $label, array $o = []): string
     {
@@ -261,25 +336,37 @@ class UI
             'type' => 'checkbox',
             'value' => (string) ($o['value'] ?? '1'),
             'checked' => $checked ? true : null,
-            'class' => trim('checkbox ' . ($o['class'] ?? '')),
+            'class' => trim('checkbox' . self::bs('form-check-input') . ' ' . ($o['class'] ?? '')),
         ] + (array) ($o['attrs'] ?? []);
 
         return '<div class="field" data-bb-field><label for="' . e($id) . '" class="checkbox-label">'
             . '<input' . self::attrs($attrs) . '> ' . e($label) . '</label>' . field_error($name) . '</div>';
     }
 
+    /**
+     * Classes shared by every text field.
+     *
+     * @return string
+     *
+     * @link https://seip25.github.io/LilaPHP/components.html#core-ui
+     */
     public static function inputClasses(): string
     {
         return 'input';
     }
 
     /**
-     * @param array<string, mixed> $o
+     * @param string $name Field name.
+     * @param string $label Text of the label.
+     * @param string $id Unique id in the page.
+     * @param string $control
+     * @param array<string, mixed> $o Options, see the list above.
+     * @return string
      */
     private static function field(string $name, string $label, string $id, string $control, array $o): string
     {
         $labelHtml = $label !== ''
-            ? '<label for="' . e($id) . '" class="label">' . e($label)
+            ? '<label for="' . e($id) . '" class="label' . self::bs('form-label') . '">' . e($label)
                 . (!empty($o['required']) ? ' <span class="text-rose-500">*</span>' : '') . '</label>'
             : '';
         $hint = isset($o['hint']) ? '<p class="hint">' . e($o['hint']) . '</p>' : '';
@@ -290,14 +377,17 @@ class UI
     /**
      * Floating label (material theme): only for text-like fields with a label and no real placeholder.
      *
-     * @param array<string, mixed> $o
+     * @param string $label Text of the label.
+     * @param array<string, mixed> $o Options, see the list above.
+     * @param bool $textLike
+     * @return bool
      */
     private static function floats(string $label, array $o, bool $textLike): bool
     {
         $placeholder = $o['placeholder'] ?? null;
         $float = $o['float'] ?? true;
         $float = is_string($float) ? filter_var($float, FILTER_VALIDATE_BOOL) : (bool) $float;
-        return $textLike && $label !== '' && $float
+        return $textLike && $label !== '' && $float && View::framework() !== 'bootstrap'
             && ($placeholder === null || $placeholder === '' || $placeholder === false);
     }
 
@@ -315,9 +405,17 @@ class UI
      * edit / delete: ['href' => '/x/{id}'] | ['action' => 'eliminar', 'confirm' => '¿Seguro?'] | 'jsFunctionName',
      * id, class, breakpoint (768).
      *
-     * @param array<int, array<string, mixed>|object> $rows
-     * @param array<string|int, mixed> $columns
-     * @param array<string, mixed> $o
+     * @param array<int, array<string, mixed>|object> $rows Rows.
+     * @param array<string|int, mixed> $columns Column => header.
+     * @param array<string, mixed> $o Options, see the list above.
+     * @return string
+     *
+     * @example
+     * ```php
+     * echo UI::datatable($notes, ['id' => 'ID', 'title' => 'Título'], ['rowsPerPage' => 10]);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/components.html#x-datatable
      */
     public static function datatable(array $rows, array $columns, array $o = []): string
     {
@@ -379,8 +477,16 @@ class UI
     /**
      * Carousel. Items: raw HTML strings or ['image' => url, 'title' => '', 'text' => '', 'href' => ''].
      *
-     * @param array<int, string|array<string, string>> $items
+     * @param array<int, string|array<string, string>> $items HTML of each slide.
      * @param array<string, mixed> $o autoplay (bool), interval (ms), class, itemClass
+     * @return string
+     *
+     * @example
+     * ```php
+     * echo UI::carousel(['<img src="/a.jpg" alt="">', '<img src="/b.jpg" alt="">'], ['autoplay' => true]);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/components.html#x-carousel
      */
     public static function carousel(array $items, array $o = []): string
     {
@@ -421,6 +527,20 @@ class UI
 
     /**
      * Native <dialog> modal. Open with UI::button('Abrir', ['modal' => 'id']) or Bluebird.modal('id').
+     *
+     * @param string $id Unique id in the page.
+     * @param string $title Title.
+     * @param callable|string $body HTML, or a function that prints it.
+     * @param callable|string $footer HTML of the footer.
+     * @param string $size Class with the maximum width.
+     * @return string
+     *
+     * @example
+     * ```php
+     * echo UI::button('Abrir', ['modal' => 'ayuda']) . UI::modal('ayuda', 'Ayuda', '<p>Hola</p>');
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/components.html#x-modal
      */
     public static function modal(string $id, string $title, string|callable $body, string|callable $footer = '', string $size = 'max-w-lg'): string
     {
@@ -435,6 +555,19 @@ class UI
 
     /**
      * Side drawer. Open with UI::button('Menú', ['drawer' => 'id']).
+     *
+     * @param string $id Unique id in the page.
+     * @param string $title Title.
+     * @param callable|string $body HTML, or a function that prints it.
+     * @param string $side right, left, top or bottom.
+     * @return string
+     *
+     * @example
+     * ```php
+     * echo UI::button('Menú', ['drawer' => 'menu']) . UI::drawer('menu', 'Menú', '<p>Hola</p>', 'left');
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/components.html#x-drawer
      */
     public static function drawer(string $id, string $title, string|callable $body, string $side = 'right'): string
     {
@@ -453,7 +586,16 @@ class UI
     /**
      * Tabs. `$tabs` = ['Label' => html|callable].
      *
-     * @param array<string, string|callable> $tabs
+     * @param array<string, string|callable> $tabs Title => HTML.
+     * @param string|null $active Title of the open tab. Default: the first.
+     * @return string
+     *
+     * @example
+     * ```php
+     * echo UI::tabs(['Datos' => '<p>...</p>', 'Historial' => '<p>...</p>']);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/components.html#x-tabs
      */
     public static function tabs(array $tabs, ?string $active = null): string
     {
@@ -472,6 +614,22 @@ class UI
         return '<div class="tabs bb-themed-tabs"><div class="tab-list" role="tablist">' . $nav . '</div>' . $panels . '</div>';
     }
 
+    /**
+     * Box with title, body and footer.
+     *
+     * @param string $title Title.
+     * @param callable|string $body HTML, or a function that prints it.
+     * @param callable|string $footer HTML of the footer.
+     * @param string $class Extra classes.
+     * @return string
+     *
+     * @example
+     * ```php
+     * echo UI::card('Resumen', '<p>Hola</p>');
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/components.html#x-card
+     */
     public static function card(string $title, string|callable $body, string|callable $footer = '', string $class = ''): string
     {
         $footerHtml = self::capture($footer);
@@ -484,6 +642,19 @@ class UI
 
     /**
      * Metric tile for dashboards.
+     *
+     * @param string $label Name of the metric.
+     * @param string|int|float $value Value.
+     * @param string $hint Small text below.
+     * @param string $trend Change, e.g. '+12%' (green) or '-3%' (red).
+     * @return string
+     *
+     * @example
+     * ```php
+     * echo UI::stat('Ventas', '1.240', 'este mes', '+12%');
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/components.html#x-stat
      */
     public static function stat(string $label, string|int|float $value, string $hint = '', string $trend = ''): string
     {
@@ -497,6 +668,18 @@ class UI
 
     /**
      * Alert box: info | success | warning | error | danger.
+     *
+     * @param string $message Text (escaped).
+     * @param string $type info, success, warning or error.
+     * @param string $title Title.
+     * @return string
+     *
+     * @example
+     * ```php
+     * echo UI::alert('Se guardó el cambio.', 'success', 'Listo');
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/components.html#x-alert
      */
     public static function alert(string $message, string $type = 'info', string $title = ''): string
     {
@@ -522,7 +705,16 @@ class UI
      * With icons off it returns the `fallback` option (trusted HTML) or ''.
      * Options: class, fallback, label (accessible name; without it the icon is aria-hidden).
      *
-     * @param array<string, mixed> $o
+     * @param string $name Name in https://fonts.google.com/icons, e.g. 'home'.
+     * @param array<string, mixed> $o Options, see the list above.
+     * @return string
+     *
+     * @example
+     * ```php
+     * echo UI::icon('home');
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/components.html#x-icon
      */
     public static function icon(string $name, array $o = []): string
     {
@@ -540,7 +732,16 @@ class UI
      * Inline SVG QR code (pure PHP, see Core\Qr), on a white tile so it scans in dark mode too.
      * Options: size (px, default 192), ecl (L|M|Q|H), label, class.
      *
-     * @param array<string, mixed> $o
+     * @param string $value Text or URL.
+     * @param array<string, mixed> $o Options, see the list above.
+     * @return string
+     *
+     * @example
+     * ```php
+     * echo UI::qr('https://ejemplo.com', ['size' => 160, 'label' => 'Sitio']);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/components.html#x-qr
      */
     public static function qr(string $value, array $o = []): string
     {
@@ -553,6 +754,20 @@ class UI
         return '<div class="' . e(trim('qr-box ' . ($o['class'] ?? ''))) . '">' . $svg . '</div>';
     }
 
+    /**
+     * Small label for states.
+     *
+     * @param string $text Text (escaped).
+     * @param string $type neutral, success, warning, error or info.
+     * @return string
+     *
+     * @example
+     * ```php
+     * echo UI::badge('Pagado', 'success');
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/components.html#x-badge
+     */
     public static function badge(string $text, string $type = 'neutral'): string
     {
         $dots = [
@@ -572,7 +787,16 @@ class UI
     /**
      * Server-side pagination links from BaseModel::paginate()['meta'].
      *
-     * @param array{page:int, last_page:int} $meta
+     * @param array{page:int, last_page:int} $meta page and last_page, as returned by TableQuery::paginate().
+     * @param string|null $baseUrl URL of the links. Default: the current one.
+     * @return string
+     *
+     * @example
+     * ```php
+     * echo UI::pagination($result['meta']);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/components.html#x-pagination
      */
     public static function pagination(array $meta, ?string $baseUrl = null): string
     {
@@ -600,6 +824,20 @@ class UI
         return '<nav class="pagination" aria-label="Paginación">' . $html . '</nav>';
     }
 
+    /**
+     * Message for lists without rows.
+     *
+     * @param string $message Text (escaped).
+     * @param callable|string $action HTML of a button.
+     * @return string
+     *
+     * @example
+     * ```php
+     * echo UI::empty('Todavía no hay notas.', UI::button('Crear', ['modal' => 'nueva']));
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/components.html#x-empty
+     */
     public static function empty(string $message, string|callable $action = ''): string
     {
         return '<div class="empty-state">'
@@ -614,7 +852,15 @@ class UI
     /**
      * Builds an attribute string. `null`/`false` values are skipped, `true` renders a bare attribute.
      *
-     * @param array<string, mixed> $attrs
+     * @param array<string, mixed> $attrs Name => value. true prints only the name; false and null print nothing.
+     * @return string
+     *
+     * @example
+     * ```php
+     * UI::attrs(['id' => 'x', 'disabled' => true]); // ' id="x" disabled'
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/components.html#core-ui
      */
     public static function attrs(array $attrs): string
     {
@@ -633,6 +879,11 @@ class UI
 
     /**
      * JSON safe for HTML attributes (escaped again by attrs()).
+     *
+     * @param mixed $value Any value.
+     * @return string
+     *
+     * @link https://seip25.github.io/LilaPHP/components.html#core-ui
      */
     public static function json(mixed $value): string
     {
@@ -641,6 +892,11 @@ class UI
 
     /**
      * Returns HTML from a string or captures what a closure echoes/returns.
+     *
+     * @param callable|string $content HTML, or a function that prints or returns it.
+     * @return string
+     *
+     * @link https://seip25.github.io/LilaPHP/components.html#core-ui
      */
     public static function capture(string|callable $content): string
     {
@@ -661,6 +917,61 @@ class UI
         return $echoed . (is_string($returned) ? $returned : '');
     }
 
+    /**
+     * Extra classes that only make sense with UI_FRAMEWORK=bootstrap.
+     *
+     * @param string $classes
+     * @return string
+     */
+    private static function bs(string $classes): string
+    {
+        return View::framework() === 'bootstrap' ? ' ' . $classes : '';
+    }
+
+    /**
+     * Theme picker to try every look on your own pages. Development only: in production it prints nothing.
+     * The choice lives in a cookie of your browser; write the one you like with `php cli.php theme`.
+     *
+     * @param array $o Options: class.
+     * @return string
+     *
+     * @example
+     * ```php
+     * <x-theme-switch />
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/components.html#x-theme-switch
+     */
+    public static function themeSwitch(array $o = []): string
+    {
+        if (!Config::isDev()) {
+            return '';
+        }
+        $base = implode('-', Config::resolveTheme(Config::$UI_THEME, Config::$UI_ACCENT, Config::$UI_FRAMEWORK));
+        $current = View::themeName() . '|' . View::accent() . '|' . View::framework();
+        $options = '';
+        foreach (Config::UI_FRAMEWORK_THEMES as $framework => $themes) {
+            foreach ($themes as $theme) {
+                $options .= '<optgroup label="' . e(ucfirst($theme) . ' · ' . ucfirst($framework)) . '">';
+                foreach (Config::UI_THEME_ACCENTS[$theme] as $accent) {
+                    $value = "{$theme}|{$accent}|{$framework}";
+                    $options .= '<option value="' . $value . '"' . ($value === $current ? ' selected' : '') . '>' . "{$theme} · {$accent}" . '</option>';
+                }
+                $options .= '</optgroup>';
+            }
+        }
+        $title = Config::$APP_LANG === 'en' ? 'Theme (development only)' : 'Tema (solo en desarrollo)';
+        $onChange = "document.cookie='" . View::THEME_COOKIE . "='+encodeURIComponent(this.value+'|{$base}')+';path=/;max-age=31536000;samesite=lax';location.reload()";
+        return '<select data-theme-switch autocomplete="off" aria-label="' . e($title) . '" title="' . e($title) . '" onchange="' . e($onChange) . '" class="'
+            . trim('input select' . self::bs('form-select form-select-sm') . ' ' . e($o['class'] ?? 'w-44')) . '">' . $options . '</select>';
+    }
+
+    /**
+     * Unique id for the elements of a component.
+     *
+     * @param string $prefix
+     * @return string
+     */
     private static function id(string $prefix): string
     {
         return 'bb-' . $prefix . '-' . (++self::$ids) . '-' . substr(bin2hex(random_bytes(3)), 0, 4);

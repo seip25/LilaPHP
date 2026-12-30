@@ -26,7 +26,7 @@
 <h1>Auth, sesiones y seguridad</h1>
 <p class="lead">Lo seguro viene activado por defecto: CSRF en formularios y acciones, sesiones aisladas por proyecto, consultas parametrizadas, escape en componentes y cabeceras defensivas.</p>
 
-<h2>Login</h2>
+<h2 id="login">Login</h2>
 <p>El esqueleto trae <code>/login</code>, <code>/register</code>, <code>/logout</code> y la tabla <code>users</code>. El corazón del login:</p>
 <div class="code" data-lang="php" data-title="app/pages/login.php"><textarea>
 <?php
@@ -46,15 +46,15 @@ action('login', function () {
 </textarea></div>
 <table>
   <tr><th>Método</th><th>Descripción</th></tr>
-  <tr><td><code>Auth::attempt($email, $password, 'users')</code></td><td>Verifica con <code>password_verify</code>, rehashea si hace falta, regenera la sesión. 5 intentos fallidos por email+IP bloquean 60 s (429)</td></tr>
-  <tr><td><code>Auth::login($userRow)</code></td><td>Inicia sesión con un registro (después de registrarse, login social...)</td></tr>
+  <tr><td><code>Auth::attempt($email, $password, 'users')</code></td><td>Verifica con <code>password_verify</code>, rehashea si hace falta, regenera la sesión. 5 intentos fallidos por email+IP bloquean 60 s (429); también hay un límite por IP</td></tr>
+  <tr><td><code>Auth::login($userRow, 'users')</code></td><td>Inicia sesión con un registro (después de registrarse, login social...). Con la tabla, una vez por minuto la sesión toma los cambios de rol y se cierra si el usuario fue borrado</td></tr>
   <tr><td><code>Auth::user()</code>, <code>Auth::id()</code>, <code>Auth::check()</code></td><td>Usuario actual (array sin password)</td></tr>
   <tr><td><code>Auth::logout()</code></td><td>Cierra sesión</td></tr>
   <tr><td><code>Auth::refresh(['name' => 'Nuevo'])</code></td><td>Actualiza los datos guardados en la sesión</td></tr>
   <tr><td><code>Auth::require('/login')</code></td><td>Exige login: redirige (HTML) o 401 (API)</td></tr>
 </table>
 
-<h2>Middleware</h2>
+<h2 id="middleware">Middleware</h2>
 <div class="code" data-lang="php" data-title="app/middleware/Admin.php"><textarea>
 <?php
 namespace Middleware;
@@ -109,7 +109,8 @@ echo UI::qr($uri, ['size' => 184]);         // o <x-qr :value="$uri" />
 // Verificar código ingresado por el usuario (ventana ±1 paso de 30s)
 // El secreto se lee de la base: la sesión nunca guarda totp_secret (Auth::SENSITIVE)
 $row = DB::fetch('SELECT totp_secret FROM users WHERE id = ?', [Auth::id()]);
-if (!Otp::verify((string) $row['totp_secret'], input('code'))) {
+// verifyOnce() además rechaza un código ya usado: usalo en el login
+if (!Otp::verifyOnce((string) $row['totp_secret'], input('code'))) {
     fail('Código inválido', ['code' => ['Código inválido']]);
 }
 
@@ -170,7 +171,7 @@ Admin::register([
 ]);
 </textarea></div>
 
-<h2>Sesiones</h2>
+<h2 id="sesiones">Sesiones</h2>
 <div class="code" data-lang="php"><textarea>
 session(['carrito' => [1, 2, 3]]);        // escribir
 $carrito = session('carrito', []);       // leer
@@ -185,7 +186,7 @@ flash('Guardado', 'success');            // toast en la próxima página
   <li>Duración: <code>SESSION_LIFETIME</code> (segundos).</li>
 </ul>
 
-<h2>CSRF</h2>
+<h2 id="csrf">CSRF</h2>
 <p>No tenés que hacer nada si usás <code>UI::form()</code> o Bluebird: el token va en <code>&lt;meta name="csrf-token"&gt;</code> y el cliente lo envía en <code>X-CSRF-Token</code>.</p>
 <ul>
   <li><strong>Páginas</strong>: todo <code>POST</code> se valida antes de ejecutar la acción. Si falla: 419 (fetch) o vuelve atrás con un toast.</li>
@@ -193,7 +194,7 @@ flash('Guardado', 'success');            // toast en la próxima página
   <li>Formularios a mano: <code>&lt;?= csrf_field() ?&gt;</code>.</li>
 </ul>
 
-<h2>Rate limit</h2>
+<h2 id="rate-limit">Rate limit</h2>
 <div class="code" data-lang="ini" data-title=".env"><textarea>
 RATE_LIMIT=120          # requests por ventana e IP (0 = desactivado)
 RATE_LIMIT_WINDOW=60
@@ -206,7 +207,7 @@ Request::POST(function () {
 });
 </textarea></div>
 
-<h2>API keys y JWT</h2>
+<h2 id="api-keys">API keys y JWT</h2>
 <div class="code" data-lang="php"><textarea>
 // X-API-Key o Bearer contra API_KEY del .env (si API_KEY está vacía, rechaza todo)
 Request::GET(fn () => Core\Security::verifyApiKey(), fn () => ['ok' => true]);
@@ -216,7 +217,7 @@ $token = Core\Jwt::encode(['sub' => $user['id']], ttlSeconds: 3600);
 $claims = Core\Jwt::decode(Request::bearerToken() ?? '');   // array o false
 </textarea></div>
 
-<h2>Cifrado y contraseñas</h2>
+<h2 id="cifrado">Cifrado y contraseñas</h2>
 <div class="code" data-lang="php"><textarea>
 $cifrado = Core\Security::encrypt('dato sensible');   // AES-256-GCM con APP_KEY
 $plano = Core\Security::decrypt($cifrado);             // string o false
@@ -228,14 +229,15 @@ Core\Security::verifyPassword($password, $hash);
 
 <div class="callout danger"><strong>Versiones de PHP seguras (PHP2Shell)</strong><p>Las versiones anteriores a <strong>8.3.36</strong>, <strong>8.4.27</strong> y <strong>8.5.12</strong> son vulnerables a PHP2Shell (CVE-2026-109618 y CVE-2026-109619), salvo que tu distribución haya aplicado el parche: Ubuntu y Debian lo hacen sin cambiar el número de versión (por ejemplo <code>8.5.4-0ubuntu1.5</code>). <code>php cli.php doctor</code> y <code>deploy:setup</code> lo verifican leyendo el changelog del paquete. Revisá también el PHP que trae FrankenPHP (<code>frankenphp version</code>) y el PHP estático del escritorio.</p></div>
 
-<h2>Lo que hace el framework por vos</h2>
+<h2 id="por-defecto">Lo que hace el framework por vos</h2>
 <table>
   <tr><th>Riesgo</th><th>Protección</th></tr>
   <tr><td>SQL injection</td><td>Consultas preparadas; nombres de columnas/tablas validados en <code>insert</code>/<code>update</code>; <code>save()</code> solo usa columnas del esquema</td></tr>
   <tr><td>XSS</td><td><code>e()</code>, componentes UI escapan, JSON-LD con <code>JSON_HEX_TAG</code></td></tr>
   <tr><td>CSRF</td><td>Token por sesión validado automáticamente</td></tr>
   <tr><td>Open redirect</td><td><code>redirect()</code> y <code>back()</code> solo a rutas relativas o al mismo dominio</td></tr>
-  <tr><td>Fuga de datos por caché</td><td>La caché de páginas inyecta CSRF y toasts por request; <code>userKey</code> separa por usuario</td></tr>
+  <tr><td>Fuga de datos por caché</td><td>La caché de páginas inyecta CSRF y toasts por request; cada usuario con sesión tiene su copia (<code>userKey</code>)</td></tr>
+  <tr><td>Datos sensibles en un JSON</td><td>Al devolver un modelo se omiten <code>password</code>, <code>totp_secret</code>, <code>recovery_codes</code> y los tokens (<code>hiddenFields()</code>); <code>toArray()</code> los conserva</td></tr>
   <tr><td>IP falsa en <code>X-Forwarded-For</code></td><td>Solo se confía si viene de <code>TRUSTED_PROXIES</code> (tu Nginx local)</td></tr>
   <tr><td>Fuerza bruta</td><td>Throttle en <code>Auth::attempt</code> + <code>RATE_LIMIT</code></td></tr>
   <tr><td>Fijación de sesión</td><td>ID regenerado en login/logout</td></tr>

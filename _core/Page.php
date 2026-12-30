@@ -31,6 +31,8 @@ namespace Core;
  *
  * GET/HEAD render the page. POST runs the matching `action()` (name from the
  * `X-Bluebird-Action` header or the `_action` form field; plain POST forms use `default`).
+ *
+ * @link https://seip25.github.io/LilaPHP/pages.html#anatomia
  */
 class Page
 {
@@ -43,6 +45,11 @@ class Page
     private static int $cacheTtl = 0;
     private static string $cacheDriver = 'file';
 
+    /**
+     * Clears the per-request state (called by App on every request).
+     *
+     * @link https://seip25.github.io/LilaPHP/pages.html#anatomia
+     */
     public static function reset(): void
     {
         self::$meta = [];
@@ -57,7 +64,11 @@ class Page
     /**
      * Executes a page file and sends the response.
      *
-     * @param array<string, string> $params
+     * @param string $file Absolute path of the page.
+     * @param array<string, string> $params Route parameters.
+     * @return never
+     *
+     * @link https://seip25.github.io/LilaPHP/pages.html#anatomia
      */
     public static function run(string $file, array $params = []): never
     {
@@ -98,6 +109,13 @@ class Page
      * plus any custom key you want to read in the layout through `$meta`.
      *
      * @param array<string, mixed> $meta
+     *
+     * @example
+     * ```php
+     * page(['title' => 'Clientes', 'layout' => 'admin', 'middleware' => [Middleware\Auth::class]]);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/pages.html#page
      */
     public static function meta(array $meta): void
     {
@@ -125,7 +143,11 @@ class Page
     }
 
     /**
+     * Metadata declared so far by the page.
+     *
      * @return array<string, mixed>
+     *
+     * @link https://seip25.github.io/LilaPHP/pages.html#page
      */
     public static function getMeta(): array
     {
@@ -141,6 +163,20 @@ class Page
      *   'html string'            → HTML fragment (swap with data-bb-partial)
      *   null                     → keeps executing the page and re-renders it
      *                              (as a fragment when the client asked for a partial)
+     *
+     * @param string $name Name sent by the form or button.
+     * @param callable $handler Receives the input array.
+     *
+     * @example
+     * ```php
+     * action('save', function (array $input) {
+     *     $data = validate(['name' => 'required']);
+     *     DB::insert('clients', $data);
+     *     return ['message' => 'Guardado'];
+     * });
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/pages.html#action
      */
     public static function action(string $name, callable $handler): void
     {
@@ -194,15 +230,15 @@ class Page
      * Names of the actions declared so far (useful in tests).
      *
      * @return array<int, string>
+     *
+     * @link https://seip25.github.io/LilaPHP/pages.html#action
      */
     public static function actions(): array
     {
         return self::$actions;
     }
 
-    /**
-     * @param array<string, mixed> $meta
-     */
+    /** @param array<string, mixed> $meta */
     private static function enableCache(array $meta): void
     {
         $ttl = $meta['cache'] === true ? 3600 : (int) $meta['cache'];
@@ -213,7 +249,9 @@ class Page
         $mode = Request::isPartial() ? 'partial' : (Request::isBluebird() ? 'shell:' . (Request::clientLayout() ?? '') : 'full');
         self::$cacheTtl = $ttl;
         self::$cacheDriver = (string) ($meta['driver'] ?? Config::$CACHE_DRIVER);
-        self::$cacheKey = 'page:' . md5(Request::uri() . '|' . $mode . '|' . (string) ($meta['userKey'] ?? ''));
+        // Signed-in visitors get their own copy unless the page says otherwise (`userKey` => '' shares it with everyone).
+        $userKey = array_key_exists('userKey', $meta) ? (string) $meta['userKey'] : (Auth::check() ? 'u:' . Auth::id() : '');
+        self::$cacheKey = 'page2:' . md5(Request::uri() . '|' . $mode . '|' . $userKey);
 
         $cached = Cache::get(self::$cacheKey, null, self::$cacheDriver);
         if (is_array($cached) && isset($cached['html'])) {
@@ -225,6 +263,11 @@ class Page
 
     /**
      * Saves rendered HTML when the page enabled caching.
+     *
+     * @param string $html HTML of the page.
+     * @param int $status HTTP status (only 200 is cached).
+     *
+     * @link https://seip25.github.io/LilaPHP/pages.html#cache-paginas
      */
     public static function storeInCache(string $html, int $status): void
     {
