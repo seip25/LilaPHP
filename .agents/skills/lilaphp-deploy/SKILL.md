@@ -13,7 +13,7 @@ Use this guide when configuring, deploying, rolling back, or troubleshooting Lil
 
 ## 1. Two Supported Workflows
 
-New server? `php cli.php server:setup --ssh=root@host --check` reports PHP, extensions, Nginx, Certbot, MySQL, PostgreSQL and Redis; without `--check` it installs what the `.env` needs (`--db=mysql|pgsql|none`, `--redis`, `--upgrade-php`) and saves the new database credentials in `deploy/` for the next `deploy`. It is safe to repeat.
+New server? `php cli.php server:setup --ssh=root@host --check` (custom SSH port: `--ssh=root@host:2222` or `--ssh-port=2222`; it asks otherwise) reports PHP, extensions, Nginx, Certbot, MySQL, PostgreSQL and Redis; without `--check` it installs what the `.env` needs (`--db=mysql|pgsql|none`, `--redis`, `--upgrade-php`) and saves the new database credentials in `deploy/` for the next `deploy`. It is safe to repeat.
 
 ### A) Remote SSH Deploy (from Windows, macOS, or Linux)
 ```bash

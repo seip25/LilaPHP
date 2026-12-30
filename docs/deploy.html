@@ -68,8 +68,9 @@ Internet ──► Nginx :80/:443 (HTTPS, archivos estáticos de public/)
         <h2 id="server-setup">Preparar el servidor: server:setup</h2>
         <p>Para un VPS nuevo, o para cambiar de servidor. Mira qué hay instalado, lee tu <code>.env</code> y pregunta qué instalar. <code>deploy</code> hace lo mismo solo; este comando sirve para dejarlo listo antes o revisarlo.</p>
         <div class="code" data-lang="bash"><textarea>
-php cli.php server:setup --ssh=root@203.0.113.10          # pregunta e instala (alias: setup)
+php cli.php server:setup                                  # pregunta servidor y puerto SSH, e instala (alias: setup)
 php cli.php server:setup --ssh=root@203.0.113.10 --check  # solo el informe, no toca nada
+php cli.php server:setup --ssh=root@203.0.113.10:2222     # puerto SSH propio (o --ssh-port=2222)
 </textarea></div>
         <div class="code" data-lang="plaintext" data-title="Informe"><textarea>
 › Ubuntu 24.04.5 LTS · 2048 MB RAM · disco libre 38G · swap 0 MB
@@ -104,6 +105,7 @@ php cli.php server:setup --ssh=root@203.0.113.10 --check  # solo el informe, no 
     2) Sin SSH: preparar un paquete para subirlo a mano (--no-ssh)
 ? Dominio (sin http://) tienda.com
 ? Destino SSH (usuario@host) root@203.0.113.10
+? Puerto SSH [22]
 › Detectando el VPS (root@203.0.113.10)...
 ✔ Ubuntu 24.04 LTS · 2048 MB RAM · PHP-FPM 8.3
 

@@ -68,8 +68,8 @@
 <h2 id="produccion">Producción</h2>
 <table>
   <tr><th>Comando</th><th>Descripción</th></tr>
-  <tr><td><code>server:setup [--ssh=] [--check] [--db=mysql|pgsql|none] [--redis] [--yes]</code> (alias <code>setup</code>)</td><td>Prepara un servidor nuevo: revisa e instala PHP-FPM y sus extensiones, Nginx, Certbot, y MySQL, PostgreSQL o Redis si tu <code>.env</code> los usa. <a href="deploy.html#server-setup">Ver guía</a></td></tr>
-  <tr><td><code>deploy [--domain=] [--ssh=] [--no-ssh] [--yes]</code></td><td>Publica la app en un VPS (PHP-FPM + Nginx + HTTPS): la primera vez pregunta dominio y SSH y prepara el servidor; después sube cada release. Con <code>--no-ssh</code> arma un paquete para subir a mano. <a href="deploy.html">Ver guía</a></td></tr>
+  <tr><td><code>server:setup [--ssh=] [--ssh-port=] [--check] [--db=mysql|pgsql|none] [--redis] [--yes]</code> (alias <code>setup</code>)</td><td>Prepara un servidor nuevo: revisa e instala PHP-FPM y sus extensiones, Nginx, Certbot, y MySQL, PostgreSQL o Redis si tu <code>.env</code> los usa. <a href="deploy.html#server-setup">Ver guía</a></td></tr>
+  <tr><td><code>deploy [--domain=] [--ssh=] [--ssh-port=] [--no-ssh] [--yes]</code></td><td>Publica la app en un VPS (PHP-FPM + Nginx + HTTPS): la primera vez pregunta dominio y SSH y prepara el servidor; después sube cada release. Con <code>--no-ssh</code> arma un paquete para subir a mano. <a href="deploy.html">Ver guía</a></td></tr>
   <tr><td><code>deploy:init [--advanced] [--force]</code></td><td>Solo genera la configuración en <code>deploy/</code>, sin publicar</td></tr>
   <tr><td><code>deploy:push [--setup] [--dry-run] [--no-build]</code></td><td>Sube la release, hace backup, migra, activa y comprueba; si no responde vuelve a la anterior</td></tr>
   <tr><td><code>deploy:rollback [--dry-run]</code></td><td>Vuelve a la release anterior que funcionó (no revierte la base)</td></tr>

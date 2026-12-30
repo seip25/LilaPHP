@@ -297,9 +297,10 @@ class DeployRemote extends Command
         if ($domain === null) {
             return 1;
         }
-        [$ssh, $sshPort] = $this->manual ? ['', 22] : $this->parseSsh(
+        [$ssh, $sshPort] = $this->manual ? ['', 22] : $this->askSshPort(
             trim($this->ask($this->t('Destino SSH (usuario@host)', 'SSH target (user@host)'), (string) ($this->option($args, 'ssh') ?: ($previous['ssh'] ?? '')))),
-            (int) ($this->option($args, 'ssh-port') ?: ($previous['ssh_port'] ?? 22))
+            $args,
+            (int) ($previous['ssh_port'] ?? 22)
         );
         if ($ssh === '' && !$this->manual) {
             $this->error($this->t('Falta el destino SSH: --ssh=usuario@host (o --no-ssh para preparar un paquete)', 'Missing SSH target: --ssh=user@host (or --no-ssh to prepare a package)'));
@@ -1507,6 +1508,38 @@ BASH, $sshKey, false, true);
             ));
         }
         return $res;
+    }
+
+    /**
+     * Port of an SSH target: `user@host:port`, then `--ssh-port=`, and otherwise it asks.
+     *
+     * @param string $target `user@host` or `user@host:port`.
+     * @param array<int, string> $args Arguments of the command.
+     * @param int $default Port offered in the question, and used without a terminal or with `--yes`.
+     * @return array{0: string, 1: int} Target without the port, and the port.
+     *
+     * @example
+     * ```php
+     * [$ssh, $port] = $this->askSshPort('root@203.0.113.10', $args); // ? Puerto SSH [22]
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/deploy.html#server-setup
+     */
+    protected function askSshPort(string $target, array $args, int $default = 22): array
+    {
+        $option = $this->option($args, 'ssh-port');
+        $option = is_string($option) ? (int) $option : 0;
+        [$ssh, $port] = $this->parseSsh($target, $option ?: $default);
+        if ($ssh === '' || $ssh !== $target || $option > 0) {
+            return [$ssh, $port];
+        }
+        while (true) {
+            $answer = $this->ask($this->t('Puerto SSH', 'SSH port'), (string) $port);
+            if (ctype_digit($answer) && (int) $answer >= 1 && (int) $answer <= 65535) {
+                return [$ssh, (int) $answer];
+            }
+            $this->warning($this->t('Tiene que ser un número entre 1 y 65535.', 'It must be a number between 1 and 65535.'));
+        }
     }
 
     /**

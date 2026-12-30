@@ -53,7 +53,14 @@ final class ServerSetup extends DeployRemote
                 return 1;
             }
         }
-        [$ssh, $port] = $local ? ['', 22] : $this->parseSsh($target, (int) ($this->option($args, 'ssh-port') ?: ($config['ssh_port'] ?? 22)));
+        if ($local) {
+            [$ssh, $port] = ['', 22];
+        } elseif ($target === ($config['ssh'] ?? null)) {
+            // Server of deploy/config.json: its port is already known.
+            [$ssh, $port] = $this->parseSsh($target, (int) ($this->option($args, 'ssh-port') ?: $config['ssh_port']));
+        } else {
+            [$ssh, $port] = $this->askSshPort($target, $args);
+        }
         $key = (string) ($this->option($args, 'ssh-key') ?: ($config['ssh_key'] ?? ''));
 
         // Production values when there are some; otherwise the ones of the project.
