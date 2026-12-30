@@ -20,6 +20,9 @@ class Session
     /** @var array{errors: array<string, mixed>, old: array<string, mixed>}|null */
     private static ?array $previous = null;
 
+    /** True when this request opened a session (a new one has no cookie in the request yet). */
+    private static bool $opened = false;
+
     /**
      * Opens the session. The rest of the methods call it when needed.
      *
@@ -37,18 +40,99 @@ class Session
         }
         if (is_dir($dir) && is_writable($dir)) {
             session_save_path($dir);
+            // Debian and Ubuntu turn off the PHP cleanup and their own task does not look in this folder.
+            // Not as session_start() options: they log a warning each time when the pool fixes the value (php_admin_value).
+            @ini_set('session.gc_probability', '1');
+            @ini_set('session.gc_divisor', '100');
         }
 
         session_name(self::cookieName());
-        session_start([
-            'cookie_httponly' => true,
-            'cookie_samesite' => 'Lax',
-            'cookie_secure' => Request::isSecure() || str_starts_with(Config::$APP_URL, 'https://'),
-            'cookie_path' => '/',
+        $cookie = self::cookieOptions();
+        self::$opened = session_start([
+            'cookie_httponly' => $cookie['httponly'],
+            'cookie_samesite' => $cookie['samesite'],
+            'cookie_secure' => $cookie['secure'],
+            'cookie_path' => $cookie['path'],
             'use_strict_mode' => true,
             'use_only_cookies' => true,
-            'gc_maxlifetime' => (int) Config::get('SESSION_LIFETIME', 7200),
+            'gc_maxlifetime' => self::lifetime(),
         ]);
+    }
+
+    /**
+     * Attributes of the cookies of the framework.
+     *
+     * @return array{path: string, httponly: bool, samesite: string, secure: bool}
+     *
+     * @example
+     * ```php
+     * setcookie('preferencia', 'compacta', Session::cookieOptions());
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/security.html#sesiones
+     */
+    public static function cookieOptions(): array
+    {
+        return [
+            'path' => '/',
+            'httponly' => true,
+            'samesite' => 'Lax',
+            'secure' => Request::isSecure() || str_starts_with(Config::$APP_URL, 'https://'),
+        ];
+    }
+
+    /**
+     * Seconds a session lasts without use (`SESSION_LIFETIME`).
+     *
+     * @return int
+     */
+    private static function lifetime(): int
+    {
+        return max(60, (int) Config::get('SESSION_LIFETIME', 7200));
+    }
+
+    /**
+     * True when the visitor has a session. Reading never creates one: a visit that stores nothing (a bot, the landing)
+     * leaves no file on disk.
+     *
+     * @return bool
+     *
+     * @example
+     * ```php
+     * if (Session::exists()) { $carrito = Session::get('carrito', []); }
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/security.html#sesiones
+     */
+    public static function exists(): bool
+    {
+        return self::$opened || session_status() === PHP_SESSION_ACTIVE || self::hasCookie()
+            || (PHP_SAPI === 'cli' && !empty($_SESSION));
+    }
+
+    /**
+     * Deletes the expired session files. PHP does it from time to time; `optimize` (each deploy) and `cache:clear` too.
+     *
+     * @return int Deleted files.
+     *
+     * @example
+     * ```php
+     * $borradas = Session::prune();
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/security.html#sesiones
+     */
+    public static function prune(): int
+    {
+        $dir = Config::storage('sessions');
+        $limit = time() - self::lifetime();
+        $deleted = 0;
+        foreach (is_dir($dir) ? new \FilesystemIterator($dir, \FilesystemIterator::SKIP_DOTS) : [] as $file) {
+            if (str_starts_with($file->getFilename(), 'sess_') && (int) @filemtime($file->getPathname()) < $limit && @unlink($file->getPathname())) {
+                $deleted++;
+            }
+        }
+        return $deleted;
     }
 
     /**
@@ -109,6 +193,9 @@ class Session
      */
     public static function get(string $key, mixed $default = null): mixed
     {
+        if (!self::exists()) {
+            return $default;
+        }
         self::start();
         return $_SESSION[$key] ?? $default;
     }
@@ -142,6 +229,9 @@ class Session
      */
     public static function has(string $key): bool
     {
+        if (!self::exists()) {
+            return false;
+        }
         self::start();
         return isset($_SESSION[$key]);
     }
@@ -160,6 +250,9 @@ class Session
      */
     public static function forget(string $key): void
     {
+        if (!self::exists()) {
+            return;
+        }
         self::start();
         unset($_SESSION[$key]);
     }
@@ -180,6 +273,9 @@ class Session
      */
     public static function pull(string $key, mixed $default = null): mixed
     {
+        if (!self::exists()) {
+            return $default;
+        }
         self::start();
         $value = $_SESSION[$key] ?? $default;
         unset($_SESSION[$key]);
@@ -206,6 +302,9 @@ class Session
      */
     public static function destroy(): void
     {
+        if (!self::exists()) {
+            return;
+        }
         self::start();
         $_SESSION = [];
         if (ini_get('session.use_cookies')) {
@@ -267,9 +366,6 @@ class Session
      */
     public static function takeFlash(): array
     {
-        if (!self::hasCookie() && session_status() !== PHP_SESSION_ACTIVE) {
-            return [];
-        }
         $flash = self::pull('_flash', []);
         return is_array($flash) ? $flash : [];
     }
@@ -337,5 +433,6 @@ class Session
     public static function reset(): void
     {
         self::$previous = null;
+        self::$opened = false;
     }
 }

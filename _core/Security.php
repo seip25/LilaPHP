@@ -98,7 +98,34 @@ class Security
     }
 
     /**
-     * Returns (or creates) the CSRF token of the current session.
+     * CSRF token of a visitor without a session: a signature of a random cookie, so nothing is written to disk.
+     * Another site can neither read the cookie nor sign one.
+     *
+     * @param bool $create Send the cookie when the visitor has none.
+     * @return string|null null without the cookie, or without an APP_KEY to sign it.
+     */
+    private static function visitorToken(bool $create = false): ?string
+    {
+        if (strlen(Config::$APP_KEY) < 32) {
+            return null;
+        }
+        $name = Session::cookieName() . '_v';
+        $id = $_COOKIE[$name] ?? null;
+        if (!is_string($id) || preg_match('/^[a-f0-9]{32}$/D', $id) !== 1) {
+            if (!$create || (headers_sent() && PHP_SAPI !== 'cli')) {
+                return null;
+            }
+            $id = $_COOKIE[$name] = bin2hex(random_bytes(16)); // the same one for the rest of this request
+            if (!headers_sent()) {
+                setcookie($name, $id, Session::cookieOptions());
+            }
+        }
+        return hash_hmac('sha256', 'csrf|' . $id, Config::$APP_KEY);
+    }
+
+    /**
+     * Returns (or creates) the CSRF token of the visitor. It lives in the session when there is one; otherwise it does
+     * not open it. A session opened later keeps the same token, so the forms already on screen still work.
      *
      * @return string
      *
@@ -106,9 +133,15 @@ class Security
      */
     public static function getCsrfToken(): string
     {
+        if (!Session::exists() && ($token = self::visitorToken(true)) !== null) {
+            if (!headers_sent() && preg_grep('/^cache-control:/i', headers_list()) === []) {
+                header('Cache-Control: no-cache, private'); // the token belongs to one visitor
+            }
+            return $token;
+        }
         $token = Session::get('_csrf_token');
         if (!is_string($token) || strlen($token) !== 64) {
-            $token = bin2hex(random_bytes(32));
+            $token = self::visitorToken() ?? bin2hex(random_bytes(32));
             Session::set('_csrf_token', $token);
         }
         return $token;
@@ -129,11 +162,11 @@ class Security
      */
     public static function validateCsrfToken(?string $token = null): bool
     {
-        if (!Session::hasCookie() && session_status() !== PHP_SESSION_ACTIVE) {
-            return false;
-        }
         $expected = Session::get('_csrf_token', '');
         if (!is_string($expected) || $expected === '') {
+            $expected = self::visitorToken() ?? '';
+        }
+        if ($expected === '') {
             return false;
         }
 
@@ -150,8 +183,8 @@ class Security
     /**
      * Decides whether an unsafe request to a route file must carry a CSRF token.
      *
-     * Browser requests authenticated by the session cookie need it. Stateless API clients
-     * (Bearer token, API key, no session cookie) do not.
+     * Browsers need it: they carry the session cookie or the one of the CSRF token. Stateless API clients
+     * (Bearer token, API key, none of those cookies) do not.
      *
      * @return bool
      *
@@ -162,7 +195,7 @@ class Security
         if (Request::bearerToken() !== null || isset($_SERVER['HTTP_X_API_KEY'])) {
             return false;
         }
-        return Session::hasCookie();
+        return Session::hasCookie() || self::visitorToken() !== null;
     }
 
     /**

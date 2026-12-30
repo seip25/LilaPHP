@@ -6,6 +6,7 @@ namespace Cli;
 
 use Core\Cache;
 use Core\Config;
+use Core\Session;
 
 /**
  * `php cli.php optimize`          compiles .env, clears caches, resets OPcache.
@@ -30,6 +31,10 @@ class Optimize extends Command
      */
     public function run(array $args): int
     {
+        $sessions = Session::prune();
+        if ($sessions > 0) {
+            $this->success($sessions . $this->t(' sesiones vencidas eliminadas.', ' expired sessions removed.'));
+        }
         if ($this->hasFlag($args, 'expired')) {
             $this->success(Cache::prune() . $this->t(' entradas vencidas eliminadas.', ' expired entries removed.'));
             return 0;

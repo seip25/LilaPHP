@@ -80,7 +80,7 @@
   <tr><td><code>deploy:logs [--lines=100]</code></td><td>Logs en vivo con journalctl</td></tr>
   <tr><td><code>deploy:remove [--yes] [--delete-cert]</code></td><td>Quita servicios, sitio de Nginx y opcionalmente el certificado. No borra archivos ni datos</td></tr>
   <tr><td><code>optimize</code></td><td>Compila <code>.env</code> a <code>storage/cache/env.php</code>, limpia cachés y OPcache</td></tr>
-  <tr><td><code>cache:clear [--expired]</code></td><td>Limpia la caché (o solo lo vencido)</td></tr>
+  <tr><td><code>cache:clear [--expired]</code></td><td>Limpia la caché (o solo lo vencido) y las sesiones vencidas</td></tr>
   <tr><td><code>key:generate [--force]</code></td><td>Genera <code>APP_KEY</code></td></tr>
   <tr><td><code>css:build [--watch] [--yes]</code></td><td>Tailwind con el binario standalone → <code>public/css/app.css</code></td></tr>
   <tr><td><code>sitemap</code></td><td><code>public/sitemap.xml</code> desde las páginas públicas (+ <code>app/sitemap.php</code> para URLs dinámicas)</td></tr>

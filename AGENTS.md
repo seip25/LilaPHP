@@ -52,7 +52,7 @@ action('save', function (array $input) {
 
 `Request::GET([options], [middlewares], fn () => array|string)`. Arrays → JSON, strings → HTML. Options:
 `cache` (seconds), `by_session`, `driver`, `csrf` (false to disable). Unmatched verbs → automatic 405 + `Allow`.
-CSRF applies to unsafe verbs when the request carries the session cookie and no Bearer/X-API-Key.
+CSRF applies to unsafe verbs when the request carries the session cookie or the CSRF visitor cookie and no Bearer/X-API-Key.
 
 ## UI, Bluebird client & optional React/Vite
 
@@ -73,6 +73,7 @@ CSRF applies to unsafe verbs when the request carries the session cookie and no 
 ## Security, Auth, Otp, Admin & Mail
 
 - `Core\Security`: `verifyOrigin()` for `csrf => false` routes of the own site, `signWebhook()` / `verifyWebhook()` (Stripe, GitHub, Meta formats).
+- `Core\Session`: reading (`get`, `has`, `pull`) never opens a session; only writing does. Without a session the CSRF token is `HMAC(APP_KEY, random cookie)`, so anonymous visits write no file. Do not open sessions in public pages. Expired files: PHP gc + `Session::prune()` (`optimize`, `cache:clear`).
 - `Core\Auth`: session login/logout/throttle (per email+IP, per IP, and per account from every IP: `LOGIN_ACCOUNT_LIMIT`) (`login($row, 'users')` rechecks the row every 60 s; never stores `password`, `totp_secret`, `recovery_codes` or tokens in the session: `Auth::SENSITIVE`; read them from the DB) + `role()`, `hasRole()`, `definePermissions()`, `can()` (`*` and `prefix.*`), `requireRole()`, `requirePermission()`.
 - `Core\Otp`: pure PHP RFC 6238 TOTP (the session never holds `totp_secret`: decide the 2FA login step from the DB row) (`generateSecret`, `code`, `verify`, `verifyOnce` for logins, `provisioningUri`) + HMAC-hashed single-use recovery codes (`generateRecoveryCodes`, `hashRecoveryCodes`, `consumeRecoveryCode`).
 - `Core\Admin`: built-in `/admin` backend (`register(['models', 'links', 'actions', 'require2fa'])`, `guard()` enforcing role + optional mandatory 2FA, `metrics()` CPU/RAM/disk/OPcache/queue, `purgeCache()`, `modelRows()`). Scaffolded via `admin:init`; admin user + CLI 2FA verification via `admin:create`.

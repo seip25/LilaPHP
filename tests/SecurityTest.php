@@ -265,4 +265,53 @@ return [
         assert_true(Security::verifyWebhook('clave', 'sha256=' . hash_hmac('sha256', $body, 'clave'), $body), 'GitHub');
         assert_true(!Security::verifyWebhook('clave', 'sha256=', $body));
     },
+
+    'A visit without a session writes nothing and its CSRF token belongs to that visitor' => function (): void {
+        $prev = [$_SESSION ?? [], $_COOKIE, $_POST, Config::$APP_KEY];
+        $name = Session::cookieName() . '_v';
+        try {
+            [$_SESSION, $_COOKIE, $_POST, Config::$APP_KEY] = [[], [], [], str_repeat('k', 32)];
+            $token = Security::getCsrfToken();
+            assert_eq([], $_SESSION, 'the session is not opened');
+            assert_eq($token, Security::getCsrfToken(), 'same token in the same request');
+            assert_true(Security::validateCsrfToken($token) && Security::requestNeedsCsrf());
+            assert_true(!Security::validateCsrfToken($_COOKIE[$name]), 'the cookie is not the token');
+
+            $mine = $_COOKIE;
+            foreach ([[], [$name => str_repeat('a', 32)], [$name => ['x']], [$name => $token]] as $cookies) {
+                $_COOKIE = $cookies;
+                assert_true(!Security::validateCsrfToken($token), (string) json_encode($cookies));
+            }
+
+            // A session opened later keeps the token; one that has its own ignores the cookie.
+            [$_COOKIE, $_SESSION] = [$mine, ['_flash' => []]];
+            assert_eq($token, Security::getCsrfToken());
+            $_SESSION = ['_csrf_token' => str_repeat('b', 64)];
+            assert_true(!Security::validateCsrfToken($token) && Security::validateCsrfToken(str_repeat('b', 64)));
+
+            // Without APP_KEY nothing can be signed: back to the session.
+            [$_COOKIE, $_SESSION, Config::$APP_KEY] = [[], [], ''];
+            assert_eq(Security::getCsrfToken(), $_SESSION['_csrf_token'] ?? null);
+            assert_eq([], $_COOKIE);
+        } finally {
+            [$_SESSION, $_COOKIE, $_POST, Config::$APP_KEY] = $prev;
+        }
+    },
+
+    'Expired session files are deleted, the active ones and other files are kept' => function (): void {
+        $dir = Config::storage('sessions');
+        @mkdir($dir, 0770, true);
+        $files = array_map(static fn (string $name): string => "{$dir}/{$name}", ['sess_testvieja', 'sess_testactiva', 'otro-test.txt']);
+        try {
+            foreach ($files as $i => $file) {
+                file_put_contents($file, 'x');
+                touch($file, $i === 1 ? time() : time() - 400 * 86400);
+            }
+            assert_true(Session::prune() >= 1);
+            clearstatcache();
+            assert_eq([false, true, true], array_map('is_file', $files));
+        } finally {
+            array_map(static fn (string $file): bool => is_file($file) && unlink($file), $files);
+        }
+    },
 ];

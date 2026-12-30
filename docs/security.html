@@ -183,15 +183,18 @@ flash('Guardado', 'success');            // toast en la próxima página
   <li>Los archivos de sesión van a <code>storage/sessions</code> de cada proyecto (no a la carpeta compartida del sistema).</li>
   <li>La cookie tiene un nombre único por proyecto: varias apps en <code>localhost:3000</code>, <code>:3001</code>... no se pisan la sesión.</li>
   <li><code>HttpOnly</code>, <code>SameSite=Lax</code>, <code>Secure</code> cuando hay HTTPS (directo o detrás de Nginx), <code>use_strict_mode</code>.</li>
-  <li>Duración: <code>SESSION_LIFETIME</code> (segundos).</li>
+  <li>Duración: <code>SESSION_LIFETIME</code> (segundos sin uso; 7200 por defecto).</li>
+  <li><strong>Una visita que no guarda nada no crea sesión</strong>: leer con <code>session('clave')</code> o <code>Session::get()</code> no la abre. El archivo aparece al escribir (login, <code>flash()</code>, carrito). Así un bot sin cookies no llena el disco.</li>
+  <li>Las sesiones vencidas se borran solas cada tanto, y también en cada deploy (<code>optimize</code>) y con <code>cache:clear</code>. A mano: <code>Core\Session::prune()</code>.</li>
 </ul>
 
 <h2 id="csrf">CSRF</h2>
 <p>No tenés que hacer nada si usás <code>UI::form()</code> o Bluebird: el token va en <code>&lt;meta name="csrf-token"&gt;</code> y el cliente lo envía en <code>X-CSRF-Token</code>.</p>
 <ul>
   <li><strong>Páginas</strong>: todo <code>POST</code> se valida antes de ejecutar la acción. Si falla: 419 (fetch) o vuelve atrás con un toast.</li>
-  <li><strong>Rutas</strong>: se valida en verbos que modifican cuando la request trae la cookie de sesión (navegador) y no trae <code>Bearer</code>/<code>X-API-Key</code>. Desactivable por handler con <code>['csrf' => false]</code>.</li>
+  <li><strong>Rutas</strong>: se valida en verbos que modifican cuando la request trae la cookie de sesión o la del token (navegador) y no trae <code>Bearer</code>/<code>X-API-Key</code>. Desactivable por handler con <code>['csrf' => false]</code>.</li>
   <li>Formularios a mano: <code>&lt;?= csrf_field() ?&gt;</code>.</li>
+  <li>Sin sesión, el token es la firma (<code>APP_KEY</code>) de una cookie al azar <code>HttpOnly</code> del visitante; con sesión, vive en ella. Si la sesión se abre después, conserva el mismo token y los formularios ya abiertos siguen sirviendo. Sin <code>APP_KEY</code> se usa siempre la sesión.</li>
 </ul>
 
 <h3 id="origen">Verificar el origen</h3>
@@ -273,7 +276,7 @@ Core\Security::verifyPassword($password, $hash);
   <tr><th>Riesgo</th><th>Protección</th></tr>
   <tr><td>SQL injection</td><td>Consultas preparadas; nombres de columnas/tablas validados en <code>insert</code>/<code>update</code>; <code>save()</code> solo usa columnas del esquema</td></tr>
   <tr><td>XSS</td><td><code>e()</code>, componentes UI escapan, JSON-LD con <code>JSON_HEX_TAG</code></td></tr>
-  <tr><td>CSRF</td><td>Token por sesión validado automáticamente</td></tr>
+  <tr><td>CSRF</td><td>Token por visitante validado automáticamente</td></tr>
   <tr><td>Open redirect</td><td><code>redirect()</code> y <code>back()</code> solo a rutas relativas o al mismo dominio</td></tr>
   <tr><td>Fuga de datos por caché</td><td>La caché de páginas inyecta CSRF y toasts por request; cada usuario con sesión tiene su copia (<code>userKey</code>)</td></tr>
   <tr><td>Datos sensibles en un JSON</td><td>Al devolver un modelo se omiten <code>password</code>, <code>totp_secret</code>, <code>recovery_codes</code> y los tokens (<code>hiddenFields()</code>); <code>toArray()</code> los conserva</td></tr>
