@@ -491,11 +491,9 @@ action('eliminar', function (array $input) {
 </textarea></div>
 
                 <h2 id="iconos-qr">Íconos, códigos QR y botones de copiar</h2>
-                <h3 id="iconos">Material Icons (<code>UI_ICONS=material</code>)</h3>
-                <p>Con <code>UI_ICONS=material</code> en <code>.env</code> (lo pregunta <code>lila init</code>, o
-                    <code>--icons=material</code>) se cargan los <a href="https://fonts.google.com/icons?icon.set=Material+Icons">Material Icons</a>
-                    y se pueden usar por nombre. Con <code>UI_ICONS=none</code> no se carga nada y cada ícono muestra su
-                    respaldo (o nada), así que el mismo template funciona de las dos formas.</p>
+                <h3 id="iconos">Íconos</h3>
+                <p>Vienen 214 íconos dentro del framework y se dibujan como SVG en la misma página: no cargan fuentes,
+                    funcionan <strong>sin internet</strong> (apps de escritorio) y toman el color y el tamaño del texto.</p>
                 <div class="code" data-lang="php"><textarea>
 <x-icon name="settings" />
 <x-icon name="delete" label="Eliminar" />                <!-- con label: accesible para lectores de pantalla -->
@@ -505,10 +503,47 @@ action('eliminar', function (array $input) {
 <?= icon('dark_mode', '◐') ?>                              <!-- helper: con íconos apagados imprime '◐' -->
 <?= \Core\UI::button('Exportar', ['icon' => 'download', 'variant' => 'outline']) ?>
 </textarea></div>
-                <p>Los layouts y páginas que genera <code>init</code> ya los usan: menú lateral, botón de tema y
-                    cabecera de las pantallas de login. Para que funcionen <strong>sin internet</strong> (apps de escritorio),
-                    copiá la fuente a <code>public/fonts/material-icons.woff2</code>: si ese archivo existe se sirve local
-                    en lugar de Google Fonts.</p>
+                <details><summary>Ver los 214 nombres</summary><p><code>account_balance</code> <code>account_balance_wallet</code> <code>account_circle</code> <code>add</code> <code>admin_panel_settings</code>
+<code>alarm</code> <code>analytics</code> <code>apartment</code> <code>archive</code> <code>arrow_back</code> <code>arrow_downward</code>
+<code>arrow_forward</code> <code>arrow_upward</code> <code>article</code> <code>assignment</code> <code>assignment_ind</code> <code>attach_file</code>
+<code>attach_money</code> <code>auto_awesome</code> <code>badge</code> <code>bar_chart</code> <code>block</code> <code>bolt</code>
+<code>bookmark</code> <code>brush</code> <code>bug_report</code> <code>build</code> <code>business</code> <code>calculate</code>
+<code>calendar_today</code> <code>cancel</code> <code>category</code> <code>celebration</code> <code>chat</code> <code>check</code>
+<code>check_circle</code> <code>checklist</code> <code>chevron_left</code> <code>chevron_right</code> <code>close</code> <code>cloud</code>
+<code>cloud_download</code> <code>cloud_upload</code> <code>code</code> <code>comment</code> <code>computer</code> <code>construction</code>
+<code>contacts</code> <code>content_copy</code> <code>content_cut</code> <code>content_paste</code> <code>create_new_folder</code>
+<code>credit_card</code> <code>dark_mode</code> <code>dashboard</code> <code>database</code> <code>delete</code> <code>description</code>
+<code>directions_car</code> <code>dns</code> <code>done</code> <code>download</code> <code>drafts</code> <code>drag_indicator</code> <code>eco</code>
+<code>edit</code> <code>email</code> <code>error</code> <code>euro</code> <code>event</code> <code>expand_less</code> <code>expand_more</code>
+<code>extension</code> <code>factory</code> <code>favorite</code> <code>file_download</code> <code>file_upload</code> <code>filter_alt</code>
+<code>filter_list</code> <code>first_page</code> <code>flag</code> <code>flight</code> <code>folder</code> <code>folder_open</code> <code>forum</code>
+<code>fullscreen</code> <code>fullscreen_exit</code> <code>gavel</code> <code>grid_view</code> <code>group</code> <code>handshake</code>
+<code>help</code> <code>history</code> <code>home</code> <code>hotel</code> <code>image</code> <code>inbox</code> <code>info</code>
+<code>insert_drive_file</code> <code>install_desktop</code> <code>inventory</code> <code>inventory_2</code> <code>key</code> <code>label</code>
+<code>language</code> <code>last_page</code> <code>library_books</code> <code>light_mode</code> <code>lightbulb</code> <code>link</code>
+<code>local_cafe</code> <code>local_fire_department</code> <code>local_hospital</code> <code>local_shipping</code> <code>lock</code>
+<code>lock_open</code> <code>lock_reset</code> <code>login</code> <code>logout</code> <code>mail</code> <code>map</code> <code>medical_services</code>
+<code>memory</code> <code>menu</code> <code>menu_book</code> <code>mic</code> <code>mood</code> <code>more_horiz</code> <code>more_vert</code>
+<code>note_add</code> <code>notifications</code> <code>numbers</code> <code>open_in_new</code> <code>palette</code> <code>password</code>
+<code>pause</code> <code>payments</code> <code>people</code> <code>percent</code> <code>person</code> <code>person_add</code> <code>pets</code>
+<code>phone</code> <code>photo_camera</code> <code>picture_as_pdf</code> <code>pie_chart</code> <code>place</code> <code>play_arrow</code>
+<code>power_settings_new</code> <code>print</code> <code>public</code> <code>push_pin</code> <code>qr_code</code> <code>receipt</code>
+<code>receipt_long</code> <code>redeem</code> <code>redo</code> <code>refresh</code> <code>remove</code> <code>restaurant</code> <code>restore</code>
+<code>rocket_launch</code> <code>save</code> <code>savings</code> <code>schedule</code> <code>school</code> <code>search</code> <code>security</code>
+<code>sell</code> <code>send</code> <code>settings</code> <code>share</code> <code>shopping_bag</code> <code>shopping_cart</code>
+<code>show_chart</code> <code>smart_toy</code> <code>smartphone</code> <code>sort</code> <code>speed</code> <code>star</code> <code>star_border</code>
+<code>stop</code> <code>storage</code> <code>store</code> <code>support</code> <code>support_agent</code> <code>sync</code> <code>system_update</code>
+<code>table_view</code> <code>tablet</code> <code>task_alt</code> <code>terminal</code> <code>thumb_down</code> <code>thumb_up</code>
+<code>timer</code> <code>trending_down</code> <code>trending_up</code> <code>tune</code> <code>undo</code> <code>upload</code>
+<code>verified_user</code> <code>videocam</code> <code>view_list</code> <code>visibility</code> <code>visibility_off</code> <code>volume_off</code>
+<code>volume_up</code> <code>vpn_key</code> <code>warning</code> <code>water_drop</code> <code>wifi</code> <code>work</code> <code>zoom_in</code>
+<code>zoom_out</code></p></details>
+                <table>
+                    <tr><th><code>UI_ICONS</code></th><th>Qué hace</th></tr>
+                    <tr><td><code>svg</code> (por defecto)</td><td>Usa los íconos incluidos</td></tr>
+                    <tr><td><code>material</code></td><td>Carga la fuente <a href="https://fonts.google.com/icons?icon.set=Material+Icons">Material Icons</a> completa (más de 2.000, con los mismos nombres). Para usarla sin internet copiala a <code>public/fonts/material-icons.woff2</code></td></tr>
+                    <tr><td><code>none</code></td><td>Sin íconos: cada uno muestra su respaldo o nada</td></tr>
+                </table>
 
                 <h3 id="qr">Códigos QR (<code>&lt;x-qr&gt;</code>)</h3>
                 <p><code>Core\Qr</code> genera códigos QR en PHP puro (sin extensiones, sin CDN ni JavaScript) y
@@ -541,6 +576,38 @@ action('eliminar', function (array $input) {
                     <code>auth-icon</code>, <code>auth-title</code>, <code>auth-subtitle</code>, <code>auth-submit</code> y
                     <code>auth-links</code> (los enlaces secundarios van como botones <code>flat-primary</code> en el pie
                     de la card).</p>
+
+                <h2 id="pantallas">Pantallas armadas: login, panel y títulos</h2>
+                <p>Se adaptan a todos los temas y al celular. Son los que usan las páginas de <code>init</code> y <code>admin:init</code>.</p>
+                <div class="code" data-lang="php" data-title="app/pages/login.php"><textarea>
+<x-auth-card title="Ingresar" icon="lock" subtitle="Accedé a tu cuenta"
+             :links="['/register' => 'Crear cuenta', '/forgot' => 'Olvidé mi contraseña']">
+    <x-form action="login">
+        <x-input name="email" type="email" label="Email" required />
+        <x-input name="password" type="password" label="Contraseña" required />
+        <x-button type="submit" class="auth-submit">Ingresar</x-button>
+    </x-form>
+</x-auth-card>
+
+<x-admin-auth-card title="Administración" subtitle="Solo personal autorizado">...</x-admin-auth-card>
+</textarea></div>
+                <div class="code" data-lang="php" data-title="app/ui/layouts/panel.php (dentro de &lt;body&gt;)"><textarea>
+<?php $links = [
+    '/panel'    => ['label' => 'Inicio', 'icon' => 'home', 'exact' => true],
+    'Ventas',                                                        // sin URL: título de un grupo
+    '/clientes' => ['label' => 'Clientes', 'icon' => 'group', 'badge' => 3],
+    '/facturas' => ['label' => 'Facturas', 'icon' => 'receipt'],
+]; ?>
+<x-app-shell :links="$links" :user="\Core\Auth::user()['name'] ?? ''">
+    <?= $outlet ?>
+</x-app-shell>
+</textarea></div>
+                <div class="code" data-lang="php" data-title="En cada página"><textarea>
+<x-page-header title="Clientes" subtitle="128 activos">
+    <x-button href="/clientes/nuevo" icon="add">Nuevo</x-button>
+</x-page-header>
+</textarea></div>
+                <p>En el celular el menú de <code>&lt;x-app-shell&gt;</code> se abre como un cajón. El enlace activo se marca solo, y en la app de escritorio no aparecen las rutas excluidas.</p>
 
                 <h2 id="componentes-propios">Componentes propios y composición avanzada</h2>
                 <p>Podés crear tus propios componentes en <code>app/ui/components/</code> (o
@@ -822,7 +889,11 @@ UI_ICONS=none          # material: Material Icons para icon() / <x-icon>
                     <tr id="x-badge"><td><code>&lt;x-badge&gt;</code></td><td>Etiqueta chica para estados.</td><td><code title="Color">type</code> (neutral, success, warning, error, info), <code title="Texto, si no usás el contenido de la etiqueta">text</code></td></tr>
                     <tr id="x-pagination"><td><code>&lt;x-pagination&gt;</code></td><td>Links de página para resultados del servidor.</td><td><code title="meta de TableQuery::paginate()">:meta</code>, <code title="URL de los links. Por defecto la actual">baseUrl</code></td></tr>
                     <tr id="x-empty"><td><code>&lt;x-empty&gt;</code></td><td>Mensaje para listas sin datos.</td><td><code title="Texto">message</code>, <code title="HTML de un botón">action</code></td></tr>
-                    <tr id="x-icon"><td><code>&lt;x-icon&gt;</code></td><td>Material Icon (UI_ICONS=material).</td><td><code title="Nombre en fonts.google.com/icons">name</code>, <code title="Texto si los íconos están apagados">fallback</code>, <code title="Texto para lectores de pantalla">label</code>, <code title="Clases extra">class</code></td></tr>
+                    <tr id="x-icon"><td><code>&lt;x-icon&gt;</code></td><td>Ícono SVG incluido en el framework (o Material Icons con UI_ICONS=material).</td><td><code title="Nombre del ícono">name</code>, <code title="Texto si los íconos están apagados">fallback</code>, <code title="Texto para lectores de pantalla">label</code>, <code title="Clases extra">class</code></td></tr>
+                    <tr id="x-auth-card"><td><code>&lt;x-auth-card&gt;</code></td><td>Tarjeta para login, registro y pantallas parecidas: ícono, título, tu formulario y enlaces abajo.</td><td><code title="Título">title</code>, <code title="Texto debajo del título">subtitle</code>, <code title="Ícono de arriba">icon</code>, <code title="Texto chico sobre la tarjeta (nombre de la app)">brand</code>, <code title="Enlaces del pie. :links=&quot;['/register' =&gt; 'Crear cuenta']&quot;">:links</code></td></tr>
+                    <tr id="x-admin-auth-card"><td><code>&lt;x-admin-auth-card&gt;</code></td><td>Igual que x-auth-card, con el aspecto del panel de administración.</td><td><code title="Título">title</code>, <code title="Texto debajo del título">subtitle</code>, <code title="Ícono de arriba">icon</code>, <code title="Texto chico sobre la tarjeta (nombre de la app)">brand</code>, <code title="Enlaces del pie. :links=&quot;['/register' =&gt; 'Crear cuenta']&quot;">:links</code></td></tr>
+                    <tr id="x-app-shell"><td><code>&lt;x-app-shell&gt;</code></td><td>Marco de un panel: barra superior, menú lateral (cajón en el celular) y contenido. Va en el layout.</td><td><code title="Menú: ['/panel' =&gt; ['label' =&gt; 'Inicio', 'icon' =&gt; 'home', 'exact' =&gt; true, 'badge' =&gt; 3], 'Título de grupo', '/ventas' =&gt; 'Ventas']">:links</code>, <code title="Nombre arriba a la izquierda. Por defecto APP_NAME">brand</code>, <code title="Enlace del nombre">home</code>, <code title="Nombre de quien ingresó">user</code>, <code title="Dirección para salir; false lo oculta">logout</code>, <code title="Botón claro/oscuro">theme</code>, <code title="HTML a la derecha de la barra">actions</code></td></tr>
+                    <tr id="x-page-header"><td><code>&lt;x-page-header&gt;</code></td><td>Título de la página con sus botones a la derecha (el contenido de la etiqueta).</td><td><code title="Título">title</code>, <code title="Texto debajo">subtitle</code></td></tr>
                     <tr id="x-qr"><td><code>&lt;x-qr&gt;</code></td><td>Código QR en SVG, generado en PHP.</td><td><code title="Texto o URL">value</code>, <code title="Lado en px">size</code>, <code title="Corrección de errores">ecl</code> (L, M, Q, H), <code title="Texto para lectores de pantalla">label</code>, <code title="Clases extra">class</code></td></tr>
                     <tr id="x-react"><td><code>&lt;x-react&gt;</code></td><td>Isla de React (opcional, con react:init).</td><td><code title="Componente de resources/react/">name</code>, <code title="Array de props">:props</code>, <code title="Id del contenedor">id</code>, <code title="Clases extra">class</code>, <code title="Entrada de Vite">entry</code>, <code title="Agrega los tags de Vite">autoTags</code>, <code title="Se mantiene al navegar">persist</code></td></tr>
                     <tr id="x-theme-switch"><td><code>&lt;x-theme-switch&gt;</code></td><td>Selector para probar todos los temas en tu app. Solo aparece en desarrollo.</td><td><code title="Clases extra">class</code></td></tr>

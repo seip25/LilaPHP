@@ -7,9 +7,15 @@ namespace Core;
 /**
  * Multi-driver cache: `apcu` (shared RAM), `redis`, `file` (storage/cache/data) and `memory` (per process).
  *
- * The default driver is CACHE_DRIVER from .env (`file` if unset). A driver that is not available
- * falls back to `file`, so cached data is always shared between requests and processes.
- * Redis is only contacted when it is explicitly configured (CACHE_DRIVER=redis or driver: 'redis').
+ * The default driver is CACHE_DRIVER from .env: `auto` when unset (APCu if the server has it, else `file`). A driver
+ * that is not available falls back to `file`. Redis is only contacted when it is explicitly configured
+ * (CACHE_DRIVER=redis or driver: 'redis').
+ *
+ * Several apps may share one APCu or Redis, so every key is stored as `<project>:cache:<name>` (Config::projectKey())
+ * and clear() only removes the keys of this app.
+ *
+ * APCu lives in PHP-FPM: commands and workers (`php cli.php ...`) cannot see it and use `file`. Deleting or clearing
+ * from them does reach the site; for values that a worker writes and the site reads, use `file` or `redis`.
  *
  * @link https://seip25.github.io/LilaPHP/reference.html#cache
  */
@@ -19,6 +25,67 @@ class Cache
     private static bool $redisAttempted = false;
     /** @var array<string, array{data: mixed, expire: int}> */
     private static array $memory = [];
+    private static bool $apcuChecked = false;
+
+    /**
+     * Forgets what was checked in the previous request. Runs at the start of each one (App::handle()).
+     *
+     * @link https://seip25.github.io/LilaPHP/reference.html#cache
+     */
+    public static function reset(): void
+    {
+        self::$apcuChecked = false;
+    }
+
+    /**
+     * Full key as stored in APCu: `<project>:cache:<name>`. In Redis the project part is added by the connection.
+     *
+     * @param string $key Name of the entry.
+     * @return string
+     *
+     * @link https://seip25.github.io/LilaPHP/reference.html#cache
+     */
+    public static function fullKey(string $key): string
+    {
+        return Config::projectKey() . ':cache:' . $key;
+    }
+
+    /** APCu key; the first use in a request applies a clear() made from the command line. */
+    private static function apcuKey(string $key): string
+    {
+        if (!self::$apcuChecked) {
+            self::$apcuChecked = true;
+            clearstatcache(true, $stamp = self::clearStamp());
+            $time = (int) @filemtime($stamp);
+            $seen = Config::projectKey() . ':cache-cleared';
+            if ($time > 0 && apcu_fetch($seen) !== $time) {
+                self::clearApcu();
+                apcu_store($seen, $time);
+            }
+        }
+        return self::fullKey($key);
+    }
+
+    /** File whose date tells PHP-FPM that the cache was cleared from the command line. */
+    private static function clearStamp(): string
+    {
+        return Config::storage('cache/apcu-cleared.stamp');
+    }
+
+    /** Marks the APCu of the site as cleared; only PHP-FPM itself can touch it. */
+    private static function requestApcuClear(): void
+    {
+        $stamp = self::clearStamp();
+        @mkdir(dirname($stamp), 0775, true);
+        clearstatcache(true, $stamp);
+        @touch($stamp, max(time(), (int) @filemtime($stamp) + 1));
+    }
+
+    /** Removes the APCu keys of this app, never the ones of its neighbours. */
+    private static function clearApcu(): void
+    {
+        apcu_delete(new \APCUIterator('/^' . preg_quote(Config::projectKey() . ':cache:', '/') . '/', APC_ITER_KEY));
+    }
 
     /**
      * Returns the cached value or computes, stores and returns it.
@@ -104,11 +171,11 @@ class Cache
     {
         switch (self::resolve($driver)) {
             case 'apcu':
-                $value = apcu_fetch($key, $ok);
+                $value = apcu_fetch(self::apcuKey($key), $ok);
                 return $ok ? $value : $default;
             case 'redis':
                 try {
-                    $raw = self::getRedis()?->get($key);
+                    $raw = self::getRedis()?->get('cache:' . $key);
                     if (is_string($raw)) {
                         $value = @unserialize($raw, ['allowed_classes' => false]);
                         return $value === false && $raw !== serialize(false) ? $default : $value;
@@ -149,13 +216,13 @@ class Cache
     {
         switch (self::resolve($driver)) {
             case 'apcu':
-                return apcu_store($key, $value, max(0, $ttl));
+                return apcu_store(self::apcuKey($key), $value, max(0, $ttl));
             case 'redis':
                 try {
                     $redis = self::getRedis();
                     if ($redis !== null) {
                         $payload = serialize($value);
-                        return (bool) ($ttl > 0 ? $redis->setex($key, $ttl, $payload) : $redis->set($key, $payload));
+                        return (bool) ($ttl > 0 ? $redis->setex('cache:' . $key, $ttl, $payload) : $redis->set('cache:' . $key, $payload));
                     }
                 } catch (\Throwable $e) {
                     Logger::warning('Redis set failed: ' . $e->getMessage());
@@ -189,18 +256,17 @@ class Cache
         $resolved = self::resolve($driver);
 
         if ($resolved === 'apcu') {
-            apcu_add($key, 0, $ttl);
-            $value = apcu_inc($key, 1, $ok);
+            $full = self::apcuKey($key);
+            apcu_add($full, 0, $ttl);
+            $value = apcu_inc($full, 1, $ok);
             return $ok ? (int) $value : 1;
         }
 
         if ($resolved === 'redis' && ($redis = self::getRedis()) !== null) {
             try {
-                $value = (int) $redis->incr($key);
-                if ($value === 1) {
-                    $redis->expire($key, $ttl);
-                }
-                return $value;
+                // Created with its expiry in one step: a counter without one would block a user forever.
+                $redis->set('cache:' . $key, '0', ['nx', 'ex' => max(1, $ttl)]);
+                return (int) $redis->incr('cache:' . $key);
             } catch (\Throwable) {
             }
         }
@@ -246,12 +312,14 @@ class Cache
     {
         $resolved = self::resolve($driver);
         if ($resolved === 'apcu') {
-            apcu_delete($key);
+            apcu_delete(self::apcuKey($key));
         } elseif ($resolved === 'redis') {
             try {
-                self::getRedis()?->del($key);
+                self::getRedis()?->del('cache:' . $key);
             } catch (\Throwable) {
             }
+        } elseif (PHP_SAPI === 'cli' && in_array(strtolower($driver ?? Config::$CACHE_DRIVER), ['auto', 'apcu'], true)) {
+            self::requestApcuClear(); // the site may hold it in APCu, out of reach from here
         }
         unset(self::$memory[$key]);
         $file = self::filePath($key, false);
@@ -272,22 +340,30 @@ class Cache
      */
     public static function clear(): void
     {
-        if (function_exists('apcu_clear_cache') && self::apcuEnabled()) {
-            apcu_clear_cache();
+        if (self::apcuEnabled()) {
+            self::clearApcu();
+        }
+        if (PHP_SAPI === 'cli') {
+            self::requestApcuClear();
         }
         self::$memory = [];
 
-        if (Config::$CACHE_DRIVER === 'redis' && ($redis = self::getRedis()) !== null) {
+        if (self::usesRedis() && ($redis = self::getRedis()) !== null) {
+            // Only the cache of this app: other apps, the job queue and your own keys share this Redis.
+            $prefix = (string) $redis->getOption(\Redis::OPT_PREFIX);
             try {
-                // Only delete this app's keys (several apps may share one Redis).
-                $prefix = (string) $redis->getOption(\Redis::OPT_PREFIX);
                 $redis->setOption(\Redis::OPT_PREFIX, '');
-                $keys = $redis->keys($prefix . '*');
-                if ($keys) {
-                    $redis->del($keys);
+                $redis->setOption(\Redis::OPT_SCAN, \Redis::SCAN_RETRY);
+                $cursor = null;
+                while (($keys = $redis->scan($cursor, addcslashes($prefix, '\\*?[]') . 'cache:*', 500)) !== false) {
+                    if ($keys !== []) {
+                        $redis->del($keys);
+                    }
                 }
+            } catch (\Throwable $e) {
+                Logger::warning('Redis clear failed: ' . $e->getMessage());
+            } finally {
                 $redis->setOption(\Redis::OPT_PREFIX, $prefix);
-            } catch (\Throwable) {
             }
         }
 
@@ -441,6 +517,18 @@ class Cache
     }
 
     /**
+     * True when .env asks for Redis: CACHE_DRIVER=redis, QUEUE_DRIVER=redis or REDIS_HOST.
+     *
+     * @return bool
+     *
+     * @link https://seip25.github.io/LilaPHP/reference.html#cache
+     */
+    public static function usesRedis(): bool
+    {
+        return Config::$CACHE_DRIVER === 'redis' || Config::$QUEUE_DRIVER === 'redis' || (string) Config::get('REDIS_HOST', '') !== '';
+    }
+
+    /**
      * Lazily connects to Redis (once per process). Returns null when unavailable.
      *
      * @return \Redis|null Connection shared by the process, or null when Redis is not available.
@@ -465,8 +553,8 @@ class Cache
             if (Config::$REDIS_PASSWORD !== '') {
                 $redis->auth(Config::$REDIS_PASSWORD);
             }
-            $prefix = (string) Config::get('REDIS_PREFIX', 'lila:' . substr(md5(Config::$DIR_PROJECT), 0, 6) . ':');
-            $redis->setOption(\Redis::OPT_PREFIX, $prefix);
+            // Every key of this connection starts with the project: `<project>:cache:*`, `<project>:queue:*`, your own.
+            $redis->setOption(\Redis::OPT_PREFIX, (string) Config::get('REDIS_PREFIX', Config::projectKey() . ':'));
             return self::$redisInstance = $redis;
         } catch (\Throwable $e) {
             Logger::warning('Redis connection failed: ' . $e->getMessage());

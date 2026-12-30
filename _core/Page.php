@@ -251,7 +251,8 @@ class Page
         self::$cacheDriver = (string) ($meta['driver'] ?? Config::$CACHE_DRIVER);
         // Signed-in visitors get their own copy unless the page says otherwise (`userKey` => '' shares it with everyone).
         $userKey = array_key_exists('userKey', $meta) ? (string) $meta['userKey'] : (Auth::check() ? 'u:' . Auth::id() : '');
-        self::$cacheKey = 'page2:' . md5(Request::uri() . '|' . $mode . '|' . $userKey);
+        // The project folder is different in each release: a new one never serves pages of the old one.
+        self::$cacheKey = 'page:' . md5(Config::$DIR_PROJECT . '|' . Request::uri() . '|' . $mode . '|' . $userKey);
 
         $cached = Cache::get(self::$cacheKey, null, self::$cacheDriver);
         if (is_array($cached) && isset($cached['html'])) {

@@ -45,6 +45,7 @@ class App
         }
 
         Response::$baseObLevel = ob_get_level();
+        Cache::reset();
         Request::reset();
         Response::reset();
         Page::reset();

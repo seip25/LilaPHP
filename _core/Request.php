@@ -716,7 +716,7 @@ class Request
                 false => '',
                 default => self::bearerToken() ?? Session::id(),
             };
-            $cacheKey = 'route:' . md5(self::uri() . '|' . (self::isPartial() ? 'p' : '') . '|' . $identity);
+            $cacheKey = 'route:' . md5(Config::$DIR_PROJECT . '|' . self::uri() . '|' . (self::isPartial() ? 'p' : '') . '|' . $identity);
             $cached = Cache::get($cacheKey, null, $driver);
             if (is_array($cached) && isset($cached['body'])) {
                 Response::send((string) $cached['body'], (int) ($cached['status'] ?? 200), ((array) ($cached['headers'] ?? [])) + ['X-Lila-Cache' => 'HIT']);

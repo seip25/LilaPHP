@@ -50,19 +50,20 @@ class Template
 
         $srcMtime = @filemtime($file) ?: 0;
         $cacheMtime = is_file($cacheFile) ? (@filemtime($cacheFile) ?: 0) : 0;
-        if ($cacheMtime >= $srcMtime && $cacheMtime > 0) {
+        // Same date as the source, not "newer": a deploy or an update can bring a changed file with an older date.
+        if ($cacheMtime === $srcMtime && $cacheMtime > 0) {
             return $cacheFile;
         }
 
         $compiled = self::compile($source);
         @mkdir($dir, 0775, true);
-        if (self::writeCompiled($cacheFile, $compiled)) {
+        if (self::writeCompiled($cacheFile, $compiled, $srcMtime)) {
             return $cacheFile;
         }
 
         // storage/ is not writable: use a private folder in the system temp dir.
         $fallbackFile = self::tempDir() . '/' . basename($cacheFile);
-        self::writeCompiled($fallbackFile, $compiled);
+        self::writeCompiled($fallbackFile, $compiled, $srcMtime);
         return $fallbackFile;
     }
 
@@ -71,12 +72,15 @@ class Template
      *
      * @param string $target
      * @param string $code
+     * @param int $mtime Date of the source file.
      * @return bool
      */
-    private static function writeCompiled(string $target, string $code): bool
+    private static function writeCompiled(string $target, string $code, int $mtime): bool
     {
         $tmp = $target . '.' . bin2hex(random_bytes(4)) . '.tmp';
-        if (@file_put_contents($tmp, $code, LOCK_EX) !== false && @rename($tmp, $target)) {
+        if (@file_put_contents($tmp, $code, LOCK_EX) !== false && @touch($tmp, $mtime ?: time()) && @rename($tmp, $target)) {
+            // The process remembers the date of the previous file.
+            clearstatcache(true, $target);
             return true;
         }
         @unlink($tmp);
@@ -261,6 +265,9 @@ class Template
                 (string) ($props['message'] ?? ''),
                 $props['action'] ?? $slot
             ),
+            'auth-card', 'admin-auth-card' => UI::authCard((string) ($props['title'] ?? ''), $slot, ['admin' => $name === 'admin-auth-card'] + $props),
+            'app-shell' => UI::appShell(is_array($props['links'] ?? null) ? $props['links'] : [], $slot, $props),
+            'page-header' => UI::pageHeader((string) ($props['title'] ?? ''), (string) ($props['subtitle'] ?? ''), $slot),
             'icon' => UI::icon((string) ($props['name'] ?? self::slotText($slot)), $props),
             'qr' => UI::qr((string) ($props['value'] ?? self::slotText($slot)), $props),
             'theme-switch' => UI::themeSwitch($props),

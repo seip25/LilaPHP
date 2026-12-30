@@ -532,8 +532,8 @@ if (!function_exists('input')) {
 
 if (!function_exists('icon')) {
     /**
-     * Material Icons ligature (`icon('settings')`) when `UI_ICONS=material`; otherwise prints `$fallback`
-     * (trusted HTML, e.g. a character or an inline SVG), so layouts work with icons on or off.
+     * Icon: an SVG included in the framework, or the Material Icons font with `UI_ICONS=material`. Prints `$fallback`
+     * (trusted HTML, e.g. a character) with `UI_ICONS=none` or when the name does not exist.
      *
      * @param string $name Name.
      * @param string $fallback

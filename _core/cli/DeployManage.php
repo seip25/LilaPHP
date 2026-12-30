@@ -109,8 +109,8 @@ class DeployManage extends Command
                 return 1;
             }
             $code = $this->execShell('systemctl reload ' . escapeshellarg($fpmUnit));
-            if (in_array("{$service}-worker.service", $units, true)) {
-                $this->execShell('systemctl restart ' . escapeshellarg("{$service}-worker.service"));
+            foreach (array_intersect(["{$service}-worker.service", "{$service}-ws.service"], $units) as $unit) {
+                $this->execShell('systemctl restart ' . escapeshellarg($unit));
             }
             return $code === 0 && $this->pingNginx($domain) ? 0 : 1;
         }
@@ -197,7 +197,7 @@ class DeployManage extends Command
             . "if command -v php >/dev/null 2>&1; then \$S php cli.php {$command} " . implode(' ', $fwd) . '; '
             . "else \$S frankenphp php-cli cli.php {$command} " . implode(' ', $fwd) . '; fi';
         $tty = ($command === 'deploy:logs' || ($command === 'deploy:remove' && !$this->assumeYes)) && $this->interactive();
-        $cmd = 'ssh -o StrictHostKeyChecking=accept-new ' . ($tty ? '-t ' : '') . '-p ' . $port . ' '
+        $cmd = 'ssh -o StrictHostKeyChecking=accept-new ' . ($tty ? '-t ' : '-n ') . '-p ' . $port . ' '
             . ($key !== '' ? '-i ' . escapeshellarg($key) . ' ' : '')
             . escapeshellarg($ssh) . ' ' . escapeshellarg($remoteCmd);
         $this->info($this->t("En el VPS ({$ssh}):", "On the VPS ({$ssh}):") . " {$command}");
@@ -213,7 +213,7 @@ class DeployManage extends Command
     private function units(string $service): array
     {
         $found = [];
-        foreach (["{$service}.service", "{$service}-worker.service", "{$service}-backup.timer", "{$service}-backup.service"] as $unit) {
+        foreach (["{$service}.service", "{$service}-worker.service", "{$service}-ws.service", "{$service}-backup.timer", "{$service}-backup.service"] as $unit) {
             if (is_file("/etc/systemd/system/{$unit}")) {
                 $found[] = $unit;
             }

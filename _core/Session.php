@@ -64,7 +64,8 @@ class Session
         if ($custom !== '') {
             return $custom;
         }
-        return 'lila_' . substr(md5(Config::$DIR_PROJECT . Config::$APP_NAME), 0, 10);
+        // Not the project folder: each release has its own, and a deploy would sign everybody out.
+        return 'lila_' . substr(md5(Config::projectKey()), 0, 10);
     }
 
     /**

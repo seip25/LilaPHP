@@ -38,6 +38,10 @@ class Auth
     /**
      * Verifies credentials and logs the user in.
      *
+     * Failed attempts are limited three ways: per email and IP ($maxAttempts), per IP (ten times that) and per account
+     * from every IP together (LOGIN_ACCOUNT_LIMIT, 20 in 15 minutes), which stops an attack spread over many addresses.
+     * An IP that already signed in to the account is exempt from the last one, so an attacker cannot lock the owner out.
+     *
      * @param string $email E-mail as typed by the user.
      * @param string $password Plain password.
      * @param string $table Users table.
@@ -59,11 +63,25 @@ class Auth
         $email = strtolower(trim($email));
         $throttleKey = 'login:' . sha1($email . '|' . Request::ip());
         $ipKey = 'login-ip:' . sha1(Request::ip()); // one IP trying many emails; generous because offices share an IP
+        $accountKey = 'login-account:' . sha1($table . '|' . $email);
+        $knownKey = 'login-known:' . sha1($table . '|' . $email . '|' . Request::ip());
+        $accountLimit = (int) Config::get('LOGIN_ACCOUNT_LIMIT', 20);
 
-        if ((int) Cache::get($throttleKey, 0) >= $maxAttempts || (int) Cache::get($ipKey, 0) >= $maxAttempts * 10) {
+        // Counted before checking the password: requests sent all at once cannot slip in under the limit.
+        $wait = 0;
+        if (Cache::increment($throttleKey, $lockSeconds) > $maxAttempts || (int) Cache::get($ipKey, 0) >= $maxAttempts * 10) {
+            $wait = $lockSeconds;
+        } elseif ($accountLimit > 0 && Cache::get($knownKey) === null && ($count = Cache::increment($accountKey, 900)) > $accountLimit) {
+            $wait = 900;
+            if ($count === $accountLimit + 1) {
+                Logger::warning('Login locked 15 minutes for an account: too many failed attempts from several addresses.', ['account' => substr($accountKey, -12)]);
+            }
+        }
+        if ($wait > 0) {
+            $time = $wait < 120 ? "{$wait} " . (Config::$APP_LANG === 'en' ? 'seconds' : 'segundos') : intdiv($wait, 60) . (Config::$APP_LANG === 'en' ? ' minutes' : ' minutos');
             throw new HttpException(429, Config::$APP_LANG === 'en'
-                ? "Too many attempts. Try again in {$lockSeconds} seconds."
-                : "Demasiados intentos. Probá de nuevo en {$lockSeconds} segundos.");
+                ? "Too many attempts. Try again in {$time}."
+                : "Demasiados intentos. Probá de nuevo en {$time}.");
         }
 
         $row = Database::fetch('SELECT * FROM ' . Database::ident($table) . ' WHERE LOWER(email) = ? LIMIT 1', [$email]);
@@ -74,19 +92,35 @@ class Auth
         $valid = password_verify($password, $hash !== '' ? $hash : $decoy) && $hash !== '';
 
         if ($row === null || !$valid || !empty($row['deleted_at'])) {
-            Cache::increment($throttleKey, $lockSeconds);
             Cache::increment($ipKey, $lockSeconds);
             return false;
         }
 
         Cache::delete($throttleKey);
+        Cache::delete($accountKey);
+        Cache::set($knownKey, 1, 2592000);
 
         if (password_needs_rehash($hash, PASSWORD_DEFAULT)) {
-            Database::update($table, ['password' => password_hash($password, PASSWORD_DEFAULT)], 'id = ?', [$row['id']]);
+            $row['password'] = password_hash($password, PASSWORD_DEFAULT);
+            Database::update($table, ['password' => $row['password']], 'id = ?', [$row['id']]);
         }
 
         self::login($row, $table);
         return true;
+    }
+
+    /** Mark of the password the session was opened with: when it changes, the other sessions of the user close. */
+    private static function passwordStamp(array $row): ?string
+    {
+        return empty($row['password']) ? null : substr(hash_hmac('sha256', 'session|' . $row['password'], Config::$APP_KEY), 0, 32);
+    }
+
+    /** Removes everything login() saved. */
+    private static function forgetSession(): void
+    {
+        foreach (['_auth_id', '_auth_user', '_auth_table', '_auth_checked', '_auth_pw'] as $key) {
+            Session::forget($key);
+        }
     }
 
     /** Seconds between checks that the signed-in user still exists (see user()). */
@@ -123,8 +157,10 @@ class Auth
      */
     public static function login(array $user, ?string $table = null): void
     {
+        $stamp = self::passwordStamp($user);
         $user = self::withoutSecrets($user);
         Session::regenerate();
+        Session::set('_auth_pw', $stamp);
         Session::set('_auth_id', $user['id'] ?? null);
         Session::set('_auth_user', $user);
         Session::set('_auth_table', $table);
@@ -147,9 +183,7 @@ class Auth
      */
     public static function logout(): void
     {
-        foreach (['_auth_id', '_auth_user', '_auth_table', '_auth_checked'] as $key) {
-            Session::forget($key);
-        }
+        self::forgetSession();
         Session::regenerate();
         Session::set('_session_changed', true);
         Response::header('X-Bluebird-Session', 'changed');
@@ -197,10 +231,10 @@ class Auth
             Logger::warning('Auth recheck skipped: ' . $e->getMessage());
             return $user; // a database hiccup must not sign everyone out
         }
-        if ($row === null || !empty($row['deleted_at'])) {
-            foreach (['_auth_id', '_auth_user', '_auth_table', '_auth_checked'] as $key) {
-                Session::forget($key);
-            }
+        $stamp = Session::get('_auth_pw');
+        $changed = is_string($stamp) && isset($row['password']) && !hash_equals($stamp, (string) self::passwordStamp($row));
+        if ($row === null || !empty($row['deleted_at']) || $changed) {
+            self::forgetSession();
             return null;
         }
         $user = array_merge($user, self::withoutSecrets($row));
@@ -257,6 +291,9 @@ class Auth
      */
     public static function refresh(array $fields): void
     {
+        if (isset($fields['password'])) {
+            Session::set('_auth_pw', self::passwordStamp($fields));
+        }
         $user = self::withoutSecrets(array_merge(self::user() ?? [], $fields));
         Session::set('_auth_user', $user);
         self::$user = $user;

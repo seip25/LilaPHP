@@ -75,7 +75,7 @@
   <tr><td><code>UI_FRAMEWORK</code></td><td>tailwind</td><td><code>tailwind</code> o <code>bootstrap</code> (5.3, sin Tailwind)</td></tr>
   <tr><td><code>UI_THEME</code></td><td>lila</td><td>Tailwind: <code>lila</code>, <code>shadcn</code>, <code>material</code>. Bootstrap: <code>material</code>, <code>bootstrap</code>. Se cambia con <code>php cli.php theme</code> (ver <a href="components.html#temas-clases">Temas</a>). Si falta pero hay <code>UI_ACCENT</code> (proyectos 2.4) se usa <code>shadcn</code></td></tr>
   <tr><td><code>UI_ACCENT</code></td><td>blue</td><td>Paleta del tema. lila: <code>blue</code>, <code>violet</code>, <code>teal</code>, <code>rose</code>, <code>graphite</code>. material: <code>indigo</code>, <code>soft</code>, <code>pastel</code>, <code>deep-purple</code>, <code>teal</code>. shadcn (solo botón primario): <code>black</code>, <code>blue</code>, <code>indigo</code>, <code>teal</code>, <code>pink</code>, <code>violet</code>, <code>orange</code></td></tr>
-  <tr><td><code>UI_ICONS</code></td><td>none</td><td><code>material</code>: Material Icons para <code>icon()</code>, <code>&lt;x-icon&gt;</code> y la opción <code>icon</code> de los botones. Se sirven desde <code>public/fonts/material-icons.woff2</code> si existe (offline) o desde Google Fonts</td></tr>
+  <tr><td><code>UI_ICONS</code></td><td>svg</td><td><code>svg</code>: íconos incluidos en el framework, dibujados en la página (sin internet ni fuentes). <code>material</code>: fuente Material Icons completa, desde <code>public/fonts/material-icons.woff2</code> si existe o desde Google Fonts. <code>none</code>: sin íconos. Ver <a href="components.html#iconos">Íconos</a></td></tr>
   <tr><td><code>UI_FONT_CDN</code></td><td>true</td><td><code>false</code>: no carga Inter (lila, shadcn), Roboto (material) ni Material Icons desde Google Fonts</td></tr>
   <tr><td><code>DATA_DIR</code></td><td>./storage</td><td>Carpeta escribible (base, caché, sesiones, logs)</td></tr>
   <tr><td><code>APP_KEY</code></td><td>—</td><td>Cifrado y JWT (<code>key:generate</code>)</td></tr>
@@ -83,10 +83,14 @@
   <tr><td><code>CORS_ALLOWED_ORIGINS</code></td><td>(vacío)</td><td>Orígenes permitidos; vacío = mismo origen</td></tr>
   <tr><td><code>TRUSTED_PROXIES</code></td><td>127.0.0.1,::1</td><td>Proxies que pueden enviar <code>X-Forwarded-*</code></td></tr>
   <tr><td><code>RATE_LIMIT</code>, <code>RATE_LIMIT_WINDOW</code></td><td>0, 60</td><td>Límite global por IP</td></tr>
+  <tr><td><code>LOGIN_ACCOUNT_LIMIT</code></td><td>20</td><td>Logins fallidos por cuenta en 15 minutos, sumando todas las IP (0 = sin límite). <a href="security.html#rate-limit">Más</a></td></tr>
   <tr><td><code>SESSION_LIFETIME</code>, <code>SESSION_NAME</code></td><td>7200, auto</td><td>Sesión</td></tr>
   <tr><td><code>DB_TYPE</code>, <code>DB_FILE</code>, <code>DB_HOST</code>...</td><td>sqlite</td><td>Ver <a href="database.html">Base de datos</a></td></tr>
-  <tr><td><code>CACHE_DRIVER</code></td><td>file</td><td><code>file</code>, <code>apcu</code>, <code>redis</code>, <code>memory</code></td></tr>
+  <tr><td><code>CACHE_DRIVER</code></td><td>auto</td><td><code>auto</code> (APCu si está instalado, si no archivos), <code>file</code>, <code>apcu</code>, <code>redis</code>, <code>memory</code></td></tr>
+  <tr><td><code>CACHE_PREFIX</code></td><td>app + id de la carpeta</td><td>Primera parte de las claves en APCu y Redis. Solo hace falta si dos servidores comparten el mismo Redis</td></tr>
   <tr><td><code>QUEUE_DRIVER</code></td><td>database</td><td><code>database</code>, <code>redis</code>, <code>sync</code></td></tr>
+  <tr><td><code>QUEUE_TIMEOUT</code></td><td>1800</td><td>Segundos tras los que se vuelve a tomar un trabajo que quedó a medias (worker caído)</td></tr>
+  <tr><td><code>WS_PORT</code>, <code>WS_HOST</code>, <code>WS_ORIGINS</code></td><td>8001, 127.0.0.1</td><td><a href="#websockets">WebSockets</a>. <code>WS_ORIGINS</code>: otros sitios que pueden conectarse</td></tr>
   <tr><td><code>REDIS_HOST</code>, <code>REDIS_PORT</code>, <code>REDIS_PASSWORD</code>, <code>REDIS_PREFIX</code></td><td>127.0.0.1</td><td>Solo si usás Redis</td></tr>
   <tr><td><code>LOG_ENABLED</code></td><td>true</td><td>Logs en <code>storage/logs</code></td></tr>
   <tr><td><code>AI_PROVIDER</code>, <code>AI_KEY</code>...</td><td>openai</td><td>Cliente de IA</td></tr>
@@ -105,7 +109,16 @@ Cache::get('clave', 'default');
 Cache::delete('clave');
 Cache::increment('visitas:hoy', 86400);
 </textarea></div>
-<p>Drivers: <code>file</code> (default, compartido entre procesos), <code>apcu</code> (RAM, si está la extensión), <code>redis</code>, <code>memory</code> (solo el proceso). Si un driver no está disponible cae a <code>file</code>. Con Redis cada app usa su propio prefijo.</p>
+<p>Por defecto (<code>CACHE_DRIVER=auto</code>) usa <strong>APCu</strong>: la memoria de PHP-FPM, sin instalar nada aparte. Si la extensión no está, usa archivos.</p>
+<table>
+  <tr><th>Driver</th><th>Cuándo</th></tr>
+  <tr><td><code>apcu</code></td><td>Un servidor (lo normal). Es el más rápido. Se vacía al reiniciar PHP-FPM</td></tr>
+  <tr><td><code>file</code></td><td>Sin APCu, o si la terminal o el worker guardan valores que lee la web: la CLI no ve la memoria de PHP-FPM</td></tr>
+  <tr><td><code>redis</code></td><td>Varios servidores, o mucha caché que tiene que sobrevivir a un reinicio</td></tr>
+  <tr><td><code>memory</code></td><td>Solo dura el proceso (pruebas)</td></tr>
+</table>
+<p>Para un valor puntual podés elegir otro driver: <code>Cache::set('informe', $datos, 3600, 'file')</code>.</p>
+<p><strong>Las claves nunca se cruzan entre proyectos.</strong> Siempre se guardan como <code>proyecto:prefijo:nombre</code>, por ejemplo <code>tienda-0026a2:cache:dolar</code>, y las de la cola como <code>tienda-0026a2:queue:…</code>. La primera parte sale del nombre de la app más un id de su carpeta, así que dos apps con el mismo nombre tampoco chocan. <code>cache:clear</code> borra solo lo de este proyecto y también vacía la caché de PHP-FPM aunque lo corras desde la terminal.</p>
 
 <h2 id="tareas">Tareas en segundo plano</h2>
 <div class="code" data-lang="php" data-title="app/jobs/enviar_bienvenida.php"><textarea>
@@ -119,7 +132,43 @@ return true;   // false = reintentar (hasta 3 veces)
 Core\Task::dispatch('enviar_bienvenida', ['user_id' => $id]);
 Core\Task::dispatch('recordatorio', ['id' => 5], delay: 3600);   // en una hora
 </textarea></div>
-<p>El worker: <code>php cli.php task:work</code> (como servicio lo instala <code>deploy:setup</code>). Con <code>QUEUE_DRIVER=database</code> la cola es una tabla <code>lila_jobs</code> en tu SQLite: no necesitás Redis.</p>
+<p>El worker: <code>php cli.php task:work</code> (como servicio lo instala <code>deploy:setup</code>). Con <code>QUEUE_DRIVER=database</code> la cola es una tabla <code>lila_jobs</code> en tu base: no necesitás Redis. Cada worker toma trabajos distintos; si uno se cae a mitad de un trabajo, otro lo retoma después de <code>QUEUE_TIMEOUT</code> segundos, así que un job tiene que poder repetirse sin duplicar su efecto.</p>
+
+<h2 id="websockets">WebSockets</h2>
+<p>Para avisos en vivo, chats o tableros. Usa <a href="https://www.workerman.net">Workerman</a>: es PHP, así que tu código de sockets usa los mismos modelos, sesión y <code>.env</code> que las páginas. Es un solo proceso de unos 20 MB y no necesita Redis.</p>
+<div class="code" data-lang="bash"><textarea>
+composer require workerman/workerman
+php cli.php ws:serve          # 127.0.0.1:8001 (WS_PORT)
+</textarea></div>
+<div class="code" data-lang="php" data-title="Desde cualquier página, ruta o job"><textarea>
+use Core\Ws;
+
+Ws::publish('pedido.listo', ['id' => 7], 'pedidos.7');   // solo a la sala pedidos.7
+Ws::publish('aviso', ['texto' => 'Volvemos en 5 min']);  // a todos
+</textarea></div>
+<div class="code" data-lang="php" data-title="En la página"><textarea>
+<div id="pedido" data-url="<?= e(Core\Ws::url()) ?>" data-token="<?= e(Core\Ws::token(['pedidos.7'])) ?>">Preparando…</div>
+<script nonce="<?= Core\Security::cspNonce() ?>">
+  const caja = document.getElementById('pedido');
+  const ws = new WebSocket(caja.dataset.url);   // en producción: wss://tudominio.com/ws
+  ws.onopen = () => {
+    ws.send(JSON.stringify({ action: 'auth', token: caja.dataset.token }));
+    ws.send(JSON.stringify({ action: 'join', room: 'pedidos.7' }));
+  };
+  ws.onmessage = (e) => {
+    const { event, data } = JSON.parse(e.data);
+    if (event === 'pedido.listo') caja.textContent = `Pedido ${data.id} listo`;
+  };
+  setInterval(() => ws.readyState === 1 && ws.send('{"action":"ping"}'), 30000);
+</script>
+</textarea></div>
+<ul>
+  <li><strong>Salas</strong>: las que empiezan con <code>public.</code> son abiertas; a cualquier otra solo entra quien tiene un <code>Ws::token()</code> que la nombra (<code>pedidos.*</code> vale para todas las de esa familia). El token dura 5 minutos y solo se usa al conectar.</li>
+  <li><strong>Reglas propias</strong>: <code>app/sockets/Handler.php</code> con <code>onJoin()</code>, <code>onMessage()</code>, <code>onEvent()</code>, <code>onConnect()</code> y <code>onClose()</code>.</li>
+  <li><strong>Seguridad</strong>: rechaza páginas de otros sitios, escucha solo en <code>127.0.0.1</code> y corta mensajes enormes o en ráfaga.</li>
+  <li><strong>Producción</strong>: <code>deploy</code> instala el servicio y lo publica en <code>wss://tudominio.com/ws</code>. Ver <a href="deploy.html#websockets">Deploy</a>.</li>
+</ul>
+<div class="callout"><strong>¿Go, Bun o un binario aparte?</strong><p>Solo tiene sentido con decenas de miles de conexiones a la vez. Hasta ahí Workerman alcanza y evita mantener un segundo lenguaje, con su propio despliegue y otra copia de tus reglas de acceso.</p></div>
 
 <h2 id="http">Cliente HTTP</h2>
 <div class="code" data-lang="php"><textarea>

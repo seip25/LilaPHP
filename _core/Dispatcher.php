@@ -289,7 +289,7 @@ class Dispatcher
                     'version' => $cfg['version'] ?? '0.1.0',
                     'dataDir' => Config::storage(),
                     'updateUrl' => $cfg['updateUrl'] ?? '',
-                ], 200, ['Cache-Control' => 'no-store']);
+                ] + (Desktop::trustedCall() ? Desktop::hostInfo() : []), 200, ['Cache-Control' => 'no-store']);
             }
             if ($path === '/_lila/desktop/check-update') {
                 Response::json(Desktop::checkUpdate() + ['pending' => Desktop::pendingUpdate()], 200, ['Cache-Control' => 'no-store']);
@@ -299,7 +299,7 @@ class Dispatcher
                 if (Request::getMethod() !== 'POST') {
                     Response::json(Desktop::checkUpdate() + ['pending' => Desktop::pendingUpdate()], 200, ['Cache-Control' => 'no-store']);
                 }
-                if (!Security::validateCsrfToken()) {
+                if (!Desktop::trustedCall() && !Security::validateCsrfToken()) {
                     Response::error('Invalid CSRF token', 419);
                 }
                 $result = Desktop::downloadUpdate();
@@ -311,12 +311,23 @@ class Dispatcher
                 if (Request::input('format') === 'html') {
                     Response::html($html, 200, ['Cache-Control' => 'no-store']);
                 }
+                if (Request::input('format') === 'page') {
+                    Response::html(Desktop::page((string) (Desktop::config()['name'] ?? Config::$APP_NAME), $html), 200, ['Cache-Control' => 'no-store']);
+                }
                 Response::json(['markdown' => $md, 'html' => $html], 200, ['Cache-Control' => 'no-store']);
             }
             if ($path === '/_lila/desktop/about') {
                 $cfg = Desktop::config();
                 $md = Desktop::aboutMarkdown();
                 $html = Desktop::renderMarkdown($md);
+                if (Request::input('format') === 'page') {
+                    $facts = [Config::$APP_LANG === 'en' ? 'Version' : (str_starts_with(Config::$APP_LANG, 'pt') ? 'Versão' : 'Versión') => $cfg['version'] ?? '0.1.0', 'PHP' => PHP_VERSION, 'LilaPHP' => LILAPHP_VERSION, (Config::$APP_LANG === 'en' ? 'Data' : (str_starts_with(Config::$APP_LANG, 'pt') ? 'Dados' : 'Datos')) => Config::storage()];
+                    $list = '';
+                    foreach ($facts as $label => $value) {
+                        $list .= '<dt>' . e($label) . '</dt><dd>' . e((string) $value) . '</dd>';
+                    }
+                    Response::html(Desktop::page((string) ($cfg['name'] ?? Config::$APP_NAME), $html . "<dl>{$list}</dl>"), 200, ['Cache-Control' => 'no-store']);
+                }
                 Response::json([
                     'name' => $cfg['name'] ?? Config::$APP_NAME,
                     'version' => $cfg['version'] ?? '0.1.0',
@@ -331,7 +342,7 @@ class Dispatcher
                     Response::header('Allow', 'POST');
                     Response::error('Method Not Allowed', 405);
                 }
-                if (!Security::validateCsrfToken()) {
+                if (!Desktop::trustedCall() && !Security::validateCsrfToken()) {
                     Response::error('Invalid CSRF token', 419);
                 }
                 $backupPath = Desktop::backupDatabase('manual');

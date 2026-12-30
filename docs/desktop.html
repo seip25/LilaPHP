@@ -27,36 +27,87 @@
 <p class="lead">La lógica que ya escribiste en PHP (<code>app/</code>) corre también como app de escritorio offline, con SQLite en la computadora del usuario. Sin duplicar lógica en JavaScript, sin Electron y —en el modo liviano por defecto— sin compilar Rust ni Go.</p>
 
 <h2 id="modo-liviano">Modo liviano v2 (Edge/Chrome --app + PHP local, sin Rust)</h2>
-<p>Mantiene la carpeta <code>desktop/</code> completamente separada de <code>app/</code>. Al abrir la app, <code>desktop/launcher.php</code> busca un puerto libre en <code>127.0.0.1</code> (con lock de instancia única <code>desktop.lock</code>), inicia PHP con <code>APP_MODE=desktop</code> y abre Edge o Chrome en modo ventana sin barra (<code>--app</code>) con perfil aislado.</p>
+<p>Mantiene la carpeta <code>desktop/</code> completamente separada de <code>app/</code>. En Windows genera <code>TuApp.exe</code>: una ventana propia con <a href="#menu-nativo">menú nativo</a> que arranca PHP oculto en un puerto libre de <code>127.0.0.1</code> con <code>APP_MODE=desktop</code> y lo cierra al salir. En macOS y Linux (o con <code>--edge</code>) abre Edge o Chrome en modo ventana sin barra (<code>--app</code>) con perfil aislado.</p>
 <div class="code" data-lang="bash" data-title="Terminal"><textarea>
 php cli.php desktop:init --auto-login --start=/dashboard
 php cli.php desktop:dev     # prueba en vivo contra desktop/database/desktop.sqlite
-php cli.php desktop:build   # empaqueta dist/desktop/ (+ installer.iss / latest.json con SHA-256)
+php cli.php desktop:build   # empaqueta dist/desktop/ (TuApp.exe, installer.iss y latest.json con SHA-256)
+php cli.php desktop:build --store   # además, el paquete .msix para la Microsoft Store
 php cli.php desktop:init    # en un proyecto existente: solo actualiza launcher.php y README.md
 </textarea></div>
 <div class="callout"><strong>¿Git Bash en Windows?</strong> MSYS convierte <code>--start=/dashboard</code> en <code>C:/Program Files/Git/dashboard</code>. <code>desktop:init</code> lo detecta y lo corrige, pero podés evitarlo con <code>--start=//dashboard</code>, <code>MSYS_NO_PATHCONV=1</code> o usando PowerShell. Sin terminal interactiva (CI, pipes) los comandos usan los valores por defecto sin preguntar.</div>
 
 <div class="code" data-lang="plaintext" data-title="Estructura generada en desktop/"><textarea>
 desktop/
-├── desktop.json     ← nombre, slug, versión, width/height, startUrl, autoLogin, updateUrl
+├── desktop.json     ← nombre, slug, versión, width/height, startUrl, autoLogin, updateUrl, menu, env, store
+├── icon.png         ← opcional, 512x512: ícono del programa y de la Store (sin él se dibuja la inicial)
 ├── .secrets         ← configuración aislada para escritorio (NUNCA copia el .env del servidor)
 ├── routes.php       ← qué rutas de app/ se ven en desktop (include/exclude con comodines *)
 ├── pages/           ← páginas EXCLUSIVAS del cliente de escritorio (prioridad sobre app/pages/)
 ├── routes/          ← endpoints EXCLUSIVOS del cliente de escritorio (prioridad sobre app/routes/)
 ├── database/        ← desktop.sqlite usado SOLO en desktop:dev (no pisa storage/ web)
 ├── seed.php         ← se ejecuta automáticamente una vez por base de datos (borrá la .sqlite para volver a sembrar)
-├── manual.md        ← manual integrado (JSON {markdown} en /_lila/desktop/manual)
-├── about.md         ← acerca de y versión (JSON en /_lila/desktop/about)
+├── manual.md        ← manual integrado: menú Ayuda → Manual (F1)
+├── about.md         ← menú Ayuda → Acerca de (la versión se agrega sola)
 ├── launcher.php     ← lanzador sin consola con puerto libre + --app + desktop.lock
-└── php/             ← PHP portable opcional (NTS x64) para PCs sin PHP instalado
+├── host/            ← ventana compilada y librerías WebView2 (se regenera, no se sube a git)
+└── php/             ← PHP que viaja con la app, para PCs sin PHP. Vacía: desktop:build ofrece copiar el tuyo
 </textarea></div>
 
+<h3 id="menu-nativo">Ventana y menú nativos de Windows</h3>
+<p><code>desktop:build</code> y <code>desktop:dev</code> compilan la ventana con el compilador de C# que ya trae Windows: no hace falta Visual Studio, Rust ni Node. Usa WebView2, el motor de Edge incluido en Windows 11. La primera vez pide permiso para bajar de nuget.org tres librerías de Microsoft y verifica su firma digital; con <code>--webview2=&lt;carpeta o .nupkg&gt;</code> usa una copia local. Si no se puede compilar, sigue funcionando la ventana de Edge, sin menú.</p>
+<p>El menú sale armado en el idioma de la app (<code>APP_LANG</code>):</p>
+<table>
+  <tr><th>Menú</th><th>Contenido</th></tr>
+  <tr><td>Archivo</td><td>Inicio, Imprimir (<kbd>Ctrl+P</kbd>), Preferencias, Crear copia de seguridad, Abrir carpeta de datos, Salir</td></tr>
+  <tr><td>Editar</td><td>Deshacer, Rehacer, Cortar, Copiar, Pegar, Seleccionar todo</td></tr>
+  <tr><td>Ir</td><td>Atrás, Adelante y las páginas que agregues</td></tr>
+  <tr><td>Ver</td><td>Recargar (<kbd>F5</kbd>), zoom, pantalla completa (<kbd>F11</kbd>), DevTools (<kbd>F12</kbd>, solo en desarrollo)</td></tr>
+  <tr><td>Ayuda</td><td>Manual (<kbd>F1</kbd>, de <code>manual.md</code>), Buscar actualizaciones, Acerca de (de <code>about.md</code>)</td></tr>
+</table>
+<div class="code" data-lang="json" data-title="desktop/desktop.json (parte del menú)"><textarea>
+"menu": {
+  "go": [
+    { "label": "Ventas", "route": "/ventas", "shortcut": "Ctrl+1" },
+    { "label": "Clientes", "route": "/clientes", "shortcut": "Ctrl+2" }
+  ],
+  "preferences": "/ajustes",
+  "hide": ["print"],
+  "extra": [
+    { "label": "Reportes", "items": [
+      { "label": "IVA del mes", "route": "/reportes/iva" },
+      "-",
+      { "label": "Sitio web", "url": "https://midominio.com" }
+    ]}
+  ]
+}
+</textarea></div>
 <ul>
-  <li><strong>Cero exposición de secretos (<code>desktop/.secrets</code>, nunca <code>.env</code>)</strong>: en <code>APP_MODE=desktop</code> el framework carga <code>DATA_DIR/.secrets</code> o <code>desktop/.secrets</code> en lugar de <code>.env</code>. Al empaquetar con <code>desktop:build</code>, <code>Desktop::buildSafeSecrets()</code> filtra claves de servidor web (<code>DB_PASSWORD</code>, <code>API_KEY</code>, <code>OPENAI_API_KEY</code>, <code>MAIL_PASSWORD</code>, etc.) y nunca incluye <code>.env</code> ni bases SQLite locales dentro de <code>dist/desktop/app/</code>. El <code>APP_KEY</code> de <code>desktop/.secrets</code> se conserva entre builds (si cambiara en cada versión, los datos cifrados con <code>Security::encrypt()</code>, los JWT y los códigos de recuperación 2FA ya guardados en la PC del usuario dejarían de funcionar tras actualizar). Tampoco se empaquetan archivos de desarrollo (<code>.agents/</code>, <code>tests/</code>, <code>AGENTS.md</code>, <code>.env_example</code>, <code>.gitignore</code>).</li>
+  <li>Un ítem tiene <code>route</code> (página de la app), <code>url</code> (se abre en el navegador) o <code>action</code>. Las rutas excluidas en <code>routes.php</code> no aparecen.</li>
+  <li><code>hide</code> saca ítems por su acción: <code>home</code>, <code>print</code>, <code>backup</code>, <code>data</code>, <code>reload</code>, <code>zoomIn</code>, <code>zoomOut</code>, <code>zoomReset</code>, <code>fullscreen</code>, <code>manual</code>, <code>update</code>, <code>about</code>…</li>
+  <li>Recuerda tamaño y posición, abre una sola vez (la segunda trae la ventana al frente) y manda los enlaces a otros sitios al navegador.</li>
+</ul>
+
+<h3 id="microsoft-store">Publicar en la Microsoft Store</h3>
+<ol>
+  <li>Creá la app en <a href="https://partner.microsoft.com/dashboard">Partner Center</a> y reservá el nombre. En <em>Identidad del producto</em> están los tres datos que pide el comando.</li>
+  <li>Poné <code>"version": "1.0.0"</code> en <code>desktop.json</code> (la Store no acepta versiones que empiezan con 0) y, si tenés, <code>desktop/icon.png</code>.</li>
+  <li>Generá el paquete en Windows:
+<div class="code" data-lang="bash"><textarea>
+php cli.php desktop:build --store
+</textarea></div></li>
+  <li>Subí <code>dist/desktop/&lt;slug&gt;-&lt;versión&gt;.msix</code> en <em>Paquetes</em>. La Store lo firma: no hace falta comprar un certificado.</li>
+</ol>
+<p>Hace falta <code>makeappx</code>, del SDK de Windows (<code>winget install Microsoft.WindowsSDK.10.0.26100</code>). Los datos quedan guardados en <code>desktop.json</code>; en CI se pasan con <code>--store-identity=</code>, <code>--store-publisher=</code> y <code>--store-publisher-name=</code>. El paquete incluye PHP, usa el permiso <code>runFullTrust</code> (Partner Center pide una frase que lo explique: la app corre un servidor PHP local) y no busca actualizaciones propias: las entrega la Store y el menú abre su página.</p>
+<div class="callout"><strong>Un <code>.msix</code> sin firmar no se instala con doble clic</strong><p>Para probarlo antes de subirlo activá el <em>Modo de programador</em> de Windows y registrá la carpeta: <code>Add-AppxPackage -Register dist\desktop\msix\AppxManifest.xml</code>.</p></div>
+
+<h3 id="actualizaciones">Lo que trae</h3>
+<ul>
+  <li><strong>Cero exposición de secretos (<code>desktop/.secrets</code>, nunca <code>.env</code>)</strong>: en <code>APP_MODE=desktop</code> el framework carga <code>DATA_DIR/.secrets</code> o <code>desktop/.secrets</code> en lugar de <code>.env</code>. Del <code>.env</code> web solo pasan variables conocidas del framework (nombre, idioma, zona horaria, tema, límites). Todo lo demás queda afuera aunque su nombre no parezca secreto, y el comando te lo lista; si tu app necesita alguna, agregá su nombre en <code>"env": ["MI_*"]</code> de <code>desktop.json</code>. Lo que escribas a mano en <code>desktop/.secrets</code> se respeta. Tampoco se copian <code>.env*</code>, <code>*.pem</code>, <code>*.key</code>, <code>*.pfx</code>, <code>auth.json</code>, <code>.npmrc</code>, logs ni bases locales. Al final <code>desktop:build</code> busca los valores secretos de tu <code>.env</code> dentro de los archivos empaquetados: si encuentra uno, borra el paquete y te dice en qué archivo está. El <code>APP_KEY</code> de <code>desktop/.secrets</code> se conserva entre builds (si cambiara en cada versión, los datos cifrados con <code>Security::encrypt()</code>, los JWT y los códigos de recuperación 2FA ya guardados en la PC del usuario dejarían de funcionar tras actualizar). Tampoco se empaquetan archivos de desarrollo (<code>.agents/</code>, <code>tests/</code>, <code>AGENTS.md</code>, <code>.env_example</code>, <code>.gitignore</code>).</li>
   <li><strong>Separación e importación selectiva de rutas</strong>: en <code>desktop/routes.php</code> definís <code>'include' =&gt; ['*']</code> y <code>'exclude' =&gt; ['login', 'register', 'admin/*']</code> (las rutas excluidas responden 404). <code>desktop:init</code> ya excluye <code>admin</code>/<code>admin/*</code> si existe el panel, y con auto-login también <code>login</code>, <code>register</code>, <code>forgot</code>, <code>reset</code> y <code>logout</code>. Para ocultar los links del menú usá <code>route_enabled('/admin')</code> (en la web siempre devuelve <code>true</code>). Además podés usar <code>page(['desktop' =&gt; false])</code> o <code>page(['desktop' =&gt; 'only'])</code> en cada archivo, poner overrides en <code>desktop/pages/</code> y compartir vistas web con <code>desktop_include('app/pages/...')</code>.</li>
   <li><strong>Bases de datos separadas + <code>desktop/seed.php</code></strong>: <code>desktop:dev</code> usa <code>desktop/database/desktop.sqlite</code> y <code>desktop/.data/</code> para no ensuciar tu base web. En builds instalados (Windows) los datos viven en <code>%APPDATA%\&lt;slug&gt;</code>; <code>installer.iss</code> instala en <code>{localappdata}\Programs\&lt;slug&gt;</code> y nunca toca <code>%APPDATA%</code>. Si creás <code>desktop/seed.php</code>, <code>Desktop::autoSeedOnce()</code> lo ejecuta una sola vez por base, dentro de una transacción, y guarda la marca en la tabla <code>lila_desktop_meta</code> de esa misma base: para volver a sembrar en desarrollo, borrá <code>desktop/database/desktop.sqlite</code>. Usá tus modelos (<code>(new Nota([...]))-&gt;save()</code>) para que <code>created_at</code> quede en la zona horaria de <code>APP_TIMEZONE</code>.</li>
   <li><strong>Auto-login, backups e Inno Setup automático</strong>: si <code>autoLogin: true</code>, <code>Core\Desktop::autoAuth()</code> inicia sesión solo en loopback. Al subir <code>version</code> en <code>desktop.json</code>, <code>Desktop::backupBeforeMigration()</code> corre <code>VACUUM INTO</code> antes de migrar (queda en <code>backups/pre-update-vX-to-vY-*.sqlite</code>). <code>desktop.json</code> puede tener BOM UTF-8 (PowerShell 5.1 lo agrega); si no es JSON válido el launcher se niega a arrancar en vez de usar otra carpeta de datos. Si tenés Inno Setup 6 instalado (<code>ISCC.exe</code>), <code>desktop:build</code> puede compilar el <code>.exe</code> (con <code>AppId</code> estable para que actualice la misma instalación).</li>
-  <li><strong>Actualizaciones en vivo</strong>: <code>desktop:build [--notes="..."]</code> genera siempre <code>dist/desktop/&lt;slug&gt;-&lt;versión&gt;.zip</code> (solo <code>app/</code>) y <code>latest.json</code> (<code>version</code>, <code>url</code> del paquete junto a <code>updateUrl</code>, <code>sha256</code>, <code>notes</code>); si compila el <code>.exe</code>, el manifest apunta al instalador. Subí ambos a la carpeta de <code>updateUrl</code>. En la app, <code>POST /_lila/desktop/update</code> (con CSRF) o <code>Desktop::downloadUpdate()</code> descarga el paquete (solo HTTPS, o HTTP a loopback para pruebas), verifica el SHA-256 y lo deja en <code>DATA_DIR/updates/pending.json</code>. Al cerrar la ventana el launcher lo aplica: el <code>.exe</code> corre en modo silencioso y reabre la app; el <code>.zip</code> lo aplica un updater copiado a <code>DATA_DIR/updates/</code> (en Windows PHP no puede renombrar la carpeta del script que está ejecutando), que reemplaza <code>app/</code> de forma atómica, conserva la versión anterior si algo falla (hasta 3 intentos, ver <code>logs/desktop-update.log</code>) y reabre la app. Al arrancar la versión nueva se hace el backup <code>pre-update-*</code> y la migración aditiva.</li>
+  <li><strong>Actualizaciones en vivo</strong>: <code>desktop:build [--notes="..."]</code> genera siempre <code>dist/desktop/&lt;slug&gt;-&lt;versión&gt;.zip</code> (solo <code>app/</code>) y <code>latest.json</code> (<code>version</code>, <code>url</code> del paquete junto a <code>updateUrl</code>, <code>sha256</code>, <code>notes</code>); si compila el <code>.exe</code>, el manifest apunta al instalador. Subí ambos a la carpeta de <code>updateUrl</code> (acepta la carpeta o la dirección de <code>latest.json</code>). La ventana nativa busca sola al abrir (<code>"autoCheck": false</code> para que no lo haga) y desde <em>Ayuda → Buscar actualizaciones</em>. El <code>.zip</code> reemplaza <code>app/</code>; si cambiaste la versión de PHP, el ícono o el nombre, publicá el instalador <code>.exe</code>. En la app, <code>POST /_lila/desktop/update</code> (con CSRF) o <code>Desktop::downloadUpdate()</code> descarga el paquete (solo HTTPS, o HTTP a loopback para pruebas), verifica el SHA-256 y lo deja en <code>DATA_DIR/updates/pending.json</code>. Al cerrar la ventana el launcher lo aplica: el <code>.exe</code> corre en modo silencioso y reabre la app; el <code>.zip</code> lo aplica un updater copiado a <code>DATA_DIR/updates/</code> (en Windows PHP no puede renombrar la carpeta del script que está ejecutando), que reemplaza <code>app/</code> de forma atómica, conserva la versión anterior si algo falla (hasta 3 intentos, ver <code>logs/desktop-update.log</code>) y reabre la app. Al arrancar la versión nueva se hace el backup <code>pre-update-*</code> y la migración aditiva.</li>
   <li><strong>React + Vite en Desktop</strong>: si tu app usa <code>&lt;x-react&gt;</code>, corré <code>npm run build</code> antes de empaquetar; <code>desktop:build</code> excluye <code>public/hot</code> automáticamente de <code>dist/desktop/app/</code> para que la app instalada cargue siempre los bundles compilados de <code>public/build/</code> offline.</li>
 </ul>
 
@@ -69,6 +120,8 @@ if (Desktop::isLoopback()) {
     Desktop::setPreference('ultima_carpeta', $carpeta);
 }
 
+Desktop::menu();                       // menú nativo ya traducido, sin las rutas excluidas
+Desktop::fromStore();                  // true si se instaló desde la Microsoft Store
 $update = Desktop::checkUpdate();      // consulta updateUrl (latest.json): available, latest, notes
 $result = Desktop::downloadUpdate();   // descarga + SHA-256 → status: ready | up_to_date | error (reason)
 $pendiente = Desktop::pendingUpdate(); // versión descargada que se instala al cerrar la ventana
@@ -77,8 +130,8 @@ desktop_include('app/pages/panel/reportes.php', ['soloResumen' => true]);
 
 // Endpoints loopback internos (403 si no vienen de 127.0.0.1 / ::1):
 // GET  /_lila/desktop/info         GET  /_lila/desktop/check-update
-// GET|POST /_lila/desktop/update   POST /_lila/desktop/backup   (POST con CSRF)
-// GET  /_lila/desktop/manual       GET  /_lila/desktop/about
+// GET|POST /_lila/desktop/update   POST /_lila/desktop/backup   (POST con CSRF o el header X-Desktop-Token)
+// GET  /_lila/desktop/manual       GET  /_lila/desktop/about    (?format=html fragmento, ?format=page página completa)
 </textarea></div>
 
 <h2 id="tauri">Modo Tauri v2 (opcional, --mode=tauri)</h2>
@@ -172,7 +225,7 @@ cargo tauri dev        # o: cargo tauri build  (.deb / .AppImage en Linux, .dmg 
 <p>Un servidor en <code>127.0.0.1</code> es accesible por cualquier programa de la máquina y, vía DNS rebinding, por sitios web. Por eso, en <code>APP_MODE=desktop</code>:</p>
 <ul>
   <li>El puerto es aleatorio en cada arranque.</li>
-  <li>Tauri genera un <code>DESKTOP_TOKEN</code> aleatorio de 256 bits y abre la ventana en <code>/?_desktop_token=...</code>. El servidor lo convierte en una cookie <code>HttpOnly; SameSite=Strict</code> y redirige.</li>
+  <li>La ventana usa un <code>DESKTOP_TOKEN</code> aleatorio de 256 bits y abre la app en <code>/?_desktop_token=...</code>. El servidor lo convierte en una cookie <code>HttpOnly; SameSite=Strict</code> y redirige.</li>
   <li>Toda request sin esa cookie (o el header <code>X-Desktop-Token</code>) recibe <code>401</code>.</li>
   <li>Toda request con un <code>Host</code> que no sea <code>127.0.0.1</code>/<code>localhost</code> recibe <code>403</code>.</li>
   <li>CSRF y el resto de protecciones siguen activas.</li>
@@ -212,6 +265,7 @@ DATA_DIR=./datos ./build/mi-app php-server --root public/ --listen 127.0.0.1:800
 <h2 id="alternativas">Alternativas</h2>
 <table>
   <tr><th>Opción</th><th>Cuándo</th></tr>
+  <tr><td>Ventana nativa (por defecto)</td><td>Windows: menú nativo, instalador y Microsoft Store sin instalar Rust</td></tr>
   <tr><td>Tauri + PHP (portable o estático)</td><td>Instalador liviano, misma lógica PHP, offline</td></tr>
   <tr><td>Electron + PHP sidecar</td><td>Si ya tenés tooling de Electron (pesa ~100 MB más)</td></tr>
   <tr><td>Boson PHP</td><td>Escritorio 100% PHP sin Rust; proyecto joven, probalo antes de un producto comercial</td></tr>

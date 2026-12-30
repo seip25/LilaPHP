@@ -1,13 +1,13 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Cli;
 
 use Core\Ws;
 
 /**
- * CLI WebSocket Server Command (`php cli.php ws:serve` or `ws:start`).
- *
- * Boots the Workerman WebSocket server listening on port 8001 connected to Redis Pub/Sub.
+ * `php cli.php ws:serve [port]`: WebSocket server of the app (Core\Ws).
  *
  * @link https://seip25.github.io/LilaPHP/cli.html#segundo-plano
  */
@@ -28,11 +28,9 @@ class WsServe extends Command
      */
     public function run(array $args): int
     {
-        $port = isset($args[0]) && is_numeric($args[0]) ? (int) $args[0] : 8001;
-
-        $this->banner("LilaPHP Real-Time WebSocket Engine (Workerman)");
-        $this->info("Starting WebSocket server on port {$port}...");
-
+        $port = isset($args[0]) && is_numeric($args[0]) ? (int) $args[0] : Ws::port();
+        $this->banner('ws:serve');
+        $this->info($this->t("WebSocket en 127.0.0.1:{$port} (Ctrl+C para cortar)", "WebSocket on 127.0.0.1:{$port} (Ctrl+C to stop)"));
         Ws::serve($port);
         return 0;
     }

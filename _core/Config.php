@@ -52,8 +52,8 @@ class Config
         // Only the primary button changes; everything else stays zinc.
         'shadcn' => ['black', 'blue', 'indigo', 'teal', 'pink', 'violet', 'orange'],
     ];
-    /** Icon font (`UI_ICONS` in .env): `material` (Google Material Icons, used by icon() / <x-icon>) or `none`. */
-    public static string $UI_ICONS = 'none';
+    /** Icons of icon() / <x-icon> (`UI_ICONS` in .env): `svg` (included, no internet), `material` (Google font) or `none`. */
+    public static string $UI_ICONS = 'svg';
     /** @deprecated 2.5: shadcn accents, use UI_THEME_ACCENTS. */
     public const UI_ACCENTS = ['black', 'blue', 'indigo', 'teal', 'pink', 'violet', 'orange'];
     public static string $HOST = '127.0.0.1';
@@ -70,7 +70,7 @@ class Config
     public static string $REDIS_HOST = '127.0.0.1';
     public static int $REDIS_PORT = 6379;
     public static string $REDIS_PASSWORD = '';
-    public static string $CACHE_DRIVER = 'file';
+    public static string $CACHE_DRIVER = 'auto';
     public static string $QUEUE_DRIVER = 'database';
 
     public static string $APP_KEY = '';
@@ -145,7 +145,7 @@ class Config
                 $vars[$key] = self::castValue($real);
             }
         }
-        foreach (['APP_MODE', 'UI_FRAMEWORK', 'UI_THEME', 'UI_ACCENT', 'UI_ICONS', 'DATA_DIR', 'PORT', 'HOST', 'APP_ENV', 'APP_DEBUG', 'DESKTOP_TOKEN', 'DB_FILE', 'APP_URL'] as $key) {
+        foreach (['APP_MODE', 'UI_FRAMEWORK', 'UI_THEME', 'UI_ACCENT', 'UI_ICONS', 'DATA_DIR', 'PORT', 'HOST', 'WS_PORT', 'APP_ENV', 'APP_DEBUG', 'DESKTOP_TOKEN', 'DB_FILE', 'APP_URL'] as $key) {
             $real = getenv($key);
             if ($real !== false && $real !== '' && !array_key_exists($key, $vars)) {
                 $vars[$key] = self::castValue($real);
@@ -215,6 +215,31 @@ class Config
     public static function storage(string $path = ''): string
     {
         return rtrim(self::$DIR_STORAGE . '/' . ltrim($path, '/'), '/');
+    }
+
+    /**
+     * Name that separates this app from the others on the same server: `tienda-a1b2c3`. First part of every key in APCu
+     * and Redis (`tienda-a1b2c3:cache:clientes`) and base of the session cookie. It comes from the service or app name
+     * plus the data folder, so it stays the same in every release. CACHE_PREFIX replaces it.
+     *
+     * @return string
+     *
+     * @example
+     * ```php
+     * $key = Config::projectKey() . ':cache:clientes';
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/reference.html#cache
+     */
+    public static function projectKey(): string
+    {
+        $slug = static fn (string $v): string => trim((string) preg_replace('/[^a-z0-9_.-]+/', '-', strtolower($v)), '-');
+        $custom = $slug((string) self::get('CACHE_PREFIX', ''));
+        if ($custom !== '') {
+            return $custom;
+        }
+        $name = $slug((string) self::get('SERVICE_NAME', '')) ?: ($slug(self::$APP_NAME) ?: 'app');
+        return $name . '-' . substr(md5(str_replace('\\', '/', realpath(self::$DIR_STORAGE) ?: self::$DIR_STORAGE)), 0, 6);
     }
 
     /**
@@ -363,7 +388,8 @@ class Config
         self::$APP_LANG = $str('APP_LANG', $str('LANG_DEFAULT', 'es'));
         self::$APP_MODE = strtolower($str('APP_MODE', 'web'));
         [self::$UI_FRAMEWORK, self::$UI_THEME, self::$UI_ACCENT] = self::resolveTheme($str('UI_THEME'), $str('UI_ACCENT'), $str('UI_FRAMEWORK'));
-        self::$UI_ICONS = strtolower(trim($str('UI_ICONS', 'none'))) === 'material' ? 'material' : 'none';
+        $icons = strtolower(trim($str('UI_ICONS', 'svg')));
+        self::$UI_ICONS = in_array($icons, ['material', 'none'], true) ? $icons : 'svg';
         self::$HOST = $str('HOST', '127.0.0.1');
         self::$PORT = (int) ($e['PORT'] ?? $e['HTTP_PORT'] ?? 8000);
 
@@ -382,7 +408,7 @@ class Config
         self::$REDIS_HOST = $str('REDIS_HOST', '127.0.0.1');
         self::$REDIS_PORT = (int) ($e['REDIS_PORT'] ?? 6379);
         self::$REDIS_PASSWORD = $str('REDIS_PASSWORD');
-        self::$CACHE_DRIVER = strtolower($str('CACHE_DRIVER', 'file'));
+        self::$CACHE_DRIVER = strtolower($str('CACHE_DRIVER', 'auto'));
         self::$QUEUE_DRIVER = strtolower($str('QUEUE_DRIVER', 'database'));
 
         self::$APP_KEY = $str('APP_KEY');

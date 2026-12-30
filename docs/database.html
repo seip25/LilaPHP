@@ -159,7 +159,7 @@ if (!DB::exists('users', 'email = ?', ['admin@miapp.com'])) {
 <div class="code" data-lang="bash"><textarea>
 php cli.php db:backup --keep=14       # storage/backups/app-20261116-033000.sqlite
 </textarea></div>
-<p>En SQLite usa <code>VACUUM INTO</code>: copia consistente sin detener la app. En MySQL usa <code>mysqldump --single-transaction</code> comprimido. <code>deploy:setup</code> puede instalar un timer diario. Copiá los backups fuera del servidor (rsync, rclone a S3/Drive).</p>
+<p>En SQLite usa <code>VACUUM INTO</code>: copia consistente sin detener la app. En MySQL usa <code>mysqldump --single-transaction</code> y en PostgreSQL <code>pg_dump</code>, comprimidos en <code>.sql.gz</code>; se restauran descomprimiendo con <code>gunzip</code> y cargando el archivo con <code>mysql</code> o <code>psql</code>. <code>deploy:setup</code> puede instalar un timer diario. Copiá los backups fuera del servidor (rsync, rclone a S3/Drive).</p>
 
 <h2 id="tablequery">Filtros, orden y paginación: TableQuery</h2>
 <p><code>Core\TableQuery</code> lee <code>?q=</code>, <code>?sort=</code>, <code>?dir=</code>, <code>?page=</code>, <code>?per_page=</code> y filtros personalizados desde la URL aplicando listas blancas estrictas (sin riesgo de SQL injection):</p>

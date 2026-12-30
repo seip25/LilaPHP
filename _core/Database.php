@@ -131,7 +131,8 @@ class Database
             }
 
             if ($this->driver === 'pgsql') {
-                $dsn = "pgsql:host={$this->host};port={$this->port};dbname={$this->dbName};";
+                $name = $this->dbName !== '' ? $this->dbName : 'postgres'; // the one that always exists
+                $dsn = "pgsql:host={$this->host};port={$this->port};dbname={$name}";
                 return new PDO($dsn, $this->dbUser, $this->dbPassword, $options);
             }
 
@@ -308,7 +309,9 @@ class Database
                     default => 'TEXT'
                 };
 
-                $nullPart = ($def['nullable'] ?? true) ? 'NULL' : 'NOT NULL';
+                // A primary key can never be NULL: MySQL and PostgreSQL reject the table otherwise.
+                $isKey = !empty($def['primaryKey']) || !empty($def['autoIncrement']);
+                $nullPart = !$isKey && ($def['nullable'] ?? true) ? 'NULL' : 'NOT NULL';
                 $defaultPart = '';
                 if (array_key_exists('default', $def)) {
                     if ($def['default'] === 'CURRENT_TIMESTAMP') {
@@ -319,7 +322,9 @@ class Database
                         $defaultPart = 'DEFAULT ' . ($def['default'] ? 'TRUE' : 'FALSE');
                     } else {
                         $value = is_bool($def['default']) ? (string) (int) $def['default'] : (string) $def['default'];
-                        $defaultPart = 'DEFAULT ' . ($this->db?->quote($value) ?: "'" . str_replace("'", "''", $value) . "'");
+                        $quoted = $this->db?->quote($value) ?: "'" . str_replace("'", "''", $value) . "'";
+                        // MySQL only takes a default for TEXT and JSON written as an expression.
+                        $defaultPart = 'DEFAULT ' . ($this->driver === 'mysql' && in_array($sqlType, ['TEXT', 'JSON'], true) ? "({$quoted})" : $quoted);
                     }
                 }
 

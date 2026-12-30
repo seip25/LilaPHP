@@ -114,14 +114,14 @@ $clientes = DB::fetchAll('SELECT id, nombre, email FROM clientes ORDER BY id DES
           <a class="card" href="deploy.html">
             <div class="ico">🚀</div>
             <h3>Deploy remoto a VPS</h3>
-            <p><code>php cli.php deploy</code>: <strong>PHP-FPM</strong> (o FrankenPHP), Nginx y Certbot por SSH, con
+            <p><code>php cli.php deploy</code>: <strong>PHP-FPM</strong>, Nginx, MySQL o PostgreSQL y Certbot por SSH, con
               backup y vuelta atrás automática si la versión nueva falla.</p>
           </a>
           <a class="card" href="desktop.html">
             <div class="ico">🖥️</div>
             <h3>Escritorio sin Rust/Go</h3>
-            <p>El mismo <code>app/</code> corre offline en ventana Edge/Chrome <code>--app</code> con datos en
-              <code>%APPDATA%</code>.</p>
+            <p>El mismo <code>app/</code> corre offline en un <code>.exe</code> con menú nativo de Windows,
+              actualizaciones y paquete para la Microsoft Store.</p>
           </a>
         </div>
 
@@ -201,7 +201,7 @@ mi-app/
         <h2 id="como-encaja">Cómo encaja todo</h2>
         <ol class="steps">
           <li><strong>Request</strong> → <code>public/index.php</code> → <code>Core\App</code>. Funciona igual con
-            <code>php -S</code>, php-fpm, FrankenPHP y FrankenPHP en worker mode.</li>
+            PHP-FPM, <code>php -S</code>, Apache y FrankenPHP (opcional, con worker mode).</li>
           <li><strong>Router de archivos</strong>: primero busca en <code>app/pages</code>, después en
             <code>app/routes</code>. Coincidencias exactas ganan a <code>[param]</code>.</li>
           <li><strong>La página</strong> declara metadatos con <code>page()</code>, acciones con <code>action()</code> e
@@ -240,7 +240,11 @@ mi-app/
           </tr>
           <tr>
             <td><code>php cli.php deploy</code> · <code>deploy:rollback</code></td>
-            <td>Publica en tu VPS por SSH (PHP-FPM o FrankenPHP)</td>
+            <td>Publica en tu VPS por SSH (PHP-FPM + Nginx + HTTPS)</td>
+          </tr>
+          <tr>
+            <td><code>php cli.php server:setup</code></td>
+            <td>Prepara un servidor nuevo: PHP-FPM, extensiones, Nginx, MySQL, PostgreSQL, Redis</td>
           </tr>
           <tr>
             <td><code>php cli.php desktop:init</code> · <code>desktop:dev</code></td>

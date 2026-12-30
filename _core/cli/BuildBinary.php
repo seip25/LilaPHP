@@ -43,7 +43,7 @@ class BuildBinary extends Command
         $project = Config::$DIR_PROJECT;
         $build = $project . '/build';
         $app = $build . '/app';
-        $name = $this->slug(Config::$APP_NAME);
+        $name = $this->slug(Config::$APP_NAME, 'app');
 
         $this->banner('build:binary');
         $this->prepareApp();
@@ -179,16 +179,5 @@ DOCKER);
                 copy($item->getPathname(), $target);
             }
         }
-    }
-
-    /**
-     * Name for files: lower case letters, numbers and dashes.
-     *
-     * @param string $value
-     * @return string
-     */
-    private function slug(string $value): string
-    {
-        return strtolower(trim((string) preg_replace('/[^a-z0-9]+/i', '-', $value), '-')) ?: 'app';
     }
 }

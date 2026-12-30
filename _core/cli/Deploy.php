@@ -176,15 +176,30 @@ class Deploy extends Command
         $threads = $isFpm
             ? max(1, (int) $this->ask($this->t('Procesos PHP-FPM máximos (según la RAM)', 'Max PHP-FPM children (from RAM)'), (string) $children))
             : max(1, (int) $this->ask($this->t('Hilos/workers PHP (más = más RAM)', 'PHP threads/workers (more = more RAM)'), '2'));
+        $pool = ['pm' => 'ondemand', 'memory_mb' => 128, 'upload_mb' => 25];
+        if ($isFpm && $this->confirm($this->t('¿Configurar en detalle PHP-FPM para este proyecto? (tipo de procesos, memoria, subidas)', 'Configure PHP-FPM for this project in detail? (process manager, memory, uploads)'), false)) {
+            $pool['pm'] = $this->choice($this->t('Procesos PHP-FPM de esta app', 'PHP-FPM processes of this app'), [
+                'ondemand' => $this->t('ondemand: ~0 MB en reposo (VPS chica o varias apps)', 'ondemand: ~0 MB while idle (small VPS or several apps)'),
+                'dynamic' => $this->t('dynamic: siempre hay algunos listos (tráfico constante)', 'dynamic: some are always ready (steady traffic)'),
+                'static' => $this->t('static: cantidad fija (servidor solo para esta app)', 'static: fixed number (server dedicated to this app)'),
+            ], 'ondemand');
+            $pool['memory_mb'] = (int) $this->ask($this->t('Memoria máxima por petición en MB (memory_limit)', 'Max memory per request in MB (memory_limit)'), '128');
+            $pool['upload_mb'] = (int) $this->ask($this->t('Tamaño máximo de subida (MB)', 'Max upload size (MB)'), '25');
+        }
         $workerMode = $runtime === 'frankenphp' && $this->confirm($this->t('¿Activar worker mode de FrankenPHP? (más rápido, experimental)', 'Enable FrankenPHP worker mode? (faster, experimental)'), false);
 
         $installNginx = $this->confirm($this->t('¿Instalar el sitio en Nginx?', 'Install the Nginx site?'));
-        $certbot = $installNginx && $this->confirm($this->t('¿Pedir certificado HTTPS gratis con Certbot (Let\'s Encrypt)?', 'Request a free HTTPS certificate with Certbot (Let\'s Encrypt)?'));
+        $certbot = $installNginx && !$this->hasFlag($args, 'no-certbot') && $this->confirm($this->t('¿Pedir certificado HTTPS gratis con Certbot (Let\'s Encrypt)?', 'Request a free HTTPS certificate with Certbot (Let\'s Encrypt)?'));
         $email = $certbot ? $this->ask($this->t('Email para avisos de Let\'s Encrypt', 'E-mail for Let\'s Encrypt notices'), "admin@{$domain}") : '';
         $env['APP_URL'] = ($certbot ? 'https://' : 'http://') . $domain;
 
         $hasJobs = (glob(Config::$DIR_APP . '/jobs/*.php') ?: []) !== [];
         $queueWorker = $this->confirm($this->t('¿Instalar el worker de tareas en segundo plano (task:work)?', 'Install the background job worker (task:work)?'), $hasJobs);
+        $wsPort = 0;
+        if (is_dir($project . '/vendor/workerman/workerman') && $this->confirm($this->t('¿Publicar el servidor WebSocket (ws:serve) en /ws?', 'Publish the WebSocket server (ws:serve) at /ws?'))) {
+            $wsPort = $this->freeWsPort((int) Config::get('WS_PORT', 0), $service);
+            $env['WS_PORT'] = (string) $wsPort;
+        }
         $backups = $this->confirm($this->t('¿Backup diario de la base de datos (14 copias)?', 'Daily database backup (keep 14)?'), Config::$DB_TYPE === 'sqlite');
         $buildCss = $this->confirm($this->t('¿Compilar Tailwind (CSS de producción en vez de tailwind.js)?', 'Compile Tailwind (production CSS instead of tailwind.js)?'), is_file($project . '/bin/tailwindcss'));
 
@@ -200,11 +215,11 @@ class Deploy extends Command
         $this->line("  • {$this->t('Dominio', 'Domain')}   {$names}");
         $this->line("  • URL       {$env['APP_URL']}");
         $this->line($isFpm
-            ? "  • Service   PHP-FPM {$this->fpmVersion()} · pool {$service} (max_children={$threads})"
+            ? "  • Service   PHP-FPM {$this->fpmVersion()} · pool {$service} (pm={$pool['pm']}, max_children={$threads}, {$pool['memory_mb']} MB)"
             : "  • Service   {$service}.service ({$runtime}" . ($workerMode ? ' worker' : '') . ", {$threads} threads, 127.0.0.1:{$port})");
         $this->line("  • {$this->t('Usuario', 'User')}   {$user}");
         $this->line('  • Nginx     ' . ($installNginx ? $this->t('sí', 'yes') : 'no') . ' · HTTPS ' . ($certbot ? $this->t('sí', 'yes') : 'no'));
-        $this->line('  • Worker    ' . ($queueWorker ? "{$service}-worker.service" : 'no') . ' · Backup ' . ($backups ? "{$service}-backup.timer" : 'no'));
+        $this->line('  • Worker    ' . ($queueWorker ? "{$service}-worker.service" : 'no') . ' · WebSocket ' . ($wsPort > 0 ? "127.0.0.1:{$wsPort}" : 'no') . ' · Backup ' . ($backups ? "{$service}-backup.timer" : 'no'));
         $this->line("  • {$this->t('Archivos', 'Files')}  deploy/");
         $this->line();
 
@@ -235,18 +250,21 @@ class Deploy extends Command
             $files['Caddyfile'] = $this->caddyfile($project, $port, $threads, $workerMode);
         }
         if ($isFpm) {
-            $files["{$service}-fpm.conf"] = ServerScripts::fpmPool(['service' => $service, 'user' => $user, 'data_dir' => Config::storage(), 'max_children' => $threads]);
+            $files["{$service}-fpm.conf"] = ServerScripts::fpmPool(['service' => $service, 'user' => $user, 'data_dir' => Config::storage(), 'max_children' => $threads, 'ws_port' => $wsPort] + $pool);
         } else {
             $files["{$service}.service"] = $this->serviceUnit($service, $project, $user, $runtime, $frankenBin, $port, $threads);
         }
         if ($queueWorker) {
             $files["{$service}-worker.service"] = ServerScripts::workerUnit($service, $user, $createUser !== '' ? $user : $this->primaryGroup($user), $project, $this->phpExec());
         }
+        if ($wsPort > 0) {
+            $files["{$service}-ws.service"] = ServerScripts::wsUnit($service, $user, $createUser !== '' ? $user : $this->primaryGroup($user), $project, $this->phpExec(), $wsPort);
+        }
         if ($backups) {
             $files["{$service}-backup.service"] = ServerScripts::backupService($service, $user, $project, $this->phpExec());
             $files["{$service}-backup.timer"] = ServerScripts::backupTimer($service);
         }
-        $files["{$domain}.nginx.conf"] = ServerScripts::nginxSite(['domain' => $domain, 'with_www' => $withWww, 'public' => $project . '/public', 'runtime' => $runtime, 'service' => $service, 'port' => $port]);
+        $files["{$domain}.nginx.conf"] = ServerScripts::nginxSite(['domain' => $domain, 'with_www' => $withWww, 'public' => $project . '/public', 'runtime' => $runtime, 'service' => $service, 'port' => $port, 'ws_port' => $wsPort, 'upload_mb' => $pool['upload_mb']]);
         // Same steps as the remote deploy (tested config, graceful reload, HTTPS kept), in one script.
         $files['setup-server.sh'] = "#!/usr/bin/env bash\nset -euo pipefail\n" . ServerScripts::vars([
             'SERVICE' => $service,
@@ -259,7 +277,10 @@ class Deploy extends Command
             'NGINX_FILE' => "{$domain}.nginx.conf",
             'CERTBOT' => $certbot,
             'CERTBOT_ARGS' => '-m ' . preg_replace('/[^A-Za-z0-9.@_+-]/', '', $email) . " -d {$domain}" . ($withWww ? " -d www.{$domain}" : ''),
-        ]) . "\n" . ServerScripts::APT . ($isFpm ? ServerScripts::FPM : '') . ($installNginx ? ServerScripts::NGINX : '') . ($isFpm ? ServerScripts::DROP_SERVICE : '');
+            'ENV_FILE' => Config::envFile(),
+            'ALLOW_VULNERABLE' => $isFpm && $min !== null,
+        ]) . ServerScripts::phpVars(ServerScripts::extensions(Config::$DB_TYPE, in_array('redis', [(string) Config::get('CACHE_DRIVER', ''), (string) Config::get('QUEUE_DRIVER', '')], true), $project))
+            . "\n" . ServerScripts::APT . ($isFpm ? ServerScripts::PHP . ServerScripts::FPM : '') . ($installNginx ? ServerScripts::NGINX : '') . ($isFpm ? ServerScripts::DROP_SERVICE : '');
 
         foreach ($files as $name => $content) {
             file_put_contents("{$deployDir}/{$name}", str_replace("\r\n", "\n", $content));
@@ -303,6 +324,9 @@ class Deploy extends Command
         }
         if ($queueWorker) {
             $this->runStep("systemctl enable --now {$service}-worker.service && systemctl restart {$service}-worker.service");
+        }
+        if ($wsPort > 0) {
+            $this->runStep("systemctl enable {$service}-ws.service && systemctl restart {$service}-ws.service");
         }
         if ($backups) {
             $this->runStep("systemctl enable --now {$service}-backup.timer");
@@ -601,6 +625,26 @@ UNIT;
     }
 
     /**
+     * Port for the WebSocket server: the one of this app, or the first free pair (it also uses the next one).
+     *
+     * @param int $current WS_PORT of the .env, 0 when it has none.
+     * @param string $service
+     * @return int
+     */
+    private function freeWsPort(int $current, string $service): int
+    {
+        if ($current > 0 && is_file("/etc/systemd/system/{$service}-ws.service")) {
+            return $current;
+        }
+        for ($p = $current ?: 8001; $p < 8200; $p += 2) {
+            if (!Doctor::isPortOccupied($p) && !Doctor::isPortOccupied($p + 1)) {
+                return $p;
+            }
+        }
+        return 8001;
+    }
+
+    /**
      * Linux user suggested for the app.
      *
      * @return string
@@ -643,17 +687,5 @@ UNIT;
             return (string) (posix_getgrgid($pw['gid'])['name'] ?? $user);
         }
         return $user;
-    }
-
-    /**
-     * Name for services: lower case letters, numbers and dashes.
-     *
-     * @param string $value
-     * @return string
-     */
-    private function slug(string $value): string
-    {
-        $slug = strtolower(trim((string) preg_replace('/[^a-z0-9]+/i', '-', $value), '-'));
-        return $slug !== '' ? $slug : 'lilaphp';
     }
 }

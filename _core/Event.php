@@ -52,10 +52,10 @@ class Event
             }
         }
 
-        $redis = Cache::getRedis();
+        $redis = Cache::usesRedis() ? Cache::getRedis() : null;
         if ($redis !== null) {
             try {
-                $channel = "lilaphp:events:{$event}";
+                $channel = "events:{$event}"; // on the wire: <project>:events:<event>
                 $message = json_encode(['event' => $event, 'payload' => $payload, 'timestamp' => time()]);
                 $redis->publish($channel, $message);
             } catch (\Throwable $e) {

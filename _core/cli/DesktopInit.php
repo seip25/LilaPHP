@@ -18,6 +18,8 @@ use Core\Desktop;
  */
 class DesktopInit extends Command
 {
+    use DesktopWindows;
+
     /**
      * Runs `php cli.php desktop:init`.
      *
@@ -66,14 +68,16 @@ class DesktopInit extends Command
 
         $root = Config::$DIR_PROJECT . '/desktop';
         $name = Config::$APP_NAME !== '' ? Config::$APP_NAME : basename(Config::$DIR_PROJECT);
-        $slug = strtolower(trim((string) preg_replace('/[^a-z0-9]+/i', '-', $name), '-')) ?: 'lilaapp';
+        $slug = $this->slug($name, 'lilaapp');
 
         $this->banner('desktop:init (app)');
         // desktop:dev keeps the browser profile, logs, sessions and a .secrets copy in desktop/.data/: never commit it.
         $gitignore = Config::$DIR_PROJECT . '/.gitignore';
-        if (is_file($gitignore) && !preg_match('#^/?desktop/\.data/?$#m', (string) file_get_contents($gitignore))) {
-            file_put_contents($gitignore, rtrim((string) file_get_contents($gitignore)) . "\ndesktop/.data/\n");
-            $this->success('.gitignore (desktop/.data/)');
+        foreach (['desktop/.data/', 'desktop/host/', 'desktop/php/*'] as $entry) {
+            if (is_file($gitignore) && !preg_match('#^/?' . preg_quote(rtrim($entry, '/*'), '#') . '(/\*?)?$#m', (string) file_get_contents($gitignore))) {
+                file_put_contents($gitignore, rtrim((string) file_get_contents($gitignore)) . "\n{$entry}\n");
+                $this->success(".gitignore ({$entry})");
+            }
         }
         $exists = is_file($root . '/desktop.json');
         if ($exists && !$force) {
@@ -96,7 +100,7 @@ class DesktopInit extends Command
             // Recreate user-owned files only when they are missing (deleted, or added by a newer LilaPHP).
             $version = (string) ($cfg['version'] ?? '0.1.0');
             $missing = [
-                '.secrets' => static fn (): string => Desktop::buildSafeSecrets(Config::envFile()),
+                '.secrets' => fn (): string => $this->safeSecrets(),
                 'routes.php' => fn (): string => $this->routesPolicyStub(!empty($cfg['autoLogin']), is_dir(Config::$DIR_APP . '/pages/admin')),
                 'seed.php' => fn (): string => $this->seedStub(),
                 'manual.md' => fn (): string => $this->manualStub($name),
@@ -146,11 +150,15 @@ class DesktopInit extends Command
             'autoLogin' => $autoLogin,
             'updateUrl' => $updateUrl,
             'browser' => 'auto',
+            // Native menu: "go" adds pages to it. Items: {"label", "route", "shortcut"}.
+            'menu' => ['go' => [['label' => $this->t('Inicio de la app', 'App home'), 'route' => $startUrl, 'shortcut' => 'Ctrl+1']], 'preferences' => '', 'hide' => []],
+            // Names of your own variables of .env that the desktop version needs (`MI_*`). Nothing else is copied.
+            'env' => [],
         ];
 
         $files = [
             'desktop.json' => json_encode($desktopJson, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n",
-            '.secrets' => Desktop::buildSafeSecrets(Config::envFile()),
+            '.secrets' => $this->safeSecrets(),
             'routes.php' => $this->routesPolicyStub($autoLogin, is_dir(Config::$DIR_APP . '/pages/admin')),
             'seed.php' => $this->seedStub(),
             'manual.md' => $this->manualStub($name),
@@ -209,6 +217,14 @@ class DesktopInit extends Command
         }
 
         $this->banner('desktop:dev');
+        $this->assumeYes = $this->hasFlag($args, 'yes', 'y');
+        $cfg = Desktop::config();
+        $host = $this->hasFlag($args, 'edge') ? null : $this->nativeWindow((string) ($cfg['name'] ?? Config::$APP_NAME), (string) ($cfg['version'] ?? '0.1.0'), $args);
+        if ($host !== null) {
+            $this->info($this->t('La consola queda libre cuando cerrás la ventana.', 'The console is free again when you close the window.'));
+            return $this->execShell(escapeshellarg($host . '/' . $this->exeName((string) ($cfg['name'] ?? Config::$APP_NAME)))
+                . ' --dev ' . escapeshellarg('--php=' . PHP_BINARY) . ' ' . escapeshellarg('--launcher=' . $launcher));
+        }
         return $this->execShell($this->phpCommand() . ' ' . escapeshellarg($launcher) . ' --dev');
     }
 
@@ -282,6 +298,21 @@ class DesktopInit extends Command
             ));
         }
 
+        $toStore = $this->hasFlag($args, 'store');
+        if ($toStore && PHP_OS_FAMILY !== 'Windows') {
+            $this->error($this->t('El paquete de la Microsoft Store se arma en Windows.', 'The Microsoft Store package is built on Windows.'));
+            return 1;
+        }
+        $phpSrc = $project . '/desktop/php';
+        if (!is_file($phpSrc . '/php.exe') && !is_file($phpSrc . '/php') && !is_file($phpSrc . '/bin/php') && !$this->hasFlag($args, 'no-php')) {
+            $this->copyLocalPhp();
+        }
+        $host = $this->hasFlag($args, 'edge') ? null : $this->nativeWindow($name, $version, $args);
+        if ($toStore && $host === null) {
+            $this->error($this->t('El paquete de la Store necesita la ventana nativa.', 'The Store package needs the native window.'));
+            return 1;
+        }
+
         $distRoot = $project . '/dist/desktop';
         $appOut = $distRoot . '/app';
         BuildBinary::removeTree($distRoot);
@@ -305,14 +336,24 @@ class DesktopInit extends Command
                 $overrides['APP_KEY'] = $desktopKey;
             }
         }
-        $secrets = Desktop::buildSafeSecrets($secretsSource, $overrides);
+        $secrets = $secretsSource === Config::envFile() ? $this->safeSecrets($overrides) : Desktop::buildSafeSecrets($secretsSource, $overrides);
         @mkdir($appOut . '/desktop', 0775, true);
         file_put_contents($appOut . '/desktop/.secrets', str_replace("\r\n", "\n", $secrets));
         @unlink($appOut . '/.env');
-        $this->success('dist/desktop/app/ (con desktop/.secrets sanitizado, sin .env)');
+        // Last check: no value of the web .env may be inside what every customer receives.
+        $leaks = $this->leakedSecrets($appOut);
+        if ($leaks !== []) {
+            BuildBinary::removeTree($distRoot);
+            $this->error($this->t('Hay valores secretos de tu .env dentro de la app: no se generó el paquete.', 'There are secret values of your .env inside the app: the package was not created.'));
+            foreach ($leaks as $leak) {
+                $this->line('  - ' . $leak);
+            }
+            $this->line('  ' . $this->t('Sacalos de esos archivos (usá env() en el servidor) y repetí.', 'Remove them from those files (use env() on the server) and try again.'));
+            return 1;
+        }
+        $this->success($this->t('dist/desktop/app/ (desktop/.secrets propio; nada del .env adentro)', 'dist/desktop/app/ (its own desktop/.secrets; nothing of .env inside)'));
 
         // Bundle portable PHP if present in desktop/php/
-        $phpSrc = $project . '/desktop/php';
         $hasPortable = is_file($phpSrc . '/php.exe') || is_file($phpSrc . '/php') || is_file($phpSrc . '/bin/php');
         if ($hasPortable) {
             $phpDst = $distRoot . '/php';
@@ -328,6 +369,11 @@ class DesktopInit extends Command
             ));
         }
 
+        if ($host !== null) {
+            $this->copyWindow($host, $distRoot, $name);
+            $this->success('dist/desktop/' . $this->exeName($name) . $this->t(' (abrila con doble clic)', ' (double click to open it)'));
+        }
+
         // Launchers & Windows installer script
         file_put_contents($distRoot . '/start.vbs', $this->startVbs());
         file_put_contents($distRoot . '/start.bat', $this->startBat());
@@ -335,7 +381,12 @@ class DesktopInit extends Command
         @chmod($distRoot . '/start.sh', 0755);
 
         $issSrc = $project . '/desktop/installer.iss';
-        $issContent = is_file($issSrc) ? (string) file_get_contents($issSrc) : $this->innoSetupScript($name, $slug, $version);
+        $issContent = is_file($issSrc) ? (string) file_get_contents($issSrc) : '';
+        // The installer script that desktop:init wrote opens start.vbs; one edited by hand stays as it is.
+        $stock = static fn (string $iss): string => (string) preg_replace(['/^(AppVersion|OutputBaseFilename)=.*$/m', '/\s+/'], ['', ' '], $iss);
+        if ($issContent === '' || $stock($issContent) === $stock($this->innoSetupScript($name, $slug, $version))) {
+            $issContent = $this->innoSetupScript($name, $slug, $version, $host !== null ? $this->exeName($name) : '');
+        }
         $issContent = (string) preg_replace('/^AppVersion=.*$/m', "AppVersion={$version}", $issContent);
         $issContent = (string) preg_replace('/^OutputBaseFilename=.*$/m', "OutputBaseFilename={$slug}-setup-{$version}", $issContent);
         file_put_contents($distRoot . '/installer.iss', $issContent);
@@ -345,7 +396,7 @@ class DesktopInit extends Command
         // Update manifest: `url` is the package next to latest.json on the update server (updateUrl's folder).
         $notes = (string) ($this->option($args, 'notes') ?: "Release v{$version}");
         $writeManifest = function (string $package) use ($distRoot, $cfg, $version, $notes): void {
-            $updateUrl = (string) ($cfg['updateUrl'] ?? '');
+            $updateUrl = Desktop::manifestUrl((string) ($cfg['updateUrl'] ?? ''));
             $base = $updateUrl !== '' ? substr($updateUrl, 0, (int) strrpos($updateUrl, '/') + 1) : '';
             file_put_contents($distRoot . '/latest.json', json_encode([
                 'version' => $version,
@@ -360,6 +411,10 @@ class DesktopInit extends Command
         if ($this->zipDirectory($appOut, $zipPath)) {
             $writeManifest($zipPath);
             $this->success("dist/desktop/{$slug}-{$version}.zip + latest.json " . $this->t('(actualización portable)', '(portable update)'));
+        }
+
+        if ($toStore && $host !== null) {
+            return $this->storePackage($cfg, $version, $distRoot, $host, $args) ? 0 : 1;
         }
 
         $iscc = $this->findInnoSetup();
@@ -385,6 +440,60 @@ class DesktopInit extends Command
         ));
 
         return 0;
+    }
+
+    /**
+     * `.secrets` made from the web .env, saying which of its variables stay out.
+     *
+     * @param array<string, string> $overrides
+     * @return string
+     */
+    private function safeSecrets(array $overrides = []): string
+    {
+        $secrets = Desktop::buildSafeSecrets(Config::envFile(), $overrides);
+        $web = is_file(Config::envFile()) ? array_keys(Config::parseEnvFile(Config::envFile())) : [];
+        preg_match_all('/^([A-Za-z_][A-Za-z0-9_]*)=/m', $secrets, $m);
+        $known = array_keys(Config::parseEnvFile(Config::$DIR_PACKAGE . '/.env_example'));
+        $left = array_values(array_diff($web, $m[1], $known, ['SERVICE_NAME', 'PORT']));
+        if ($left !== []) {
+            $this->info($this->t('No pasan al .secrets del escritorio (si alguna hace falta, agregá su nombre a "env" en desktop.json): ', 'Left out of the desktop .secrets (if one is needed, add its name to "env" in desktop.json): ') . implode(', ', $left));
+        }
+        return $secrets;
+    }
+
+    /**
+     * Files of the packaged app that contain a secret value of the web .env (keys, passwords, tokens or unknown variables).
+     *
+     * @param string $dir
+     * @return array<int, string> `VARIABLE → file`.
+     */
+    private function leakedSecrets(string $dir): array
+    {
+        $values = [];
+        foreach ([Config::envFile(), Config::$DIR_PROJECT . '/deploy/.env.production'] as $file) {
+            foreach (is_file($file) ? Config::parseEnvFile($file) : [] as $key => $value) {
+                $secret = preg_match('/SECRET|PASSW|PWD|TOKEN|PRIVATE|CREDENTIAL|(^|_)KEY$|_DSN$|WEBHOOK/i', (string) $key) === 1
+                    || preg_match('#^[a-z][a-z0-9+.-]*://[^/\s]*@#i', (string) $value) === 1;
+                // Short values would match by chance.
+                if ($secret && strlen((string) $value) >= 8) {
+                    $values[(string) $value] = (string) $key;
+                }
+            }
+        }
+        $found = [];
+        $files = $values === [] ? [] : new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS));
+        foreach ($files as $file) {
+            if (!$file->isFile() || $file->getSize() > 5 * 1048576) {
+                continue;
+            }
+            $content = (string) file_get_contents($file->getPathname());
+            foreach ($values as $value => $key) {
+                if (str_contains($content, (string) $value)) {
+                    $found[] = "{$key} → " . str_replace('\\', '/', substr($file->getPathname(), strlen($dir) + 1));
+                }
+            }
+        }
+        return $found;
     }
 
     // ------------------------------------------------------------------
@@ -437,6 +546,8 @@ if (PHP_SAPI !== 'cli') {
 $appDir = dirname(__DIR__);
 $publicDir = $appDir . DIRECTORY_SEPARATOR . 'public';
 $isDev = in_array('--dev', $argv ?? [], true);
+// Started by the native window (<App>.exe): it shows the pages and closes our stdin when it exits.
+$isHost = in_array('--host', $argv ?? [], true);
 
 $cfgFile = __DIR__ . DIRECTORY_SEPARATOR . 'desktop.json';
 $cfg = [];
@@ -571,9 +682,10 @@ $profileInUse = static function () use ($profileDir): bool {
     return is_link($profileDir . '/SingletonLock') || is_file($profileDir . '/SingletonLock');
 };
 
-// Single-instance reuse: if a running server responds on desktop.lock, open a window on it instead of spawning another
+// Single-instance reuse: if a running server responds on desktop.lock, open a window on it instead of spawning another.
+// The native window already makes sure that there is only one.
 $lockFile = $dataDir . DIRECTORY_SEPARATOR . 'desktop.lock';
-if (is_file($lockFile)) {
+if (is_file($lockFile) && !$isHost) {
     $lock = json_decode((string) @file_get_contents($lockFile), true);
     if (is_array($lock) && !empty($lock['port']) && !empty($lock['token']) && $ping((int) $lock['port'], (string) $lock['token'])) {
         $sep = str_contains($startUrl, '?') ? '&' : '?';
@@ -710,7 +822,22 @@ if (!$ready) {
 $sep = str_contains($startUrl, '?') ? '&' : '?';
 $launchUrl = "http://127.0.0.1:{$port}{$startUrl}{$sep}_desktop_token={$token}";
 
-if ($browser === null) {
+if ($isHost) {
+    $info = @file_get_contents("http://127.0.0.1:{$port}/_lila/desktop/info", false, stream_context_create(['http' => [
+        'timeout' => 10,
+        'ignore_errors' => true,
+        'header' => "X-Desktop-Token: {$token}\r\n",
+    ]]));
+    $info = json_decode((string) $info, true);
+    fwrite(STDOUT, 'LILA_HOST ' . json_encode(
+        ['url' => $launchUrl, 'base' => "http://127.0.0.1:{$port}", 'token' => $token, 'dataDir' => $dataDir] + (is_array($info) ? $info : []),
+        JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE
+    ) . "\n");
+    fflush(STDOUT);
+    // Returns false when the window closes, or when it is killed.
+    while (fgets(STDIN) !== false) {
+    }
+} elseif ($browser === null) {
     fwrite(STDOUT, "Open in browser: {$launchUrl}\nPress Ctrl+C to quit.\n");
     while (true) {
         $st = proc_get_status($serverProc);
@@ -721,22 +848,22 @@ if ($browser === null) {
     }
     $shutdown();
     exit(0);
-}
-
-$browserProc = $openWindow($launchUrl);
-if (is_resource($browserProc)) {
-    proc_close($browserProc);
-}
-
-// Chromium may hand the window to an already-running process of the same profile and exit at once:
-// keep the PHP server alive until the profile is released (all app windows closed).
-sleep(1);
-while ($profileInUse()) {
-    $st = proc_get_status($serverProc);
-    if (empty($st['running'])) {
-        break;
+} else {
+    $browserProc = $openWindow($launchUrl);
+    if (is_resource($browserProc)) {
+        proc_close($browserProc);
     }
+
+    // Chromium may hand the window to an already-running process of the same profile and exit at once:
+    // keep the PHP server alive until the profile is released (all app windows closed).
     sleep(1);
+    while ($profileInUse()) {
+        $st = proc_get_status($serverProc);
+        if (empty($st['running'])) {
+            break;
+        }
+        sleep(1);
+    }
 }
 
 $shutdown();
@@ -773,7 +900,7 @@ if (is_array($pending) && !empty($pending['file']) && is_file((string) $pending[
         file_put_contents($updater, <<<'UPDATER'
 <?php
 // Generated by the LilaPHP desktop launcher: applies a portable (.zip) update. Safe to delete.
-[, $pendingFile, $appDir, $updLog, $phpJson] = $argv + array_fill(0, 5, '');
+[, $pendingFile, $appDir, $updLog, $phpJson, $window] = $argv + array_fill(0, 6, '');
 $pending = json_decode((string) @file_get_contents($pendingFile), true);
 if (!is_array($pending) || !is_file((string) ($pending['file'] ?? ''))) {
     exit(1);
@@ -836,13 +963,17 @@ if ($ok) {
 } else {
     $rm($newDir);
 }
-// Reopen the app (updated or not) with the same PHP binary and flags as before.
+// Reopen the app (updated or not): its window, or the same PHP binary and flags as before.
+if ($window !== '' && is_file($window)) {
+    pclose(popen('start "" "' . $window . '"', 'r'));
+    exit;
+}
 $php = json_decode((string) base64_decode($phpJson), true) ?: [PHP_BINARY];
 $cmd = implode(' ', array_map('escapeshellarg', array_merge($php, [$appDir . DIRECTORY_SEPARATOR . 'desktop' . DIRECTORY_SEPARATOR . 'launcher.php'])));
 PHP_OS_FAMILY === 'Windows' ? pclose(popen('start "" /B ' . $cmd, 'r')) : exec($cmd . ' > /dev/null 2>&1 &');
 UPDATER);
         $phpPrefix = array_slice($phpArgs, 0, (int) array_search('-S', $phpArgs, true));
-        $cmd = implode(' ', array_map('escapeshellarg', array_merge($phpPrefix, [$updater, $pendingFile, $appDir, $updLog, base64_encode((string) json_encode($phpPrefix))])));
+        $cmd = implode(' ', array_map('escapeshellarg', array_merge($phpPrefix, [$updater, $pendingFile, $appDir, $updLog, base64_encode((string) json_encode($phpPrefix)), $isHost ? (string) getenv('LILA_HOST_EXE') : ''])));
         chdir($dataDir);
         PHP_OS_FAMILY === 'Windows' ? pclose(popen('start "" /B ' . $cmd, 'r')) : exec('nohup ' . $cmd . ' > /dev/null 2>&1 &');
         exit(0);
@@ -857,10 +988,14 @@ PHP . "\n";
      * @param string $name
      * @param string $slug
      * @param string $version
+     * @param string $exe Native window; empty = start.vbs.
      * @return string
      */
-    private function innoSetupScript(string $name, string $slug, string $version): string
+    private function innoSetupScript(string $name, string $slug, string $version, string $exe = ''): string
     {
+        $file = $exe !== '' ? "{app}\\{$exe}" : 'wscript.exe';
+        $params = $exe !== '' ? '' : ' Parameters: """{app}\\start.vbs""";';
+        $program = $exe !== '' ? "Source: \"{$exe}\"; DestDir: \"{app}\"; Flags: ignoreversion\nSource: \"*.dll\"; DestDir: \"{app}\"; Flags: ignoreversion" : 'Source: "start.vbs"; DestDir: "{app}"; Flags: ignoreversion';
         // Stable GUID per app slug: Inno Setup recognizes later installers as updates of the same app.
         $guid = strtoupper(vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(md5('lilaphp-desktop:' . $slug), 4)));
         return <<<ISS
@@ -895,17 +1030,17 @@ Type: filesandordirs; Name: "{app}\\app"
 [Files]
 Source: "app\\*"; DestDir: "{app}\\app"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "php\\*"; DestDir: "{app}\\php"; Flags: ignoreversion recursesubdirs createallsubdirs skipifsourcedoesntexist
-Source: "start.vbs"; DestDir: "{app}"; Flags: ignoreversion
+{$program}
 Source: "start.bat"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{group}\\{$name}"; Filename: "wscript.exe"; Parameters: """{app}\\start.vbs"""; WorkingDir: "{app}"
-Name: "{autodesktop}\\{$name}"; Filename: "wscript.exe"; Parameters: """{app}\\start.vbs"""; WorkingDir: "{app}"
+Name: "{group}\\{$name}"; Filename: "{$file}";{$params} WorkingDir: "{app}"
+Name: "{autodesktop}\\{$name}"; Filename: "{$file}";{$params} WorkingDir: "{app}"
 
 [Run]
-Filename: "wscript.exe"; Parameters: """{app}\\start.vbs"""; Description: "Abrir {$name}"; Flags: nowait postinstall skipifsilent
+Filename: "{$file}";{$params} Description: "Abrir {$name}"; Flags: nowait postinstall skipifsilent
 ; Silent auto-update: reopen the app when the new version is installed.
-Filename: "wscript.exe"; Parameters: """{app}\\start.vbs"""; Flags: nowait; Check: WizardSilent
+Filename: "{$file}";{$params} Flags: nowait; Check: WizardSilent
 ISS . "\n";
     }
 
@@ -1011,7 +1146,7 @@ PHP . "\n";
 
 ## Respaldos y actualizaciones
 
-- Podés generar un respaldo manual en cualquier momento desde **Ajustes**.
+- Podés crear una copia cuando quieras desde **Archivo → Crear copia de seguridad**.
 MD . "\n";
     }
 
@@ -1027,8 +1162,7 @@ MD . "\n";
         return <<<MD
 # {$name}
 
-- **Versión:** `{$version}`
-- **Motor:** LilaPHP Desktop (SQLite local + modo offline)
+Escribí acá de qué se trata la app, quién la hace y cómo pedir ayuda. La versión se muestra sola abajo.
 MD . "\n";
     }
 
@@ -1149,7 +1283,11 @@ MD . "\n";
                     if (in_array($top, $excludeTop, true) || in_array($rel, $excludeFiles, true)) {
                         return false;
                     }
-                    if (in_array($rel, ['.env', '.env.bak', 'public/hot', 'desktop/php', 'desktop/.data', 'desktop/database'], true)) {
+                    if (in_array($rel, ['public/hot', 'desktop/php', 'desktop/host', 'desktop/.data', 'desktop/database'], true)) {
+                        return false;
+                    }
+                    // Secrets of the developer or the server: any .env*, keys, certificates, Composer and npm tokens.
+                    if ($f->isFile() && preg_match('/^(\.env.*|auth\.json|\.npmrc|\.htpasswd|id_(rsa|ed25519|ecdsa).*|.*\.(pem|key|p12|pfx|ppk|kdbx|sql\.gz|bak|log))$/i', $f->getFilename()) === 1) {
                         return false;
                     }
                     if (str_starts_with($rel, 'desktop/src-tauri/') || str_starts_with($rel, 'desktop/php/') || str_starts_with($rel, 'desktop/.data/') || str_starts_with($rel, 'desktop/database/')) {
@@ -1253,7 +1391,7 @@ MD . "\n";
     {
         $root = Config::$DIR_PROJECT . '/desktop';
         $name = Config::$APP_NAME;
-        $slug = strtolower(trim((string) preg_replace('/[^a-z0-9]+/i', '-', $name), '-')) ?: 'app';
+        $slug = $this->slug($name, 'app');
         $identifier = (string) ($this->option($args, 'id') ?: "com.lilaphp.{$slug}");
 
         $this->banner('desktop:init (tauri)');

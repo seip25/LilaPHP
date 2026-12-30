@@ -62,13 +62,14 @@
   <tr><td><code>migrate [--plan] [--fresh] [--yes] [--quiet]</code></td><td>Crea tablas y agrega columnas desde <code>getSchema()</code> (<code>--plan</code> previsualiza sin tocar la DB)</td></tr>
   <tr><td><code>seed</code></td><td>Ejecuta <code>app/seeders/*.php</code></td></tr>
   <tr><td><code>db:switch sqlite|mysql|pgsql</code></td><td>Cambia el driver en <code>.env</code> (pregunta host, usuario...)</td></tr>
-  <tr><td><code>db:backup [--keep=14] [--dir=] [--if-exists]</code></td><td>Backup en caliente (SQLite <code>VACUUM INTO</code>, MySQL <code>mysqldump</code>)</td></tr>
+  <tr><td><code>db:backup [--keep=14] [--dir=] [--if-exists]</code></td><td>Backup en caliente (SQLite <code>VACUUM INTO</code>, MySQL <code>mysqldump</code>, PostgreSQL <code>pg_dump</code>)</td></tr>
 </table>
 
 <h2 id="produccion">Producción</h2>
 <table>
   <tr><th>Comando</th><th>Descripción</th></tr>
-  <tr><td><code>deploy [--domain=] [--ssh=] [--runtime=php-fpm|frankenphp] [--yes]</code></td><td>Publica la app en un VPS por SSH: la primera vez pregunta dominio y SSH y prepara el servidor; después sube cada release. <a href="deploy.html">Ver guía</a></td></tr>
+  <tr><td><code>server:setup [--ssh=] [--check] [--db=mysql|pgsql|none] [--redis] [--yes]</code> (alias <code>setup</code>)</td><td>Prepara un servidor nuevo: revisa e instala PHP-FPM y sus extensiones, Nginx, Certbot, y MySQL, PostgreSQL o Redis si tu <code>.env</code> los usa. <a href="deploy.html#server-setup">Ver guía</a></td></tr>
+  <tr><td><code>deploy [--domain=] [--ssh=] [--no-ssh] [--yes]</code></td><td>Publica la app en un VPS (PHP-FPM + Nginx + HTTPS): la primera vez pregunta dominio y SSH y prepara el servidor; después sube cada release. Con <code>--no-ssh</code> arma un paquete para subir a mano. <a href="deploy.html">Ver guía</a></td></tr>
   <tr><td><code>deploy:init [--advanced] [--force]</code></td><td>Solo genera la configuración en <code>deploy/</code>, sin publicar</td></tr>
   <tr><td><code>deploy:push [--setup] [--dry-run] [--no-build]</code></td><td>Sube la release, hace backup, migra, activa y comprueba; si no responde vuelve a la anterior</td></tr>
   <tr><td><code>deploy:rollback [--dry-run]</code></td><td>Vuelve a la release anterior que funcionó (no revierte la base)</td></tr>
@@ -89,10 +90,11 @@
 <h2 id="builds">Builds</h2>
 <table>
   <tr><th>Comando</th><th>Descripción</th></tr>
-  <tr><td><code>build:binary [--run]</code></td><td>Binario único con FrankenPHP embed (Linux/macOS)</td></tr>
+
   <tr><td><code>desktop:init [--mode=app|tauri] [--auto-login] [--start=/dashboard]</code></td><td>Configura <code>desktop/</code> con <code>.secrets</code>, <code>routes.php</code>, <code>manual.md</code> y <code>about.md</code> (liviano o Tauri v2)</td></tr>
   <tr><td><code>desktop:dev</code></td><td>Abre la app en modo escritorio local con BD aislada (<code>desktop/database/desktop.sqlite</code>)</td></tr>
-  <tr><td><code>desktop:build [--yes]</code></td><td>Empaqueta <code>dist/desktop/</code> con <code>.secrets</code> (sin <code>.env</code> ni <code>public/hot</code>), <code>start.vbs</code>, Inno Setup y <code>latest.json</code></td></tr>
+  <tr><td><code>desktop:build [--store] [--edge] [--no-php] [--yes]</code></td><td>Empaqueta <code>dist/desktop/</code>: <code>TuApp.exe</code> con menú nativo, instalador, <code>latest.json</code> y, con <code>--store</code>, el <code>.msix</code> para la <a href="desktop.html#microsoft-store">Microsoft Store</a></td></tr>
+  <tr><td><code>build:binary [--run]</code></td><td>Binario único con FrankenPHP embed (Linux/macOS)</td></tr>
 </table>
 
 <h2 id="segundo-plano">Segundo plano</h2>
@@ -100,7 +102,7 @@
   <tr><th>Comando</th><th>Descripción</th></tr>
   <tr><td><code>task:work [--max=N]</code></td><td>Procesa la cola (<code>QUEUE_DRIVER=database</code> o <code>redis</code>). Reintenta 3 veces</td></tr>
   <tr><td><code>task:run &lt;job&gt; '{"id":1}'</code></td><td>Ejecuta un job ya</td></tr>
-  <tr><td><code>ws:serve [puerto]</code></td><td>WebSockets (requiere <code>composer require workerman/workerman</code> y Redis)</td></tr>
+  <tr><td><code>ws:serve [puerto]</code></td><td><a href="reference.html#websockets">WebSockets</a> (requiere <code>composer require workerman/workerman</code>)</td></tr>
   <tr><td><code>benchmark --url=/ --concurrency=50 --duration=10</code></td><td>Prueba de carga simple</td></tr>
 </table>
 

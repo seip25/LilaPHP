@@ -52,7 +52,8 @@ class Runner
             'db:switch' => [DbSwitch::class, 'Cambia el driver: sqlite | mysql | pgsql', 'Switch driver: sqlite | mysql | pgsql'],
             'db:backup' => [Backup::class, 'Backup en caliente de la base [--keep=14]', 'Online database backup [--keep=14]'],
             // Production
-            'deploy' => [DeployRemote::class, 'Publica la app: pide dominio y SSH la primera vez, después sube cada release [--ssh=] [--domain=] [--yes]', 'Publish the app: asks domain and SSH the first time, then pushes each release [--ssh=] [--domain=] [--yes]'],
+            'server:setup' => [ServerSetup::class, 'Prepara un servidor nuevo: PHP-FPM y extensiones, Nginx, Certbot, MySQL/PostgreSQL y Redis según tu .env [--ssh=] [--check]', 'Prepare a new server: PHP-FPM and extensions, Nginx, Certbot, MySQL/PostgreSQL and Redis from your .env [--ssh=] [--check]'],
+            'deploy' => [DeployRemote::class, 'Publica la app: pide dominio y SSH la primera vez, después sube cada release [--ssh=] [--domain=] [--no-ssh] [--upgrade-php] [--yes]', 'Publish the app: asks domain and SSH the first time, then pushes each release [--ssh=] [--domain=] [--no-ssh] [--upgrade-php] [--yes]'],
             'deploy:init' => [DeployRemote::class, 'Genera la configuración del VPS sin publicar [--runtime=php-fpm|frankenphp] [--advanced] [--force]', 'Generate the VPS configuration without publishing [--runtime=php-fpm|frankenphp] [--advanced] [--force]'],
             'deploy:push' => [DeployRemote::class, 'Sube y activa una release; si no responde vuelve a la anterior [--setup] [--dry-run]', 'Upload and activate a release; reverts if it is not healthy [--setup] [--dry-run]'],
             'deploy:rollback' => [DeployRemote::class, 'Vuelve a la release anterior en el VPS [--dry-run]', 'Rollback to previous release on VPS [--dry-run]'],
@@ -76,7 +77,7 @@ class Runner
             'build:binary' => [BuildBinary::class, 'Empaqueta la app en un binario (FrankenPHP embed)', 'Package the app as a single binary (FrankenPHP embed)'],
             'desktop:init' => [DesktopInit::class, 'Crea desktop/ [--mode=app|tauri] [--auto-login] [--start=/dashboard]', 'Scaffold desktop/ [--mode=app|tauri] [--auto-login] [--start=/dashboard]'],
             'desktop:dev' => [DesktopInit::class, 'Abre la app en modo escritorio (Edge/Chrome --app + PHP local)', 'Launch the app in desktop mode (Edge/Chrome --app + local PHP)'],
-            'desktop:build' => [DesktopInit::class, 'Empaqueta la app de escritorio en dist/desktop/ (o Tauri)', 'Package the desktop app into dist/desktop/ (or Tauri)'],
+            'desktop:build' => [DesktopInit::class, 'Empaqueta la app de escritorio en dist/desktop/ [--store] [--edge] [--no-php]', 'Package the desktop app into dist/desktop/ (or Tauri)'],
             // Background
             'task:work' => [TaskWork::class, 'Procesa la cola de tareas [--max=N]', 'Process the job queue [--max=N]'],
             'task:run' => [TaskWork::class, 'Ejecuta una tarea: task:run <job> [json]', 'Run one job: task:run <job> [json]'],
@@ -86,6 +87,7 @@ class Runner
 
         $aliases = [
             'health' => 'doctor',
+            'setup' => 'server:setup',
             'backup' => 'db:backup',
             'build' => 'build:binary',
             'db' => 'db:switch',

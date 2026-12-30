@@ -43,7 +43,7 @@
                 ]
             },
             "icon": {
-                "text": "Material Icon (UI_ICONS=material), ej. save"
+                "text": "Ícono antes del texto, ej. save"
             },
             "href": {
                 "text": "Lo convierte en link (navegación SPA)"
@@ -663,12 +663,12 @@
         }
     },
     "icon": {
-        "text": "Material Icon (UI_ICONS=material).",
+        "text": "Ícono SVG incluido en el framework (o Material Icons con UI_ICONS=material).",
         "slot": false,
         "snippet": "<x-icon name=\"${1:home}\" />",
         "props": {
             "name": {
-                "text": "Nombre en fonts.google.com/icons",
+                "text": "Nombre del ícono",
                 "values": [
                     "home",
                     "search",
@@ -692,6 +692,112 @@
             },
             "class": {
                 "text": "Clases extra"
+            }
+        }
+    },
+    "auth-card": {
+        "text": "Tarjeta para login, registro y pantallas parecidas: ícono, título, tu formulario y enlaces abajo.",
+        "slot": true,
+        "snippet": "<x-auth-card title=\"${1:Ingresar}\" icon=\"${2:lock}\" subtitle=\"${3:Accedé a tu cuenta}\" :links=\"['${4:/register}' => '${5:Crear cuenta}']\">\n\t$0\n</x-auth-card>",
+        "props": {
+            "title": {
+                "text": "Título"
+            },
+            "subtitle": {
+                "text": "Texto debajo del título"
+            },
+            "icon": {
+                "text": "Ícono de arriba",
+                "values": [
+                    "lock",
+                    "person_add",
+                    "lock_reset",
+                    "verified_user",
+                    "admin_panel_settings"
+                ]
+            },
+            "brand": {
+                "text": "Texto chico sobre la tarjeta (nombre de la app)"
+            },
+            "links": {
+                "dynamic": true,
+                "text": "Enlaces del pie. :links=\"['/register' => 'Crear cuenta']\""
+            }
+        }
+    },
+    "admin-auth-card": {
+        "text": "Igual que x-auth-card, con el aspecto del panel de administración.",
+        "slot": true,
+        "snippet": "<x-admin-auth-card title=\"${1:Administración}\" subtitle=\"${2:Solo personal autorizado}\">\n\t$0\n</x-admin-auth-card>",
+        "props": {
+            "title": {
+                "text": "Título"
+            },
+            "subtitle": {
+                "text": "Texto debajo del título"
+            },
+            "icon": {
+                "text": "Ícono de arriba",
+                "values": [
+                    "lock",
+                    "person_add",
+                    "lock_reset",
+                    "verified_user",
+                    "admin_panel_settings"
+                ]
+            },
+            "brand": {
+                "text": "Texto chico sobre la tarjeta (nombre de la app)"
+            },
+            "links": {
+                "dynamic": true,
+                "text": "Enlaces del pie. :links=\"['/register' => 'Crear cuenta']\""
+            }
+        }
+    },
+    "app-shell": {
+        "text": "Marco de un panel: barra superior, menú lateral (cajón en el celular) y contenido. Va en el layout.",
+        "slot": true,
+        "snippet": "<x-app-shell :links=\"\\$links\" :user=\"Core\\Auth::user()['name'] ?? ''\">\n\t<?= \\$outlet ?>\n</x-app-shell>",
+        "props": {
+            "links": {
+                "dynamic": true,
+                "text": "Menú: ['/panel' => ['label' => 'Inicio', 'icon' => 'home', 'exact' => true, 'badge' => 3], 'Título de grupo', '/ventas' => 'Ventas']"
+            },
+            "brand": {
+                "text": "Nombre arriba a la izquierda. Por defecto APP_NAME"
+            },
+            "home": {
+                "text": "Enlace del nombre"
+            },
+            "user": {
+                "text": "Nombre de quien ingresó"
+            },
+            "logout": {
+                "text": "Dirección para salir; false lo oculta"
+            },
+            "theme": {
+                "text": "Botón claro/oscuro",
+                "values": [
+                    "true",
+                    "false"
+                ]
+            },
+            "actions": {
+                "text": "HTML a la derecha de la barra"
+            }
+        }
+    },
+    "page-header": {
+        "text": "Título de la página con sus botones a la derecha (el contenido de la etiqueta).",
+        "slot": true,
+        "snippet": "<x-page-header title=\"${1:Clientes}\" subtitle=\"${2:128 activos}\">\n\t<x-button href=\"${3:/clientes/nuevo}\" icon=\"add\">${4:Nuevo}</x-button>\n</x-page-header>",
+        "props": {
+            "title": {
+                "text": "Título"
+            },
+            "subtitle": {
+                "text": "Texto debajo"
             }
         }
     },

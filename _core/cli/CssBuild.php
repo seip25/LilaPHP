@@ -73,7 +73,7 @@ class CssBuild extends Command
                 $userCss
             );
             $userBody = trim((string) preg_replace('/^\s*@import\s+["\']tailwindcss["\'];\s*$/m', '', $userCss));
-            $themeCss = trim((string) file_get_contents($themeFile));
+            $themeCss = \Core\View::themeCss();
             file_put_contents($tempEntry, "@import \"tailwindcss\";\n\n{$themeCss}\n\n{$userBody}\n");
             $buildInput = $tempEntry;
         }

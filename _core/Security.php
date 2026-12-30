@@ -58,7 +58,10 @@ class Security
             return;
         }
         $nonce = self::cspNonce();
-        $policy ??= "default-src 'self'; script-src 'self' 'nonce-{$nonce}' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'self'";
+        $ws = Config::isDev() ? ' ' . Ws::url() : ''; // in production /ws is on the same site
+        $theme = View::colorModeHash();
+        [$css, $font] = filter_var(Config::get('UI_FONT_CDN', true), FILTER_VALIDATE_BOOL) ? [' https://fonts.googleapis.com', ' https://fonts.gstatic.com'] : ['', ''];
+        $policy ??= "default-src 'self'; script-src 'self' 'nonce-{$nonce}' {$theme} 'unsafe-eval'; style-src 'self' 'unsafe-inline'{$css}; img-src 'self' data: blob:; font-src 'self' data:{$font}; connect-src 'self'{$ws}; frame-ancestors 'self'";
         header('Content-Security-Policy: ' . $policy);
     }
 
@@ -179,28 +182,31 @@ class Security
     }
 
     /**
-     * Fixed-window rate limiter keyed by client IP (+ optional bucket name).
+     * Fixed-window rate limiter, per client IP or per whatever you pass in $by (user, email, API key).
      *
      * @param int $maxRequests Requests allowed per window.
      * @param int $windowSeconds Length of the window.
      * @param string $bucket Name of the counter, to have separate limits.
+     * @param string|int|null $by Who is counted. Default: the IP of the visitor.
      * @return bool false when the limit was passed.
      *
      * @example
      * ```php
      * if (!Security::rateLimit(5, 60, 'contacto')) { abort(429, 'Probá en un minuto.'); }
+     * if (!Security::rateLimit(100, 3600, 'exportar', Auth::id())) { abort(429); }   // por usuario
      * ```
      *
      * @link https://seip25.github.io/LilaPHP/security.html#rate-limit
      */
-    public static function rateLimit(int $maxRequests = 60, int $windowSeconds = 60, string $bucket = 'global'): bool
+    public static function rateLimit(int $maxRequests = 60, int $windowSeconds = 60, string $bucket = 'global', string|int|null $by = null): bool
     {
         if ($maxRequests <= 0) {
             return true;
         }
 
         $window = intdiv(time(), max(1, $windowSeconds));
-        $key = 'rate:' . $bucket . ':' . Request::ip() . ':' . $window;
+        $who = $by === null || $by === '' ? Request::ip() : 'by-' . sha1(strtolower(trim((string) $by)));
+        $key = 'rate:' . $bucket . ':' . $who . ':' . $window;
         $count = Cache::increment($key, $windowSeconds + 1);
         $remaining = max(0, $maxRequests - $count);
         $reset = $windowSeconds - (time() % max(1, $windowSeconds));
@@ -217,6 +223,144 @@ class Security
             return false;
         }
         return true;
+    }
+
+    /**
+     * True when the request comes from this site: compares Origin (or Referer) with the host and CORS_ALLOWED_ORIGINS.
+     *
+     * Pages already check the CSRF token; use it in routes with `csrf => false` that only your own site should call.
+     * Programs that are not browsers send no Origin: they pass, because they do not carry the cookies of a visitor.
+     *
+     * @param array<int, string> $allowed Other origins to accept, like `https://panel.ejemplo.com`.
+     * @return bool
+     *
+     * @example
+     * ```php
+     * Request::POST(['csrf' => false], fn () => Security::verifyOrigin(), fn () => ['ok' => true]);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/security.html#origen
+     */
+    public static function verifyOrigin(array $allowed = []): bool
+    {
+        if (($_SERVER['HTTP_SEC_FETCH_SITE'] ?? '') === 'same-origin') {
+            return true; // written by the browser, a page cannot fake it
+        }
+        $origin = (string) ($_SERVER['HTTP_ORIGIN'] ?? '');
+        if ($origin === '' && !empty($_SERVER['HTTP_REFERER'])) {
+            $origin = (string) $_SERVER['HTTP_REFERER'];
+        }
+        return $origin === '' || self::originAllowed($origin, (string) ($_SERVER['HTTP_HOST'] ?? ''), $allowed);
+    }
+
+    /**
+     * Compares one origin with the host of the request, APP_URL and the allowed list.
+     *
+     * @param string $origin Value of the Origin header, or a URL.
+     * @param string $host Host header of the request.
+     * @param array<int, string> $allowed Other origins to accept.
+     * @return bool
+     *
+     * @link https://seip25.github.io/LilaPHP/security.html#origen
+     */
+    public static function originAllowed(string $origin, string $host, array $allowed = []): bool
+    {
+        $normal = static function (string $url): string {
+            $p = parse_url(strtolower(trim($url)));
+            if (!is_array($p) || !isset($p['scheme'], $p['host'])) {
+                return '';
+            }
+            $port = $p['port'] ?? null;
+            $default = $p['scheme'] === 'https' ? 443 : 80;
+            return $p['scheme'] . '://' . $p['host'] . ($port === null || $port === $default ? '' : ":{$port}");
+        };
+        $from = $normal($origin);
+        if ($from === '') {
+            return false; // `null`: sandboxed frames and local files
+        }
+        $list = array_merge($allowed, explode(',', Config::$CORS_ALLOWED_ORIGINS), [Config::$APP_URL]);
+        // Behind a proxy the app may not know if the visitor used https: the host decides.
+        array_push($list, "http://{$host}", "https://{$host}");
+        return in_array($from, array_filter(array_map($normal, $list)), true);
+    }
+
+    /**
+     * Signs the body of a webhook that you send: `t=<time>,v1=<hmac>` for the `X-Webhook-Signature` header.
+     *
+     * @param string $body Exact text that will be sent.
+     * @param string $secret Secret shared with whoever receives it.
+     * @return string
+     *
+     * @example
+     * ```php
+     * $body = json_encode(['evento' => 'pago', 'id' => 7]);
+     * Http::post($url, $body, ['Content-Type: application/json', 'X-Webhook-Signature: ' . Security::signWebhook($body, $secreto)]);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/security.html#webhooks
+     */
+    public static function signWebhook(string $body, string $secret): string
+    {
+        if ($secret === '') {
+            throw new \InvalidArgumentException('Webhook secret is empty.');
+        }
+        $time = time();
+        return "t={$time},v1=" . hash_hmac('sha256', "{$time}.{$body}", $secret);
+    }
+
+    /**
+     * Checks the signature of a webhook that you receive. Understands `t=...,v1=...` (Stripe and signWebhook()) and
+     * `sha256=...` (GitHub, Meta).
+     *
+     * A sender may repeat a webhook: save its id and ignore the ones you already processed.
+     *
+     * @param string $secret Secret of the webhook. Empty: always false.
+     * @param string|null $signature Signature. Default: X-Webhook-Signature, Stripe-Signature or X-Hub-Signature-256.
+     * @param string|null $body Raw body. Default: the one of this request.
+     * @param int $tolerance Seconds that a dated signature stays valid.
+     * @return bool
+     *
+     * @example
+     * ```php
+     * // app/routes/api/webhook.php
+     * Request::POST(['csrf' => false], fn () => Security::verifyWebhook(env('STRIPE_WEBHOOK_SECRET')), function () {
+     *     $evento = Request::json();
+     *     return ['ok' => true];
+     * });
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/security.html#webhooks
+     */
+    public static function verifyWebhook(string $secret, ?string $signature = null, ?string $body = null, int $tolerance = 300): bool
+    {
+        $signature ??= (string) ($_SERVER['HTTP_X_WEBHOOK_SIGNATURE'] ?? $_SERVER['HTTP_STRIPE_SIGNATURE'] ?? $_SERVER['HTTP_X_HUB_SIGNATURE_256'] ?? '');
+        $body ??= (string) file_get_contents('php://input');
+        if ($secret === '' || $signature === '') {
+            return false;
+        }
+        if (str_starts_with($signature, 'sha256=')) {
+            return hash_equals('sha256=' . hash_hmac('sha256', $body, $secret), strtolower($signature));
+        }
+        $time = '';
+        $hashes = [];
+        foreach (explode(',', $signature) as $part) {
+            [$name, $value] = array_pad(explode('=', trim($part), 2), 2, '');
+            if ($name === 't') {
+                $time = $value;
+            } elseif ($name === 'v1') {
+                $hashes[] = $value;
+            }
+        }
+        if (!ctype_digit($time) || abs(time() - (int) $time) > $tolerance) {
+            return false;
+        }
+        $expected = hash_hmac('sha256', "{$time}.{$body}", $secret);
+        foreach ($hashes as $hash) {
+            if (hash_equals($expected, $hash)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

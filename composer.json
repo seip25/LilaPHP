@@ -1,9 +1,9 @@
 {
   "name": "seip25/lila-php",
-  "description": "Minimal PHP framework: file-based pages with server actions, SPA navigation without writing JavaScript (Bluebird), SQLite by default, one-command Linux deploy (PHP-FPM + Nginx + HTTPS), FrankenPHP single binary and Tauri desktop apps.",
+  "description": "Minimal PHP framework: file-based pages with server actions, SPA navigation without writing JavaScript (Bluebird), SQLite by default, one-command Linux deploy (PHP-FPM + Nginx + HTTPS), native Windows desktop apps (Microsoft Store ready).",
   "type": "library",
   "bin": ["bin/lila"],
-  "keywords": ["php", "framework", "micro-framework", "file-based-routing", "spa", "server-actions", "sqlite", "frankenphp", "tauri", "desktop", "tailwind"],
+  "keywords": ["php", "framework", "micro-framework", "file-based-routing", "spa", "server-actions", "sqlite", "php-fpm", "deploy", "desktop", "tailwind"],
   "homepage": "https://seip25.github.io/LilaPHP/",
   "license": "MIT",
   "authors": [

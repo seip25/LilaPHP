@@ -86,8 +86,10 @@ class DeployUpdate extends Command
             // The steps above ran as root: give storage/ back to the pool user (its group is kept).
             $this->execShell("{$sudo}chown -R " . escapeshellarg($pool['user']) . ' ' . escapeshellarg(Config::storage()));
             $this->execShell("{$sudo}systemctl reload " . escapeshellarg("php{$pool['version']}-fpm"));
-            if (is_file("/etc/systemd/system/{$service}-worker.service")) {
-                $this->execShell("{$sudo}systemctl restart " . escapeshellarg("{$service}-worker.service"));
+            foreach (["{$service}-worker.service", "{$service}-ws.service"] as $unit) {
+                if (is_file("/etc/systemd/system/{$unit}")) {
+                    $this->execShell("{$sudo}systemctl restart " . escapeshellarg($unit));
+                }
             }
             if ($this->pingNginx($this->domain())) {
                 return 0;
@@ -105,8 +107,10 @@ class DeployUpdate extends Command
         }
 
         $this->execShell("{$sudo}systemctl restart " . escapeshellarg("{$service}.service"));
-        if (is_file("/etc/systemd/system/{$service}-worker.service")) {
-            $this->execShell("{$sudo}systemctl restart " . escapeshellarg("{$service}-worker.service"));
+        foreach (["{$service}-worker.service", "{$service}-ws.service"] as $unit) {
+            if (is_file("/etc/systemd/system/{$unit}")) {
+                $this->execShell("{$sudo}systemctl restart " . escapeshellarg($unit));
+            }
         }
 
         $port = Config::$PORT;

@@ -61,7 +61,7 @@ class UI
         $classes = self::buttonClasses((string) ($o['variant'] ?? 'primary'), (string) ($o['size'] ?? 'md'));
         $attrs = ['class' => trim($classes . ' ' . ($o['class'] ?? ''))] + (array) ($o['attrs'] ?? []);
         $icon = (string) ($o['icon'] ?? '');
-        // A bare name (`icon => 'save'`) is a Material Icon; anything with markup is used as-is.
+        // A bare name (`icon => 'save'`) goes through icon(); anything with markup is used as-is.
         $icon = $icon !== '' && !str_contains($icon, '<') ? self::icon($icon) : $icon;
         $content = $icon . ($label !== '' ? '<span>' . e($label) . '</span>' : '');
 
@@ -701,11 +701,12 @@ class UI
     }
 
     /**
-     * Material Icons ligature (`UI_ICONS=material`), e.g. `UI::icon('delete')`.
-     * With icons off it returns the `fallback` option (trusted HTML) or ''.
+     * Icon, e.g. `UI::icon('delete')`. UI_ICONS chooses how: `svg` (default) prints a drawing of the framework, with no
+     * fonts and no internet; `material` uses the Google font; `none` prints the `fallback` option (trusted HTML) or ''.
+     * Your own drawings go in `app/ui/icons/<name>.svg`.
      * Options: class, fallback, label (accessible name; without it the icon is aria-hidden).
      *
-     * @param string $name Name in https://fonts.google.com/icons, e.g. 'home'.
+     * @param string $name Name in https://fonts.google.com/icons, e.g. 'home'. SVG brings the 214 most used.
      * @param array<string, mixed> $o Options, see the list above.
      * @return string
      *
@@ -723,9 +724,16 @@ class UI
         }
         $name = (string) preg_replace('/[^a-z0-9_]/', '', strtolower($name));
         $label = (string) ($o['label'] ?? '');
-        $attrs = ['class' => trim('material-icons ' . ($o['class'] ?? ''))]
+        $font = View::iconFont();
+        $attrs = ['class' => trim(($font ? 'material-icons ' : 'lila-icon ') . ($o['class'] ?? ''))]
             + ($label !== '' ? ['role' => 'img', 'aria-label' => $label] : ['aria-hidden' => 'true']);
-        return '<span' . self::attrs($attrs) . '>' . $name . '</span>';
+        if ($font) {
+            return '<span' . self::attrs($attrs) . '>' . $name . '</span>';
+        }
+        $svg = self::svgIcon($name);
+        return $svg === null
+            ? (string) ($o['fallback'] ?? '')
+            : (string) preg_replace_callback('/<svg\b/', static fn (): string => '<svg' . self::attrs($attrs), $svg, 1);
     }
 
     /**
@@ -975,5 +983,137 @@ class UI
     private static function id(string $prefix): string
     {
         return 'bb-' . $prefix . '-' . (++self::$ids) . '-' . substr(bin2hex(random_bytes(3)), 0, 4);
+    }
+
+    /**
+     * Card for login, register and similar screens: icon, title, subtitle, your form and links below.
+     * Options: subtitle, icon (icon name), brand (small text on top), links (['/register' => 'Crear cuenta']), admin.
+     *
+     * @param string $title Title.
+     * @param callable|string $body HTML of the form, or a function that prints it.
+     * @param array<string, mixed> $o Options, see the list above.
+     * @return string
+     *
+     * @example
+     * ```php
+     * echo UI::authCard('Ingresar', $form, ['icon' => 'lock', 'links' => ['/register' => 'Crear cuenta']]);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/components.html#x-auth-card
+     */
+    public static function authCard(string $title, string|callable $body, array $o = []): string
+    {
+        $admin = filter_var($o['admin'] ?? false, FILTER_VALIDATE_BOOL);
+        $icon = self::icon((string) ($o['icon'] ?? ($admin ? 'admin_panel_settings' : 'lock')));
+        $links = '';
+        foreach ((array) ($o['links'] ?? []) as $href => $label) {
+            $links .= self::button((string) $label, ['href' => (string) $href, 'variant' => 'flat-primary', 'size' => 'sm']);
+        }
+        return '<div class="auth-page"><section class="' . trim('card auth-card ' . ($admin ? 'auth-card-admin ' : '') . e($o['class'] ?? '')) . '">'
+            . '<div class="auth-header">'
+            . (($o['brand'] ?? '') !== '' ? '<p class="auth-brand">' . e($o['brand']) . '</p>' : '')
+            . ($icon !== '' ? '<span class="auth-icon">' . $icon . '</span>' : '')
+            . '<h1 class="auth-title">' . e($title) . '</h1>'
+            . (($o['subtitle'] ?? '') !== '' ? '<p class="auth-subtitle">' . e($o['subtitle']) . '</p>' : '')
+            . ($admin ? self::badge(Config::$APP_LANG === 'en' ? 'Restricted area' : 'Acceso restringido', 'warning') : '')
+            . '</div><div class="auth-body">' . self::capture($body) . '</div>'
+            . ($links !== '' ? '<div class="card-footer auth-links">' . $links . '</div>' : '')
+            . '</section></div>';
+    }
+
+    /**
+     * Frame of a panel: top bar, side menu (a drawer on the phone) and content. Goes inside <body> of a layout.
+     *
+     * Each link is `'/url' => 'Texto'` or `'/url' => ['label' => 'Texto', 'icon' => 'home', 'exact' => true, 'badge' => 3]`.
+     * A text without URL is the title of a group: `['/a' => 'A', 'Ventas', '/b' => 'B']`. Links that the desktop build
+     * excludes are not shown.
+     * Options: brand (default APP_NAME), home (link of the brand), user (name), logout ('/logout' or false),
+     * theme (false hides the light/dark button), actions (HTML at the right of the bar).
+     *
+     * @param array<int|string, string|array<string, mixed>> $links Menu.
+     * @param callable|string $body Content: `$outlet` in a layout.
+     * @param array<string, mixed> $o Options, see the list above.
+     * @return string
+     *
+     * @example
+     * ```php
+     * echo UI::appShell(['/panel' => ['label' => 'Inicio', 'icon' => 'home']], $outlet, ['user' => Auth::user()['name'] ?? '']);
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/components.html#x-app-shell
+     */
+    public static function appShell(array $links, string|callable $body, array $o = []): string
+    {
+        $en = Config::$APP_LANG === 'en';
+        $menu = '';
+        foreach ($links as $href => $item) {
+            if (is_int($href)) {
+                $menu .= '<p class="app-shell-group">' . e(is_array($item) ? ($item['label'] ?? '') : $item) . '</p>';
+                continue;
+            }
+            if (!route_enabled($href)) {
+                continue;
+            }
+            $item = is_array($item) ? $item : ['label' => $item];
+            $exact = (bool) ($item['exact'] ?? false);
+            $active = is_active($href, $exact);
+            $menu .= '<a href="' . e($href) . '" data-exact="' . ($exact ? 'true' : 'false') . '" class="app-nav-link' . ($active ? ' is-active" aria-current="page' : '') . '">'
+                . self::icon((string) ($item['icon'] ?? 'chevron_right')) . '<span>' . e($item['label'] ?? $href) . '</span>'
+                . (isset($item['badge']) && (string) $item['badge'] !== '' ? '<span class="badge badge-neutral app-shell-count">' . e($item['badge']) . '</span>' : '')
+                . '</a>';
+        }
+        $logout = $o['logout'] ?? '/logout';
+        $user = trim((string) ($o['user'] ?? ''));
+
+        return '<header class="app-header"><nav class="app-shell-bar">'
+            . '<a href="' . e($o['home'] ?? array_key_first(array_filter($links, 'is_string', ARRAY_FILTER_USE_KEY)) ?? '/') . '" data-no-active class="app-brand"><span>' . e($o['brand'] ?? Config::$APP_NAME) . '</span></a>'
+            . '<div class="app-shell-tools">' . self::capture($o['actions'] ?? '')
+            . (filter_var($o['theme'] ?? true, FILTER_VALIDATE_BOOL)
+                ? '<button type="button" data-toggle="theme" class="app-nav-btn" aria-label="' . ($en ? 'Light or dark' : 'Claro u oscuro') . '">' . self::icon('dark_mode', ['fallback' => '◐']) . '</button>' : '')
+            . ($user !== '' ? '<span class="app-shell-user">' . e($user) . '</span>' : '')
+            . (is_string($logout) && !in_array($logout, ['', 'false'], true) && route_enabled($logout)
+                ? '<a href="' . e($logout) . '" data-no-prefetch data-no-router data-no-active class="app-nav-btn">' . ($en ? 'Sign out' : 'Salir') . '</a>' : '')
+            . '</div></nav></header>'
+            . '<main class="app-shell"><aside data-auto-drawer data-keep-mobile-inline class="app-sidebar app-shell-side">' . $menu . '</aside>'
+            . '<section class="app-shell-content">' . self::capture($body) . '</section></main>';
+    }
+
+    /**
+     * Title of a page with its buttons at the right.
+     *
+     * @param string $title Title.
+     * @param string $subtitle Text below the title.
+     * @param callable|string $actions HTML of the buttons.
+     * @return string
+     *
+     * @example
+     * ```php
+     * echo UI::pageHeader('Clientes', '128 activos', UI::button('Nuevo', ['href' => '/clientes/nuevo']));
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/components.html#x-page-header
+     */
+    public static function pageHeader(string $title, string $subtitle = '', string|callable $actions = ''): string
+    {
+        $buttons = trim(self::capture($actions));
+        return '<div class="page-header"><div><h1 class="page-title">' . e($title) . '</h1>'
+            . ($subtitle !== '' ? '<p class="text-sm muted">' . e($subtitle) . '</p>' : '') . '</div>'
+            . ($buttons !== '' ? '<div class="page-header-actions">' . $buttons . '</div>' : '') . '</div>';
+    }
+
+    /** @var array<string, string>|null Drawings of _core/assets/icons/icons.php. */
+    private static ?array $svgIcons = null;
+
+    /** Inline SVG of an icon: `app/ui/icons/<name>.svg` of the project first, then the ones of the framework. */
+    private static function svgIcon(string $name): ?string
+    {
+        $own = Config::$DIR_APP . "/ui/icons/{$name}.svg";
+        if ($name !== '' && is_file($own)) {
+            return (string) file_get_contents($own);
+        }
+        self::$svgIcons ??= require Config::$DIR_CORE . '/assets/icons/icons.php';
+        return isset(self::$svgIcons[$name])
+            ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' . self::$svgIcons[$name] . '</svg>'
+            : null;
     }
 }

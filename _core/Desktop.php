@@ -292,6 +292,8 @@ class Desktop
         $backup = null;
         if ($previous !== '' && $previous !== $current) {
             $backup = self::backupDatabase("pre-update-v{$previous}-to-v{$current}");
+            // Pages saved by the previous version.
+            Cache::clear();
         }
 
         @mkdir(dirname($versionFile), 0775, true);
@@ -316,9 +318,12 @@ class Desktop
     public static function checkUpdate(?string $updateUrl = null, ?string $currentVersion = null): array
     {
         $cfg = self::config();
-        $url = trim((string) ($updateUrl ?? $cfg['updateUrl'] ?? ''));
+        $url = self::manifestUrl((string) ($updateUrl ?? $cfg['updateUrl'] ?? ''));
         $current = trim((string) ($currentVersion ?? $cfg['version'] ?? '0.1.0'));
 
+        if (self::fromStore()) {
+            return ['available' => false, 'current' => $current, 'reason' => 'microsoft_store'];
+        }
         if ($url === '') {
             return ['available' => false, 'current' => $current, 'reason' => 'no_update_url'];
         }
@@ -350,6 +355,221 @@ class Desktop
         } catch (\Throwable) {
             return ['available' => false, 'current' => $current, 'offline' => true];
         }
+    }
+
+    /**
+     * Address of latest.json. `updateUrl` accepts the file or the folder where it is published.
+     *
+     * @param string $updateUrl
+     * @return string Empty when there is none.
+     *
+     * @example
+     * ```php
+     * Desktop::manifestUrl('https://midominio.com/app'); // "https://midominio.com/app/latest.json"
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/desktop.html#actualizaciones
+     */
+    public static function manifestUrl(string $updateUrl): string
+    {
+        $url = trim($updateUrl);
+        return $url === '' || preg_match('#\.json(\?.*)?$#i', $url) === 1 ? $url : rtrim($url, '/') . '/latest.json';
+    }
+
+    /**
+     * True inside the Microsoft Store package: the Store installs its updates and the app must not replace itself.
+     *
+     * @return bool
+     *
+     * @example
+     * ```php
+     * <?php if (!Desktop::fromStore()): ?> ...update button... <?php endif; ?>
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/desktop.html#microsoft-store
+     */
+    public static function fromStore(): bool
+    {
+        return !empty(self::config()['fromStore']);
+    }
+
+    /**
+     * Call made by the desktop window itself: it carries DESKTOP_TOKEN in the `X-Desktop-Token` header, which a page of
+     * another site cannot know or send. Replaces the CSRF token in the internal endpoints.
+     *
+     * @return bool
+     *
+     * @link https://seip25.github.io/LilaPHP/desktop.html#seguridad-local
+     */
+    public static function trustedCall(): bool
+    {
+        $given = (string) ($_SERVER['HTTP_X_DESKTOP_TOKEN'] ?? '');
+        return Config::isDesktop() && Config::$DESKTOP_TOKEN !== '' && $given !== '' && hash_equals(Config::$DESKTOP_TOKEN, $given);
+    }
+
+    /**
+     * Native menu of the desktop window (File, Edit, Go, View, Help), in the language of the app.
+     *
+     * `desktop/desktop.json` completes it: `"menu": {"go": [{"label": "Ventas", "route": "/ventas", "shortcut": "Ctrl+1"}],
+     * "preferences": "/ajustes", "hide": ["backup"], "extra": [{"label": "Reportes", "items": [...]}]}`. Each item has a
+     * `label` and a `route` of the app, a `url` (opens in the browser) or an `action`; `"-"` is a separator.
+     *
+     * @return array<int, array{label: string, items: array<int, mixed>}>
+     *
+     * @example
+     * ```php
+     * Desktop::menu()[0]['label']; // "&Archivo"
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/desktop.html#menu-nativo
+     */
+    public static function menu(): array
+    {
+        $cfg = self::config();
+        $menu = is_array($cfg['menu'] ?? null) ? $cfg['menu'] : [];
+        $hide = array_map('strval', (array) ($menu['hide'] ?? []));
+        $lang = str_starts_with(Config::$APP_LANG, 'pt') ? 2 : (Config::$APP_LANG === 'en' ? 1 : 0);
+        $t = static fn (string ...$texts): string => $texts[$lang];
+        $item = static fn (string $action, string $label, string $shortcut = ''): array => ['action' => $action, 'label' => $label, 'shortcut' => $shortcut];
+        $custom = static function (mixed $items): array {
+            $out = [];
+            foreach ((array) $items as $entry) {
+                if ($entry === '-') {
+                    $out[] = '-';
+                } elseif (is_array($entry) && !empty($entry['label'])) {
+                    // A route that the desktop version excludes must not stay in the menu.
+                    if (!empty($entry['route']) && !self::allowsRoute((string) $entry['route'])) {
+                        continue;
+                    }
+                    $out[] = array_map('strval', array_intersect_key($entry, array_flip(['label', 'route', 'url', 'action', 'shortcut'])));
+                }
+            }
+            return $out;
+        };
+
+        $name = (string) ($cfg['name'] ?? Config::$APP_NAME);
+        $preferences = (string) ($menu['preferences'] ?? '');
+        $go = $custom($menu['go'] ?? []);
+        $groups = [
+            [$t('&Archivo', '&File', '&Arquivo'), [
+                $item('home', $t('&Inicio', '&Home', '&Início'), 'Alt+Home'),
+                $item('print', $t('Im&primir…', '&Print…', 'Im&primir…'), 'Ctrl+P'),
+                '-',
+                $preferences !== '' ? ['route' => $preferences, 'label' => $t('Pre&ferencias…', 'Pre&ferences…', 'Pre&ferências…'), 'shortcut' => 'Ctrl+,'] : '-',
+                $item('backup', $t('Crear &copia de seguridad', 'Create &backup', 'Criar &cópia de segurança')),
+                $item('data', $t('Abrir carpeta de &datos', 'Open &data folder', 'Abrir pasta de &dados')),
+                '-',
+                $item('quit', $t('&Salir', 'E&xit', '&Sair'), 'Alt+F4'),
+            ]],
+            [$t('&Editar', '&Edit', '&Editar'), [
+                $item('undo', $t('&Deshacer', '&Undo', '&Desfazer'), 'Ctrl+Z'),
+                $item('redo', $t('&Rehacer', '&Redo', '&Refazer'), 'Ctrl+Y'),
+                '-',
+                $item('cut', $t('Cor&tar', 'Cu&t', 'Recor&tar'), 'Ctrl+X'),
+                $item('copy', $t('&Copiar', '&Copy', '&Copiar'), 'Ctrl+C'),
+                $item('paste', $t('&Pegar', '&Paste', 'Co&lar'), 'Ctrl+V'),
+                '-',
+                $item('selectAll', $t('Seleccionar &todo', 'Select &all', 'Selecionar &tudo'), 'Ctrl+A'),
+            ]],
+            [$t('&Ir', '&Go', '&Ir'), [
+                $item('back', $t('&Atrás', '&Back', '&Voltar'), 'Alt+Left'),
+                $item('forward', $t('A&delante', '&Forward', '&Avançar'), 'Alt+Right'),
+                ...($go !== [] ? ['-', ...$go] : []),
+            ]],
+            ...array_map(static fn (array $extra): array => [(string) ($extra['label'] ?? ''), $custom($extra['items'] ?? [])], array_filter((array) ($menu['extra'] ?? []), 'is_array')),
+            [$t('&Ver', '&View', 'E&xibir'), [
+                $item('reload', $t('&Recargar', '&Reload', '&Recarregar'), 'F5'),
+                '-',
+                $item('zoomIn', $t('&Acercar', 'Zoom &in', '&Ampliar'), 'Ctrl+Plus'),
+                $item('zoomOut', $t('A&lejar', 'Zoom &out', '&Reduzir'), 'Ctrl+-'),
+                $item('zoomReset', $t('&Tamaño normal', '&Actual size', '&Tamanho normal'), 'Ctrl+0'),
+                '-',
+                $item('fullscreen', $t('&Pantalla completa', '&Full screen', '&Tela cheia'), 'F11'),
+                ...(Config::isDev() ? ['-', $item('devtools', 'DevTools', 'F12')] : []),
+            ]],
+            [$t('A&yuda', '&Help', 'A&juda'), [
+                $item('manual', $t('&Manual', '&Manual', '&Manual'), 'F1'),
+                '-',
+                ...(self::fromStore() || trim((string) ($cfg['updateUrl'] ?? '')) !== '' ? [$item('update', $t('&Buscar actualizaciones…', 'Check for &updates…', '&Buscar atualizações…'))] : []),
+                $item('about', $t('&Acerca de ', '&About ', '&Sobre ') . $name),
+            ]],
+        ];
+
+        $out = [];
+        foreach ($groups as [$label, $items]) {
+            $items = array_values(array_filter($items, static fn (mixed $i): bool => !is_array($i) || !in_array($i['action'] ?? '', $hide, true)));
+            $clean = [];
+            foreach ($items as $i) {
+                // No separator at the start or next to another one.
+                if ($i !== '-' || ($clean !== [] && end($clean) !== '-')) {
+                    $clean[] = $i;
+                }
+            }
+            if ($clean !== [] && end($clean) === '-') {
+                array_pop($clean);
+            }
+            if ($label !== '' && $clean !== []) {
+                $out[] = ['label' => $label, 'items' => $clean];
+            }
+        }
+        return $out;
+    }
+
+    /**
+     * What the desktop window needs to open: menu, texts of its dialogs, start page and data folder.
+     *
+     * @return array<string, mixed>
+     *
+     * @link https://seip25.github.io/LilaPHP/desktop.html#menu-nativo
+     */
+    public static function hostInfo(): array
+    {
+        $cfg = self::config();
+        $lang = str_starts_with(Config::$APP_LANG, 'pt') ? 2 : (Config::$APP_LANG === 'en' ? 1 : 0);
+        $texts = [
+            'noWebView' => ['Falta Microsoft Edge WebView2. ¿Abrir su página de descarga?', 'Microsoft Edge WebView2 is missing. Open its download page?', 'Falta o Microsoft Edge WebView2. Abrir a página de download?'],
+            'backupDone' => ['Copia de seguridad creada. ¿Abrir su carpeta?', 'Backup created. Open its folder?', 'Cópia de segurança criada. Abrir a pasta?'],
+            'backupError' => ['No se pudo crear la copia de seguridad.', 'The backup could not be created.', 'Não foi possível criar a cópia de segurança.'],
+            'updateNone' => ['Ya tenés la última versión.', 'You have the latest version.', 'Você já tem a versão mais recente.'],
+            'updateOffline' => ['No se pudo buscar actualizaciones: revisá la conexión.', 'Could not check for updates: check the connection.', 'Não foi possível buscar atualizações: verifique a conexão.'],
+            'updateFound' => ['Hay una versión nueva:', 'New version available:', 'Há uma nova versão:'],
+            'updateAsk' => ['¿Descargarla ahora?', 'Download it now?', 'Baixar agora?'],
+            'updateDownloading' => ['Descargando la actualización…', 'Downloading the update…', 'Baixando a atualização…'],
+            'updateError' => ['No se pudo descargar la actualización.', 'The update could not be downloaded.', 'Não foi possível baixar a atualização.'],
+            'updateReady' => ['La actualización se instala al cerrar la ventana. ¿Cerrarla ahora?', 'The update is installed when the window closes. Close it now?', 'A atualização é instalada ao fechar a janela. Fechar agora?'],
+        ];
+        return [
+            'name' => (string) ($cfg['name'] ?? Config::$APP_NAME),
+            'version' => (string) ($cfg['version'] ?? '0.1.0'),
+            'startUrl' => '/' . ltrim((string) ($cfg['startUrl'] ?? '/'), '/'),
+            'lang' => Config::$APP_LANG,
+            'store' => self::fromStore(),
+            'autoCheck' => !self::fromStore() && trim((string) ($cfg['updateUrl'] ?? '')) !== '' && ($cfg['autoCheck'] ?? true) !== false,
+            'menu' => self::menu(),
+            'texts' => array_map(static fn (array $t): string => $t[$lang], $texts),
+        ];
+    }
+
+    /**
+     * Complete page (theme of the app, no scripts) for the Manual and About windows of the native menu.
+     *
+     * @param string $title
+     * @param string $body Safe HTML, e.g. from renderMarkdown().
+     * @return string
+     *
+     * @link https://seip25.github.io/LilaPHP/desktop.html#menu-nativo
+     */
+    public static function page(string $title, string $body): string
+    {
+        return '<!doctype html><html lang="' . e(Config::$APP_LANG) . '"><head><meta charset="utf-8"><title>' . e($title) . '</title>'
+            . '<style' . ' nonce="' . Security::cspNonce() . '"' . '>'
+            . ':root{color-scheme:light dark}*{box-sizing:border-box}'
+            . 'body{margin:0;padding:28px 34px 40px;font:15px/1.65 "Segoe UI",system-ui,sans-serif;color:light-dark(#1d2330,#dfe4ee);background:light-dark(#fbfcfe,#181b22)}'
+            . 'h1{font-size:24px;line-height:1.25;margin:0 0 14px}h2{font-size:18px;margin:28px 0 8px;padding-top:14px;border-top:1px solid light-dark(#e3e7ef,#2a2f3b)}h3{font-size:15px;margin:20px 0 6px}'
+            . 'p,ul{margin:0 0 12px}ul{padding-left:22px}a{color:light-dark(#2457c5,#8fb4ff)}'
+            . 'code{font:13px Consolas,monospace;padding:1px 6px;background:light-dark(#eef1f7,#262b36);overflow-wrap:anywhere}pre{padding:12px;overflow:auto;background:light-dark(#eef1f7,#232833)}pre code{padding:0}'
+            . 'dl{display:grid;grid-template-columns:auto 1fr;gap:6px 18px;margin:22px 0 0;padding-top:16px;border-top:1px solid light-dark(#e3e7ef,#2a2f3b);font-size:13px}dt{opacity:.7}dd{margin:0;overflow-wrap:anywhere}'
+            . '</style></head><body>' . $body . '</body></html>';
     }
 
     /**
@@ -625,12 +845,23 @@ class Desktop
         foreach ($strip as $key) {
             unset($parsed[$key]);
         }
-        // The web .env may hold any other secret (STRIPE_SECRET, DATABASE_URL...) and this file ships to every PC.
+        // The web .env may hold any other secret under any name (STRIPE=sk_live_..., DATABASE_URL...) and this file ships
+        // to every PC: only the variables of the framework pass, plus the ones named in "env" of desktop.json.
         // What the developer wrote by hand in desktop/.secrets is deliberate and stays.
         if (basename($sourceEnvFile) !== '.secrets') {
-            $parsed = array_filter($parsed, static fn (mixed $value, string $key): bool =>
-                !preg_match('/SECRET|PASSW|PWD|TOKEN|PRIVATE|CREDENTIAL|(^|_)KEY$|_DSN$|WEBHOOK/i', $key)
-                && !preg_match('#^[a-z][a-z0-9+.-]*://[^/\s]*@#i', (string) $value), ARRAY_FILTER_USE_BOTH);
+            $allowed = array_values(array_filter(array_map('strval', (array) (self::config()['env'] ?? []))));
+            $own = '/^(APP_(NAME|LANG|TIMEZONE)|UI_[A-Z_]+|CACHE_PREFIX|SESSION_LIFETIME|LOGIN_ACCOUNT_LIMIT|RATE_LIMIT(_WINDOW)?|LOG_[A-Z_]+|QUEUE_TIMEOUT)$/';
+            $parsed = array_filter($parsed, static function (mixed $value, string $key) use ($allowed, $own): bool {
+                if (preg_match($own, $key) === 1) {
+                    return true;
+                }
+                foreach ($allowed as $pattern) {
+                    if (self::matchGlob($key, $pattern)) {
+                        return true;
+                    }
+                }
+                return false;
+            }, ARRAY_FILTER_USE_BOTH);
         }
 
         $parsed['APP_NAME'] = (string) ($parsed['APP_NAME'] ?? (Config::$APP_NAME ?: 'LilaApp'));

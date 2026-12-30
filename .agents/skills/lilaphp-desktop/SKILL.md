@@ -16,8 +16,10 @@ Use this guide whenever building or debugging a LilaPHP Desktop application.
 ```bash
 php cli.php desktop:init --auto-login --start=/dashboard
 php cli.php desktop:dev      # runs offline against desktop/database/desktop.sqlite
-php cli.php desktop:build    # packages dist/desktop/ (+ start.vbs, installer.iss, latest.json)
+php cli.php desktop:build    # packages dist/desktop/ (<Name>.exe with native menu, installer.iss, latest.json)
+php cli.php desktop:build --store   # also <slug>-<version>.msix for the Microsoft Store (version >= 1, Windows SDK)
 ```
+On Windows the window is a small C# program (WebView2) compiled with the csc.exe of Windows; `--edge` uses the Edge `--app` window instead. Menu: `"menu": {"go": [{"label", "route", "shortcut"}], "preferences": "/ajustes", "hide": ["print"], "extra": [...]}` in `desktop.json`. Icon: `desktop/icon.png` (512x512). When `desktop/php` is empty, `desktop:build` offers to copy the PHP of this PC.
 Optional Tauri v2 mode: `php cli.php desktop:init --mode=tauri --id=com.company.app`.
 Re-running `desktop:init` on an existing project only refreshes `desktop/launcher.php` and `desktop/README.md` (after upgrading LilaPHP); `--force` regenerates everything. In Git Bash use `--start=//dashboard` (MSYS rewrites `/dashboard`).
 For apps without login (`init --auth=none`), `make:crud`/`make:page --auth` generate pages without `Middleware\Auth` (it does not exist there).
@@ -32,13 +34,13 @@ desktop/
 ├── routes/          # desktop-only API endpoints (take precedence over app/routes/)
 ├── database/        # desktop.sqlite used ONLY in desktop:dev (excluded from builds)
 ├── seed.php         # runs automatically once on fresh DB via Desktop::autoSeedOnce()
-├── manual.md        # built-in manual rendered at GET /_lila/desktop/manual
-├── about.md         # built-in about info rendered at GET /_lila/desktop/about
+├── manual.md        # Help → Manual (F1), GET /_lila/desktop/manual
+├── about.md         # Help → About, GET /_lila/desktop/about (?format=html|page)
 ├── launcher.php     # free loopback port + single-instance desktop.lock + Edge/Chrome --app
 └── php/             # optional portable PHP NTS x64 for end-user machines without PHP
 ```
 
-- **NEVER ship `.env` in Desktop**: when `APP_MODE=desktop`, `Core\Config` loads `DATA_DIR/.secrets` or `desktop/.secrets` instead of `.env`. `desktop:build` generates a sanitized `dist/desktop/app/desktop/.secrets` via `Core\Desktop::buildSafeSecrets()` (stripping `DB_PASSWORD`, `API_KEY`, `OPENAI_API_KEY`, `MAIL_PASSWORD`, etc.) and excludes `.env` and `.env.bak`.
+- **NEVER ship `.env` in Desktop**: when `APP_MODE=desktop`, `Core\Config` loads `DATA_DIR/.secrets` or `desktop/.secrets` instead of `.env`. `desktop:build` generates a sanitized `dist/desktop/app/desktop/.secrets` via `Core\Desktop::buildSafeSecrets()`: only known framework variables pass; name your own ones in `"env": ["MY_*"]` of `desktop.json`. It excludes `.env*`, keys, certificates and `auth.json`, and aborts when a secret value of the web `.env` appears inside the packaged files.
 - **Loopback security**: `Security::guardDesktop()` requires a loopback `Host` (`127.0.0.1` / `localhost`) and the random 256-bit `DESKTOP_TOKEN` (exchanged on first load `/?_desktop_token=...` into an `HttpOnly; SameSite=Strict` cookie). Requests without the token return `401`.
 
 ## 3. Separating & Sharing Routes Between Web and Desktop

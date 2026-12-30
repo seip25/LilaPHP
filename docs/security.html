@@ -194,7 +194,46 @@ flash('Guardado', 'success');            // toast en la próxima página
   <li>Formularios a mano: <code>&lt;?= csrf_field() ?&gt;</code>.</li>
 </ul>
 
+<h3 id="origen">Verificar el origen</h3>
+<p>Para una ruta sin CSRF que solo debería llamar tu propio sitio. Compara <code>Origin</code> (o <code>Referer</code>) con tu dominio y con <code>CORS_ALLOWED_ORIGINS</code>:</p>
+<div class="code" data-lang="php"><textarea>
+Request::POST(['csrf' => false], fn () => Core\Security::verifyOrigin(), fn () => ['ok' => true]);
+
+// Aceptar además otro sitio tuyo
+Core\Security::verifyOrigin(['https://panel.ejemplo.com']);
+</textarea></div>
+
+<h3 id="webhooks">Firmar y verificar webhooks</h3>
+<div class="code" data-lang="php" data-title="app/routes/api/webhook.php (recibir)"><textarea>
+<?php
+use Core\Request;
+use Core\Security;
+
+// Entiende las firmas de Stripe, GitHub, Meta y las de signWebhook()
+Request::POST(['csrf' => false], fn () => Security::verifyWebhook(env('STRIPE_WEBHOOK_SECRET')), function () {
+    $evento = Request::json();
+    // Un webhook puede llegar repetido: guardá su id e ignorá los que ya procesaste.
+    return ['ok' => true];
+});
+</textarea></div>
+<div class="code" data-lang="php" data-title="Enviar"><textarea>
+$body = json_encode(['evento' => 'pago', 'id' => 7]);
+Core\Http::post($url, $body, [
+    'Content-Type: application/json',
+    'X-Webhook-Signature: ' . Core\Security::signWebhook($body, $secreto),
+]);
+</textarea></div>
+<p>La firma con fecha vence a los 5 minutos y la comparación no filtra información por tiempo. Sin secreto configurado rechaza todo.</p>
+
 <h2 id="rate-limit">Rate limit</h2>
+<p>El login ya viene limitado de tres formas, sin configurar nada:</p>
+<table>
+  <tr><th>Límite</th><th>Frena</th></tr>
+  <tr><td>Por email + IP</td><td>Probar muchas contraseñas contra una cuenta</td></tr>
+  <tr><td>Por IP</td><td>Probar una contraseña contra muchas cuentas</td></tr>
+  <tr><td>Por cuenta, sumando todas las IP (<code>LOGIN_ACCOUNT_LIMIT</code>, 20 en 15 minutos)</td><td>Un ataque repartido entre muchas direcciones. Quien ya entró desde esa misma conexión (IP) en los últimos 30 días puede seguir entrando, así nadie te deja afuera de tu propia cuenta a propósito</td></tr>
+</table>
+<p>Para el resto del sitio:</p>
 <div class="code" data-lang="ini" data-title=".env"><textarea>
 RATE_LIMIT=120          # requests por ventana e IP (0 = desactivado)
 RATE_LIMIT_WINDOW=60

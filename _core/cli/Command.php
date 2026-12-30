@@ -340,6 +340,27 @@ abstract class Command
     }
 
     /**
+     * Name for files, services and folders: lower case letters, numbers and dashes ("Gestión Ñandú" → "gestion-nandu").
+     *
+     * @param string $value
+     * @param string $default Used when nothing is left.
+     * @return string
+     *
+     * @example
+     * ```php
+     * $this->slug('Mi Tienda'); // "mi-tienda"
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/cli.html#comandos-propios
+     */
+    protected function slug(string $value, string $default = 'lilaphp'): string
+    {
+        $plain = strtr(mb_strtolower($value), ['á' => 'a', 'à' => 'a', 'â' => 'a', 'ã' => 'a', 'ä' => 'a', 'é' => 'e', 'è' => 'e', 'ê' => 'e', 'ë' => 'e',
+            'í' => 'i', 'ì' => 'i', 'î' => 'i', 'ï' => 'i', 'ó' => 'o', 'ò' => 'o', 'ô' => 'o', 'õ' => 'o', 'ö' => 'o', 'ú' => 'u', 'ù' => 'u', 'û' => 'u', 'ü' => 'u', 'ñ' => 'n', 'ç' => 'c']);
+        return trim((string) preg_replace('/[^a-z0-9]+/', '-', $plain), '-') ?: $default;
+    }
+
+    /**
      * Updates (or appends) KEY=value lines in the project .env.
      *
      * @param array<string, string> $values Variable => value.

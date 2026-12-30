@@ -11,7 +11,7 @@ use Core\Database;
  * `php cli.php db:backup [--keep=14] [--dir=storage/backups] [--if-exists]`
  *
  * SQLite: consistent online copy with `VACUUM INTO` (the app keeps running).
- * MySQL:  mysqldump (must be installed). Old backups beyond --keep are deleted.
+ * MySQL: mysqldump. PostgreSQL: pg_dump (must be installed). Old backups beyond --keep are deleted.
  * `--if-exists`: exit 0 when the SQLite file was not created yet (first deploy).
  *
  * @link https://seip25.github.io/LilaPHP/database.html#backups
@@ -54,29 +54,40 @@ class Backup extends Command
             Database::query('VACUUM INTO ' . Database::getInstance()?->quote($target));
             @chmod($target, 0600);
             $pattern = "{$dir}/app-*.sqlite";
-        } elseif (Config::$DB_TYPE === 'mysql') {
-            if ($this->which('mysqldump') === null) {
-                $this->error('mysqldump no está instalado.');
+        } else {
+            $postgres = Config::$DB_TYPE === 'pgsql';
+            $tool = $postgres ? 'pg_dump' : 'mysqldump';
+            if ($this->which($tool) === null) {
+                $this->error($this->t("{$tool} no está instalado.", "{$tool} is not installed."));
                 return 1;
             }
             $target = "{$dir}/" . Config::$DB_NAME . "-{$stamp}.sql.gz";
-            $cnf = tempnam(sys_get_temp_dir(), 'lila');
-            file_put_contents($cnf, "[client]\nuser=" . Config::$DB_USER . "\npassword=\"" . addcslashes(Config::$DB_PASSWORD, '\\"') . "\"\nhost=" . Config::$DB_HOST . "\nport=" . Config::$DB_PORT . "\n");
-            // Not piped to gzip: the pipe would return gzip's exit code and hide a failed dump.
             $raw = substr($target, 0, -3);
+            // The password goes in a private file, never in the command line (other users can read it with ps).
+            $secret = (string) tempnam(sys_get_temp_dir(), 'lila');
+            @chmod($secret, 0600);
+            if ($postgres) {
+                $e = static fn (string $v): string => addcslashes($v, '\\:');
+                file_put_contents($secret, '*:*:*:' . $e(Config::$DB_USER) . ':' . $e(Config::$DB_PASSWORD) . "\n");
+                putenv('PGPASSFILE=' . $secret);
+                $dump = 'pg_dump --no-password --no-owner --no-privileges --host=' . escapeshellarg(Config::$DB_HOST) . ' --port=' . (int) Config::$DB_PORT
+                    . ' --username=' . escapeshellarg(Config::$DB_USER) . ' --file=' . escapeshellarg($raw) . ' ' . escapeshellarg(Config::$DB_NAME);
+            } else {
+                file_put_contents($secret, "[client]\nuser=" . Config::$DB_USER . "\npassword=\"" . addcslashes(Config::$DB_PASSWORD, '\\"') . "\"\nhost=" . Config::$DB_HOST . "\nport=" . Config::$DB_PORT . "\n");
+                $dump = 'mysqldump --defaults-extra-file=' . escapeshellarg($secret) . ' --single-transaction --quick --no-tablespaces --result-file=' . escapeshellarg($raw) . ' ' . escapeshellarg(Config::$DB_NAME);
+            }
+            // Not piped to gzip: the pipe would return gzip's exit code and hide a failed dump.
             $old = umask(0077);
-            $code = $this->execShell('mysqldump --defaults-extra-file=' . escapeshellarg($cnf) . ' --single-transaction --quick --no-tablespaces --result-file=' . escapeshellarg($raw) . ' ' . escapeshellarg(Config::$DB_NAME) . ' && gzip -f ' . escapeshellarg($raw), false);
+            $code = $this->execShell($dump . ' && gzip -f ' . escapeshellarg($raw), false);
             umask($old);
-            @unlink($cnf);
+            putenv('PGPASSFILE');
+            @unlink($secret);
             if ($code !== 0) {
                 @unlink($raw);
-                $this->error('mysqldump falló.');
+                $this->error($this->t("{$tool} falló.", "{$tool} failed."));
                 return 1;
             }
             $pattern = "{$dir}/" . Config::$DB_NAME . '-*.sql.gz';
-        } else {
-            $this->error('db:backup soporta sqlite y mysql. Para PostgreSQL usá pg_dump.');
-            return 1;
         }
 
         $files = glob($pattern) ?: [];

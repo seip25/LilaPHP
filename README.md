@@ -72,10 +72,11 @@ La primera vez `dev` crea `.env`, `APP_KEY`, la base SQLite y las tablas. Abrí 
 | **Componentes `<x-*>` y temas** | `<x-form>`, `<x-input>`, `<x-select>`, `<x-button>`, `<x-card>`, `<x-modal>`, `<x-datatable>`... con autocompletado en VS Code (`php cli.php ide`). Temas para **Tailwind** (`lila` por defecto, `shadcn`, `material`) o **Bootstrap 5.3** (`material`, `bootstrap`), con las mismas clases (`.btn`, `.card`, `.input`): `php cli.php theme` |
 | **Base de datos y CSV** | SQLite (WAL), MySQL/PgSQL, `migrate --plan`, `LILA_AUTO_MIGRATE`, `TableQuery` y `Export::csv` seguro |
 | **Seguridad, 2FA y Admin** | CSRF, throttle, **2FA TOTP en `/profile` (con QR) y `/login`**, panel `/admin` (`admin:init`, `admin:create`, métricas y caché), **SMTP (`Core\Mail`)**, JWT |
-| **Deploy VPS** | `php cli.php deploy` desde Windows/Mac/Linux: **PHP-FPM** con un usuario por app (o **FrankenPHP**), Nginx, HTTPS, backup previo y vuelta atrás automática si la release falla |
-| **Escritorio v2** | `desktop:init` + `desktop:dev` + `desktop:build`: `desktop/.secrets` (nunca `.env`), `routes.php`, `desktop/pages/`, `desktop/database/`, `manual.md` y `about.md` |
+| **Deploy VPS** | `php cli.php deploy` desde Windows/Mac/Linux: **PHP-FPM** en `/var/www/<app>` con un usuario por app, Nginx, HTTPS, backup previo y vuelta atrás automática si la release falla. `server:setup` prepara el servidor (extensiones, MySQL, PostgreSQL, Redis); `--no-ssh` arma un paquete para subir a mano |
+| **Tiempo real y caché** | WebSockets en PHP con salas y permisos (`Ws::publish`, Workerman), caché APCu por defecto y colas en la base o Redis, con claves separadas por proyecto |
+| **Escritorio v2** | `desktop:init` + `desktop:dev` + `desktop:build`: `.exe` con menú nativo de Windows, actualizaciones, paquete para la **Microsoft Store** (`--store`), `desktop/.secrets` (nunca `.env`), `routes.php`, `manual.md` y `about.md` |
 | **Soporte IA nativo** | `AGENTS.md` + 4 skills en `.agents/skills/` (`lilaphp-app`, `lilaphp-auth-admin`, `lilaphp-desktop`, `lilaphp-deploy`), copiados automáticamente por `lila init` |
-| **Binario** | `php cli.php build:binary`: FrankenPHP embed (runtime + app en un archivo) |
+| **Binario** | `php cli.php build:binary`: runtime + app en un archivo (FrankenPHP embed) |
 
 ## Estructura (proyecto creado con `lila init`)
 
@@ -105,16 +106,17 @@ php cli.php react:init                            # agrega React + Vite opcional
 php cli.php make:crud Producto --fields=nombre:string,precio:decimal,activo:bool
 php cli.php migrate --plan                        # previsualiza cambios sin tocar la BD
 php cli.php migrate                               # sincroniza tablas desde los modelos
-php cli.php deploy                                # publica en tu VPS por SSH (PHP-FPM; --runtime=frankenphp)
+php cli.php server:setup --check                  # qué tiene y qué le falta a tu servidor (sin --check lo instala)
+php cli.php deploy                                # publica en tu VPS por SSH (--no-ssh: paquete para subir a mano)
 php cli.php deploy:rollback                       # vuelve a la release anterior
 php cli.php desktop:init                          # configura desktop/ (--auto-login --start=/dashboard)
-php cli.php desktop:dev                           # abre app desktop sin Rust/Go · desktop:build
+php cli.php desktop:dev                           # abre app desktop sin Rust/Go · desktop:build [--store]
 php cli.php doctor                                # diagnóstico
 ```
 
 ## Servidores soportados
 
-**PHP-FPM** (por defecto en producción, `pm = ondemand`: ~0 MB en reposo), **FrankenPHP** (servicio dedicado con worker mode opcional), `php -S` (desarrollo y escritorio) y Apache. El document root es siempre `public/`.
+**PHP-FPM + Nginx** (por defecto en producción, `pm = ondemand`: ~0 MB en reposo) y `php -S` (desarrollo y escritorio). También funciona con Apache y, de forma opcional, con FrankenPHP (`--runtime=frankenphp`). El document root es siempre `public/`.
 
 ## Licencia
 

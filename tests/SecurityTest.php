@@ -132,10 +132,10 @@ return [
         assert_true(!Dispatcher::isPublicSegment('_x') && Dispatcher::isPublicSegment('users'));
 
         $env = (string) tempnam(sys_get_temp_dir(), 'lila');
-        file_put_contents($env, "APP_NAME=x\nSTRIPE_SECRET=sk1\nMP_ACCESS_TOKEN=tk1\nFOO_PASSWORD=pw1\nMY_PRIVATE_KEY=k1\nDATABASE_URL=mysql://u:p@h/d\nUI_THEME=shadcn\n");
+        file_put_contents($env, "APP_NAME=x\nSTRIPE_SECRET=secreto-stripe\nMP_ACCESS_TOKEN=secreto-token\nFOO_PASSWORD=secreto-clave\nMY_PRIVATE_KEY=secreto-llave\nDATABASE_URL=mysql://u:p@h/d\nUI_THEME=shadcn\n");
         $safe = Desktop::buildSafeSecrets($env);
         unlink($env);
-        foreach (['sk1', 'tk1', 'pw1', 'k1', 'u:p@h'] as $secret) {
+        foreach (['secreto-', 'u:p@h'] as $secret) {
             assert_true(!str_contains($safe, $secret), $secret);
         }
         assert_contains('UI_THEME', $safe);
@@ -172,5 +172,97 @@ return [
         $db->createTable('quotes', ['id' => ['type' => 'int', 'primaryKey' => true, 'autoIncrement' => true], 'title' => ['type' => 'string', 'default' => "it's"], 'n' => ['type' => 'int']]);
         $db->getConnection()->exec('INSERT INTO quotes (n) VALUES (1)');
         assert_eq("it's", $db->getConnection()->query('SELECT title FROM quotes')->fetchColumn());
+    },
+
+    'Login: an account is protected from many IPs, and its owner is not locked out' => function (): void {
+        $prev = [$_SERVER['REMOTE_ADDR'] ?? null, $_SESSION ?? null, Config::$CACHE_DRIVER];
+        Config::$CACHE_DRIVER = 'memory';
+        $table = 'sec_accounts';
+        $db = new Database();
+        $db->createTable($table, ['id' => ['type' => 'int', 'primaryKey' => true, 'autoIncrement' => true], 'email' => ['type' => 'string'], 'password' => ['type' => 'string'], 'deleted_at' => ['type' => 'datetime']]);
+        $email = 'dueno' . bin2hex(random_bytes(4)) . '@test.dev';
+        Database::insert($table, ['email' => $email, 'password' => password_hash('correcta-1', PASSWORD_BCRYPT, ['cost' => 4])]);
+        $try = static function (string $ip, string $password) use ($email, $table): string {
+            $_SERVER['REMOTE_ADDR'] = $ip;
+            try {
+                return Auth::attempt($email, $password, $table) ? 'ok' : 'no';
+            } catch (\Core\HttpException $e) {
+                return (string) $e->getCode();
+            }
+        };
+        try {
+            assert_eq('ok', $try('10.1.1.1', 'correcta-1'));
+            $answers = [];
+            for ($i = 1; $i <= 25; $i++) {
+                $answers[] = $try("10.2.0.{$i}", 'adivinanza');
+            }
+            assert_eq(20, count(array_keys($answers, 'no', true)), 'twenty tries from different addresses');
+            assert_eq('429', $answers[20]);
+            assert_eq('429', $try('10.2.0.99', 'correcta-1'), 'locked, even with the right password');
+            assert_eq('ok', $try('10.1.1.1', 'correcta-1'), 'the usual address of the owner still works');
+            for ($i = 0; $i < 5; $i++) {
+                $try('10.1.1.1', 'mal');
+            }
+            assert_eq('429', $try('10.1.1.1', 'mal'), 'five per address');
+        } finally {
+            Auth::logout();
+            Database::delete($table, 'email = ?', [$email]);
+            $db->getConnection()->exec("DROP TABLE {$table}");
+            [$_SERVER['REMOTE_ADDR'], $_SESSION, Config::$CACHE_DRIVER] = [$prev[0] ?? '127.0.0.1', $prev[1] ?? [], $prev[2]];
+        }
+    },
+
+    'Changing the password closes the other sessions' => function (): void {
+        $prev = [$_SESSION ?? null, $_COOKIE];
+        $table = 'sec_accounts';
+        $db = new Database();
+        $db->createTable($table, ['id' => ['type' => 'int', 'primaryKey' => true, 'autoIncrement' => true], 'name' => ['type' => 'string'], 'password' => ['type' => 'string']]);
+        try {
+            $id = Database::insert($table, ['name' => 'Ana', 'password' => 'hash-viejo']);
+            $row = Database::fetch("SELECT * FROM {$table} WHERE id = ?", [$id]);
+            $_COOKIE[Session::cookieName()] = 'x';
+            $recheck = static function (): ?array {
+                Session::set('_auth_checked', 0);
+                Auth::reset();
+                return Auth::user();
+            };
+            Auth::login($row, $table);
+            assert_true(!str_contains((string) json_encode($_SESSION), 'hash-viejo'), 'the hash is not in the session');
+            assert_eq('Ana', $recheck()['name'] ?? null);
+            Database::update($table, ['password' => 'hash-nuevo'], 'id = ?', [$id]);
+            $other = $_SESSION;
+            Auth::refresh(['password' => 'hash-nuevo']);
+            assert_eq('Ana', $recheck()['name'] ?? null, 'the session that changed it stays open');
+            $_SESSION = $other;
+            assert_eq(null, $recheck(), 'any other one closes');
+        } finally {
+            $db->getConnection()->exec("DROP TABLE {$table}");
+            Auth::reset();
+            [$_SESSION, $_COOKIE] = [$prev[0] ?? [], $prev[1]];
+        }
+    },
+
+    'Origins and webhook signatures' => function (): void {
+        $prev = [Config::$APP_URL, Config::$CORS_ALLOWED_ORIGINS];
+        [Config::$APP_URL, Config::$CORS_ALLOWED_ORIGINS] = ['https://app.test', 'https://panel.test'];
+        try {
+            foreach (['https://app.test' => true, 'https://app.test:443/x' => true, 'http://127.0.0.1:8000' => true, 'https://panel.test' => true, 'https://otro.test' => true,
+                'https://app.test.evil.com' => false, 'https://evil.com' => false, 'null' => false, 'http://127.0.0.1:9000' => false, 'https://app.test@evil.com' => false] as $origin => $ok) {
+                assert_eq($ok, Security::originAllowed($origin, '127.0.0.1:8000', ['https://otro.test']), $origin);
+            }
+        } finally {
+            [Config::$APP_URL, Config::$CORS_ALLOWED_ORIGINS] = $prev;
+        }
+
+        $body = '{"id":7}';
+        $signature = Security::signWebhook($body, 'clave');
+        assert_true(Security::verifyWebhook('clave', $signature, $body));
+        assert_true(!Security::verifyWebhook('clave', $signature, $body . ' '), 'changed body');
+        assert_true(!Security::verifyWebhook('otra', $signature, $body));
+        assert_true(!Security::verifyWebhook('', $signature, $body), 'no secret, no access');
+        $old = time() - 400;
+        assert_true(!Security::verifyWebhook('clave', "t={$old},v1=" . hash_hmac('sha256', "{$old}.{$body}", 'clave'), $body), 'too old');
+        assert_true(Security::verifyWebhook('clave', 'sha256=' . hash_hmac('sha256', $body, 'clave'), $body), 'GitHub');
+        assert_true(!Security::verifyWebhook('clave', 'sha256=', $body));
     },
 ];

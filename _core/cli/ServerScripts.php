@@ -73,8 +73,66 @@ final class ServerScripts
     }
 
     /**
-     * @param array{service: string, user: string, data_dir: string, max_children?: int, upload_mb?: int} $c
+     * PHP extensions the app needs on the server: the base ones, the database driver, the `ext-*` of composer.json and
+     * Redis when it is used.
+     *
+     * @param string $dbType sqlite, mysql or pgsql.
+     * @param bool $redis The cache or the queue uses Redis.
+     * @param string $project Folder of the project (to read composer.json).
+     * @return array<int, string> Names as PHP prints them in `php -m`.
+     *
+     * @example
+     * ```php
+     * ServerScripts::extensions('mysql', false, Config::$DIR_PROJECT);
+     * // ['mbstring', 'xml', 'curl', 'zip', 'opcache', 'pdo_mysql', ...]
+     * ```
+     *
+     * @link https://seip25.github.io/LilaPHP/deploy.html#extensiones
+     */
+    public static function extensions(string $dbType, bool $redis = false, string $project = ''): array
+    {
+        $list = ['mbstring', 'xml', 'curl', 'zip', 'opcache', ['mysql' => 'pdo_mysql', 'pgsql' => 'pdo_pgsql'][$dbType] ?? 'pdo_sqlite'];
+        if ($redis) {
+            $list[] = 'redis';
+        }
+        $composer = $project !== '' ? json_decode((string) @file_get_contents($project . '/composer.json'), true) : null;
+        foreach (array_keys(is_array($composer) ? (array) ($composer['require'] ?? []) : []) as $package) {
+            if (preg_match('/^ext-([a-z0-9_-]+)$/i', (string) $package, $m) === 1) {
+                $list[] = strtolower(str_replace('-', '_', $m[1]));
+            }
+        }
+        return array_values(array_unique($list));
+    }
+
+    /**
+     * Shell variables that the PHP block needs: first patched releases and required extensions.
+     *
+     * @param array<int, string> $extensions From extensions().
      * @return string
+     *
+     * @link https://seip25.github.io/LilaPHP/deploy.html#extensiones
+     */
+    public static function phpVars(array $extensions): string
+    {
+        $secure = [];
+        foreach (Doctor::SECURE_PHP as $minor => $release) {
+            $secure[] = "{$minor}={$release}";
+        }
+        return self::vars(['SECURE_PHP' => implode(' ', $secure), 'EXTENSIONS' => implode(' ', $extensions)]);
+    }
+
+    /**
+     * PHP-FPM pool of one app: its own user, socket, limits and process manager.
+     *
+     * `pm`: `ondemand` (default, no processes while idle), `dynamic` (some always ready) or `static` (fixed number).
+     *
+     * @param array{service: string, user: string, data_dir: string, max_children?: int, upload_mb?: int, pm?: string, idle_timeout?: int, max_requests?: int, memory_mb?: int, ws_port?: int} $c
+     * @return string
+     *
+     * @example
+     * ```php
+     * ServerScripts::fpmPool(['service' => 'tienda', 'user' => 'lila-tienda', 'data_dir' => '/var/www/tienda/shared/storage', 'pm' => 'dynamic', 'max_children' => 12]);
+     * ```
      *
      * @link https://seip25.github.io/LilaPHP/deploy.html#archivos-generados
      */
@@ -83,6 +141,19 @@ final class ServerScripts
         $children = (int) ($c['max_children'] ?? 10);
         $upload = max(1, (int) ($c['upload_mb'] ?? 25));
         $post = $upload + 2;
+        $pm = in_array($c['pm'] ?? '', ['dynamic', 'static'], true) ? $c['pm'] : 'ondemand';
+        $idle = max(1, (int) ($c['idle_timeout'] ?? 10));
+        $requests = max(0, (int) ($c['max_requests'] ?? 500));
+        $memory = max(32, (int) ($c['memory_mb'] ?? 128));
+        $ready = max(1, intdiv($children, 4));
+        $manager = match ($pm) {
+            'dynamic' => "; dynamic: some processes always ready (faster first request, more RAM while idle).\npm = dynamic\npm.max_children = {$children}\n"
+                . "pm.start_servers = {$ready}\npm.min_spare_servers = {$ready}\npm.max_spare_servers = " . max($ready, intdiv($children, 2)),
+            'static' => "; static: always the same number of processes, for a server dedicated to this app.\npm = static\npm.max_children = {$children}",
+            default => "; ondemand: ~0 MB while idle. Raise max_children if the FPM log says it was reached.\npm = ondemand\npm.max_children = {$children}\n"
+                . "pm.process_idle_timeout = {$idle}s",
+        };
+        $ws = (int) ($c['ws_port'] ?? 0) > 0 ? "\nenv[WS_PORT] = " . (int) $c['ws_port'] : '';
         return <<<INI
 ; LilaPHP app "{$c['service']}": its own pool, user and socket.
 [{$c['service']}]
@@ -94,11 +165,8 @@ listen.owner = www-data
 listen.group = www-data
 listen.mode = 0660
 
-; ondemand: ~0 MB while idle. Raise max_children if the FPM log says it was reached.
-pm = ondemand
-pm.max_children = {$children}
-pm.process_idle_timeout = 10s
-pm.max_requests = 500
+{$manager}
+pm.max_requests = {$requests}
 
 ; Kill stuck requests, log the slow ones with their stack trace.
 request_terminate_timeout = 300s
@@ -106,12 +174,13 @@ request_slowlog_timeout = 5s
 slowlog = /var/log/{$c['service']}-slow.log
 catch_workers_output = yes
 
-env[DATA_DIR] = {$c['data_dir']}
+env[DATA_DIR] = {$c['data_dir']}{$ws}
 clear_env = no
 
 ; Keep in sync with client_max_body_size in the Nginx site.
 php_admin_value[upload_max_filesize] = {$upload}M
 php_admin_value[post_max_size] = {$post}M
+php_admin_value[memory_limit] = {$memory}M
 php_admin_flag[expose_php] = off
 php_admin_flag[opcache.enable] = on
 ; OPcache memory is shared by every pool: check file permissions before serving a cached script.
@@ -123,7 +192,9 @@ INI;
     /**
      * HTTP site. Certbot adds the HTTPS server block and the redirect to the installed copy.
      *
-     * @param array{domain: string, with_www: bool, public: string, runtime: string, service: string, port: int, upload_mb?: int} $c
+     * With `ws_port` it also publishes the WebSocket server at `/ws`.
+     *
+     * @param array{domain: string, with_www: bool, public: string, runtime: string, service: string, port: int, upload_mb?: int, ws_port?: int} $c
      * @return string
      *
      * @link https://seip25.github.io/LilaPHP/deploy.html#archivos-generados
@@ -136,6 +207,9 @@ INI;
         $target = $fpm ? "PHP-FPM pool {$c['service']}" : "127.0.0.1:{$c['port']}";
         $app = $fpm ? self::nginxFpm("/run/php/{$c['service']}.sock") : self::nginxProxy((int) $c['port']);
         $fallback = $fpm ? '/index.php?$query_string' : '@app';
+        if ((int) ($c['ws_port'] ?? 0) > 0) {
+            $app = self::nginxWs((int) $c['ws_port']) . "\n\n" . $app;
+        }
 
         return <<<NGINX
 # {$c['domain']} → LilaPHP ({$target})
@@ -234,6 +308,53 @@ NGINX;
         proxy_send_timeout 60s;
     }
 NGINX;
+    }
+
+    /**
+     * Location of the WebSocket server: it only listens on 127.0.0.1.
+     *
+     * @param int $port
+     * @return string
+     */
+    private static function nginxWs(int $port): string
+    {
+        return <<<NGINX
+    location = /ws {
+        proxy_pass http://127.0.0.1:{$port};
+        proxy_http_version 1.1;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header Upgrade \$http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_read_timeout 1h;
+        proxy_send_timeout 1h;
+    }
+NGINX;
+    }
+
+    /**
+     * systemd unit of the WebSocket server (`ws:serve`).
+     *
+     * @param string $service SERVICE_NAME of the app.
+     * @param string $user Linux user.
+     * @param string $group Linux group.
+     * @param string $dir Folder of the app.
+     * @param string $php PHP command.
+     * @param int $port WS_PORT.
+     * @param string $dataDir DATA_DIR, when it is not storage/.
+     * @return string
+     *
+     * @link https://seip25.github.io/LilaPHP/deploy.html#websockets
+     */
+    public static function wsUnit(string $service, string $user, string $group, string $dir, string $php, int $port, string $dataDir = ''): string
+    {
+        $unit = self::workerUnit($service, $user, $group, $dir, $php, $dataDir);
+        return str_replace(
+            ['background jobs', "\nExecStart={$php} cli.php task:work"],
+            ['WebSocket', "\nEnvironment=WS_PORT={$port}\nExecStart={$php} cli.php ws:serve"],
+            $unit
+        );
     }
 
     /**
@@ -339,7 +460,16 @@ apt_install() {
     apt-get update -qq || true
     APT_UPDATED=1
   fi
-  DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "$@"
+  local log
+  log="$(mktemp)"
+  # Hundreds of lines of dpkg hide the steps of the deploy: they are only shown when it fails.
+  if ! DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a apt-get install -y -qq "$@" >"$log" 2>&1; then
+    tail -n 25 "$log"
+    rm -f "$log"
+    echo "✖ apt-get install $* falló."
+    return 1
+  fi
+  rm -f "$log"
 }
 
 BASH;
@@ -352,12 +482,30 @@ fi
 
 BASH;
 
+    /** `php_is_safe <binary>`: false when that PHP is vulnerable to PHP2Shell. Needs SECURE_PHP. Sets PHP_FULL and PHP_MIN. */
+    public const PHP_SAFE = <<<'BASH'
+php_is_safe() {
+  local minor log
+  PHP_FULL="$("$1" -r 'echo PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION.".".PHP_RELEASE_VERSION;' 2>/dev/null || true)"
+  minor="${PHP_FULL%.*}"
+  PHP_MIN="$(echo "$SECURE_PHP" | tr ' ' '\n' | sed -n "s/^$minor=//p")"
+  if [ -z "$PHP_MIN" ] || [ "$(printf '%s\n%s\n' "$PHP_MIN" "$PHP_FULL" | sort -V | head -n 1)" = "$PHP_MIN" ]; then return 0; fi
+  # Debian and Ubuntu fix it without changing the version number: it is in the package changelog.
+  for log in "/usr/share/doc/php$minor-common/changelog.Debian.gz" "/usr/share/doc/php$minor-cli/changelog.Debian.gz"; do
+    if zgrep -Eq 'CVE-2026-10961[89]' "$log" 2>/dev/null; then return 0; fi
+  done
+  return 1
+}
+
+BASH;
+
     /**
-     * Installs PHP-FPM + extensions and this app's pool. Sets PHP_VER (when `auto`) and PHP_CLI.
+     * First step of every deploy: PHP-FPM installed, patched against PHP2Shell and with the extensions of the app.
+     * Sets PHP_VER (when `auto`), PHP_CLI and FPM_UNIT.
      */
-    public const FPM = <<<'BASH'
+    public const PHP = self::PHP_SAFE . <<<'BASH'
 php_candidate() {
-  apt-cache policy "php$1-fpm" 2>/dev/null | grep -Eq 'Candidate: [0-9]'
+  LC_ALL=C apt-cache policy "php$1-fpm" 2>/dev/null | grep -E 'Candidate: [0-9]' >/dev/null
 }
 if [ "$PHP_VER" = "auto" ]; then
   PHP_VER=""
@@ -400,35 +548,82 @@ if ! command -v "php-fpm$PHP_VER" >/dev/null 2>&1; then
 fi
 command -v "php$PHP_VER" >/dev/null 2>&1 || apt_install "php$PHP_VER-cli"
 
-MODS="$("php$PHP_VER" -m 2>/dev/null || true)"
-MISSING=""
-need_ext() {
-  if ! echo "$MODS" | grep -qi "^$1\$"; then MISSING="$MISSING php$PHP_VER-$2"; fi
+PHP_CLI="/usr/bin/php$PHP_VER"
+FPM_UNIT="php$PHP_VER-fpm"
+
+if ! php_is_safe "php$PHP_VER" && [ "${UPGRADE_PHP:-0}" = 1 ]; then
+  echo "› PHP $PHP_FULL es vulnerable a PHP2Shell: se actualizan los paquetes de PHP $PHP_VER..."
+  apt-get update -qq || true
+  APT_UPDATED=1
+  # shellcheck disable=SC2046
+  apt_install --only-upgrade $(dpkg-query -W -f='${db:Status-Abbrev} ${Package}\n' "php$PHP_VER*" 2>/dev/null | awk '$1 == "ii" {print $2}')
+fi
+if php_is_safe "php$PHP_VER"; then
+  echo "✔ PHP $PHP_FULL sin PHP2Shell (CVE-2026-109618/109619)"
+elif [ "${ALLOW_VULNERABLE:-0}" = 1 ] || grep -Eqs '^PHP_SECURITY_PATCHED="?(true|1)' "${ENV_FILE:-/nonexistent}"; then
+  echo "⚠  PHP $PHP_FULL figura como vulnerable a PHP2Shell y se sigue porque lo indicaste."
+else
+  echo "✖ PHP $PHP_FULL es vulnerable a PHP2Shell (CVE-2026-109618/109619): hace falta $PHP_MIN o el paquete parcheado de tu distro."
+  echo "   No se tocó nada. Actualizalo y repetí el deploy, o usá --upgrade-php para que lo haga el deploy."
+  echo "   Si ya verificaste que tu PHP tiene el parche: --allow-vulnerable-php."
+  exit 1
+fi
+
+has_ext() {
+  "php$PHP_VER" -m 2>/dev/null | tr 'A-Z' 'a-z' | grep -E "^(zend )?$1\$" >/dev/null
 }
-need_ext mbstring mbstring
-need_ext xml xml
-need_ext curl curl
-need_ext zip zip
-case "$DB_TYPE" in
-  mysql) need_ext pdo_mysql mysql ;;
-  pgsql) need_ext pdo_pgsql pgsql ;;
-  *) need_ext pdo_sqlite sqlite3 ;;
-esac
+ext_package() {
+  case "$1" in
+    pdo_sqlite|sqlite3) echo sqlite3 ;;
+    pdo_mysql|mysqli|mysqlnd) echo mysql ;;
+    pdo_pgsql|pgsql) echo pgsql ;;
+    xml|dom|simplexml|xmlreader|xmlwriter|xsl) echo xml ;;
+    *) echo "$1" | tr '_' '-' ;;
+  esac
+}
+MISSING=""
+for ext in $EXTENSIONS; do
+  if ! has_ext "$ext"; then MISSING="$MISSING php$PHP_VER-$(ext_package "$ext")"; fi
+done
 if [ -n "$MISSING" ]; then
   echo "› Instalando extensiones PHP:$MISSING"
   # shellcheck disable=SC2086
-  apt_install $MISSING
+  apt_install $MISSING || true
 fi
-if ! echo "$MODS" | grep -qi '^apcu$'; then
-  apt_install "php$PHP_VER-apcu" >/dev/null 2>&1 || true
+MISSING=""
+for ext in $EXTENSIONS; do
+  # Installed but turned off for this version.
+  if ! has_ext "$ext"; then phpenmod -v "$PHP_VER" "$ext" >/dev/null 2>&1 || true; fi
+  if ! has_ext "$ext"; then MISSING="$MISSING $ext"; fi
+done
+if [ -n "$MISSING" ]; then
+  echo "✖ Faltan extensiones de PHP $PHP_VER que tu distro no ofrece:$MISSING"
+  exit 1
 fi
-PHP_CLI="/usr/bin/php$PHP_VER"
-FPM_UNIT="php$PHP_VER-fpm"
+# The cache works without APCu (it uses files), so it does not stop the deploy.
+if ! has_ext apcu; then apt_install "php$PHP_VER-apcu" >/dev/null 2>&1 || true; fi
+if has_ext apcu; then
+  echo "✔ Extensiones PHP: $EXTENSIONS apcu"
+  # APCu memory is shared by all the apps of this PHP-FPM; 32 MB by default.
+  if ! grep -Eqrs '^[[:space:]]*apc\.shm_size' "/etc/php/$PHP_VER/fpm/"; then
+    printf '; LilaPHP: cache memory shared by the apps of this PHP-FPM.\napc.shm_size = 64M\n' > "/etc/php/$PHP_VER/fpm/conf.d/90-lilaphp-apcu.ini"
+  fi
+else
+  echo "✔ Extensiones PHP: $EXTENSIONS"
+  echo "⚠  APCu no está disponible: la caché usa archivos."
+fi
+
+BASH;
+
+    /**
+     * This app's pool. Goes after PHP and USER.
+     */
+    public const FPM = <<<'BASH'
 POOL_DIR="/etc/php/$PHP_VER/fpm/pool.d"
 
 # With the stock timeout (0) every reload cuts the requests in progress of ALL the apps of this PHP-FPM.
 GRACEFUL="$POOL_DIR/00-lilaphp-graceful.conf"
-if [ ! -f "$GRACEFUL" ] && "php-fpm$PHP_VER" -tt 2>&1 | grep -q 'process_control_timeout = 0s'; then
+if [ ! -f "$GRACEFUL" ] && "php-fpm$PHP_VER" -tt 2>&1 | grep 'process_control_timeout = 0s' >/dev/null; then
   printf '; LilaPHP: let running requests finish on reload.\n[global]\nprocess_control_timeout = 10s\n' > "$GRACEFUL"
 fi
 
@@ -493,7 +688,7 @@ cp "$STAGING/$NGINX_FILE" "$SITE"
 if [ ! -f /proc/net/if_inet6 ]; then
   # Without IPv6 in the kernel `listen [::]:80` makes nginx refuse to start.
   sed -i '/^[[:space:]]*listen \[::\]/d' "$SITE"
-  if [ -L /etc/nginx/sites-enabled/default ] && ! dpkg -V nginx-common 2>/dev/null | grep -q sites-available/default \
+  if [ -L /etc/nginx/sites-enabled/default ] && ! dpkg -V nginx-common 2>/dev/null | grep sites-available/default >/dev/null \
     && grep -q '^[[:space:]]*listen \[::\]' /etc/nginx/sites-available/default 2>/dev/null; then
     echo "› Sin IPv6: se deshabilita el sitio de ejemplo de Nginx (default), que impide arrancarlo."
     rm -f /etc/nginx/sites-enabled/default
@@ -529,11 +724,11 @@ fi
 # Free port 80 only from known stock services; anything customized is left alone and reported.
 P80="$(ss -tlnp 2>/dev/null | grep -E ':80 ' | grep -v nginx | head -n 1 || true)"
 if [ -n "$P80" ]; then
-  if echo "$P80" | grep -q apache2; then
+  if echo "$P80" | grep apache2 >/dev/null; then
     echo "⚠  apache2 ocupa el puerto 80: se detiene y deshabilita para Nginx."
     systemctl disable --now apache2 2>/dev/null || true
-  elif echo "$P80" | grep -q frankenphp && systemctl is-active --quiet frankenphp \
-    && ! dpkg -V frankenphp 2>/dev/null | grep -q "/etc/frankenphp/Caddyfile" \
+  elif echo "$P80" | grep frankenphp >/dev/null && systemctl is-active --quiet frankenphp \
+    && ! dpkg -V frankenphp 2>/dev/null | grep "/etc/frankenphp/Caddyfile" >/dev/null \
     && [ -z "$(ls -A /etc/frankenphp/Caddyfile.d 2>/dev/null | grep -i '\.caddyfile$' || true)" ]; then
     echo "⚠  frankenphp.service (servicio de ejemplo del paquete, sin sitios propios) ocupa el puerto 80: se deshabilita."
     systemctl disable --now frankenphp 2>/dev/null || true
@@ -580,10 +775,10 @@ echo "✔ Nginx configurado para $DOMAIN"
 BASH;
 
     /**
-     * Worker and backup units, when they were generated. `@PHP@` is only known on the server.
+     * Worker, WebSocket and backup units, when they were generated. `@PHP@` is only known on the server.
      */
     public const UNITS = <<<'BASH'
-for unit in "$SERVICE-worker.service" "$SERVICE-backup.service" "$SERVICE-backup.timer"; do
+for unit in "$SERVICE-worker.service" "$SERVICE-ws.service" "$SERVICE-backup.service" "$SERVICE-backup.timer"; do
   if [ -f "$STAGING/$unit" ]; then
     sed "s|@PHP@|$PHP_CLI|" "$STAGING/$unit" > "/etc/systemd/system/$unit"
     chmod 0644 "/etc/systemd/system/$unit"
@@ -594,10 +789,103 @@ if [ -f "$STAGING/$SERVICE-worker.service" ]; then
   systemctl enable "$SERVICE-worker.service"
   echo "✔ Worker: $SERVICE-worker.service"
 fi
+if [ -f "$STAGING/$SERVICE-ws.service" ]; then
+  systemctl enable "$SERVICE-ws.service"
+  echo "✔ WebSocket: $SERVICE-ws.service"
+fi
 if [ -f "$STAGING/$SERVICE-backup.timer" ]; then
   systemctl enable --now "$SERVICE-backup.timer"
   echo "✔ Backup diario: $SERVICE-backup.timer"
 fi
+
+BASH;
+
+    /** `env_get <KEY>`: value of a key of ENV_FILE, without quotes. */
+    public const ENV_GET = <<<'BASH'
+env_get() {
+  sed -n "s/^$1=//p" "$ENV_FILE" 2>/dev/null | tail -n 1 | sed -e 's/[[:space:]]*$//' -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'\$/\1/"
+}
+
+BASH;
+
+    /**
+     * Installs MySQL/MariaDB or PostgreSQL when missing and creates the database and its user. Safe to repeat: it never
+     * changes the password of a user that already exists. Needs DB_TYPE, DB_NAME, DB_USER and DB_PASSWORD.
+     */
+    public const DATABASE = <<<'BASH'
+if [ "$DB_TYPE" = mysql ] || [ "$DB_TYPE" = pgsql ]; then
+  if ! echo "$DB_NAME" | grep -E '^[A-Za-z0-9_-]{1,63}$' >/dev/null || ! echo "$DB_USER" | grep -E '^[A-Za-z0-9_-]{1,32}$' >/dev/null || [ -z "$DB_PASSWORD" ]; then
+    echo "✖ DB_NAME, DB_USER o DB_PASSWORD faltan o tienen caracteres no admitidos: no se creó la base."
+    exit 1
+  fi
+  RAM_MB="$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo)"
+  DB_PASS_SQL="$(printf '%s' "$DB_PASSWORD" | sed "s/'/''/g")"
+fi
+if [ "$DB_TYPE" = mysql ]; then
+  if ! command -v mysqld >/dev/null 2>&1 && ! command -v mariadbd >/dev/null 2>&1 && [ ! -x /usr/sbin/mysqld ] && [ ! -x /usr/sbin/mariadbd ]; then
+    echo "› Instalando MySQL/MariaDB..."
+    if [ "$RAM_MB" -lt 2000 ]; then
+      # The stock configuration takes ~400 MB: too much for a small VPS.
+      mkdir -p /etc/mysql/conf.d
+      printf '# LilaPHP: small server.\n[mysqld]\nperformance_schema = OFF\ninnodb_buffer_pool_size = 64M\nmax_connections = 60\n' > /etc/mysql/conf.d/lilaphp-small.cnf
+    fi
+    apt_install default-mysql-server
+  fi
+  systemctl enable --now mysql >/dev/null 2>&1 || systemctl enable --now mariadb >/dev/null 2>&1 || true
+  mysql_root() { mysql --protocol=socket -uroot -N "$@"; }
+  if ! mysql_root -e 'SELECT 1' >/dev/null; then
+    echo "✖ No se puede entrar a MySQL como root por el socket: creá la base $DB_NAME y el usuario $DB_USER a mano."
+    exit 1
+  fi
+  mysql_root -e "CREATE DATABASE IF NOT EXISTS \`$DB_NAME\` CHARACTER SET utf8mb4"
+  if [ "$(mysql_root -e "SELECT COUNT(*) FROM mysql.user WHERE user = '$DB_USER'")" = 0 ]; then
+    DB_PASS_SQL="$(printf '%s' "$DB_PASS_SQL" | sed 's/\\/\\\\/g')"
+    # In GRANT, `_` is a wildcard: tienda_1 would also open tiendaX1.
+    DB_PATTERN="$(printf '%s' "$DB_NAME" | sed 's/_/\\_/g')"
+    for host in localhost 127.0.0.1; do
+      printf "CREATE USER '%s'@'%s' IDENTIFIED BY '%s';\nGRANT ALL PRIVILEGES ON \`%s\`.* TO '%s'@'%s';\n" \
+        "$DB_USER" "$host" "$DB_PASS_SQL" "$DB_PATTERN" "$DB_USER" "$host" | mysql_root
+    done
+  fi
+  db_login() { MYSQL_PWD="$DB_PASSWORD" mysql -h 127.0.0.1 -u "$DB_USER" -e 'SELECT 1' "$DB_NAME" >/dev/null 2>&1; }
+elif [ "$DB_TYPE" = pgsql ]; then
+  if [ -z "$(ls -d /usr/lib/postgresql/*/bin/postgres 2>/dev/null)" ]; then
+    echo "› Instalando PostgreSQL..."
+    apt_install postgresql
+  fi
+  systemctl enable --now postgresql >/dev/null 2>&1 || true
+  pg_root() { (cd /tmp && runuser -u postgres -- psql -v ON_ERROR_STOP=1 -qtA "$@"); }
+  for i in 1 2 3 4 5 6 7 8 9 10; do
+    if pg_root -c 'SELECT 1' >/dev/null 2>&1; then break; fi
+    sleep 1
+  done
+  if [ -z "$(pg_root -c "SELECT 1 FROM pg_roles WHERE rolname = '$DB_USER'")" ]; then
+    printf "CREATE ROLE \"%s\" LOGIN PASSWORD '%s';\n" "$DB_USER" "$DB_PASS_SQL" | pg_root
+  fi
+  if [ -z "$(pg_root -c "SELECT 1 FROM pg_database WHERE datname = '$DB_NAME'")" ]; then
+    printf 'CREATE DATABASE "%s" OWNER "%s";\n' "$DB_NAME" "$DB_USER" | pg_root
+  fi
+  db_login() { PGPASSWORD="$DB_PASSWORD" psql -h 127.0.0.1 -U "$DB_USER" -d "$DB_NAME" -c 'SELECT 1' >/dev/null 2>&1; }
+fi
+if [ "$DB_TYPE" = mysql ] || [ "$DB_TYPE" = pgsql ]; then
+  if ! db_login; then
+    echo "✖ El usuario $DB_USER ya existía con otra contraseña o sin permiso sobre $DB_NAME: no se cambió."
+    echo "   Poné en DB_PASSWORD la que ya tenía, o elegí otro DB_USER."
+    exit 1
+  fi
+  echo "✔ Base $DB_NAME ($DB_TYPE) lista para el usuario $DB_USER"
+fi
+
+BASH;
+
+    /** Redis on this server, only reachable from it (the Debian/Ubuntu package listens on 127.0.0.1). */
+    public const REDIS = <<<'BASH'
+if ! ss -tln 2>/dev/null | grep -E ':6379 ' >/dev/null; then
+  echo "› Instalando Redis..."
+  apt_install redis-server
+  systemctl enable --now redis-server
+fi
+echo "✔ Redis en 127.0.0.1:6379"
 
 BASH;
 
@@ -626,7 +914,7 @@ healthy() {
     return
   fi
   for i in 1 2 3 4 5 6 7 8 9 10; do
-    if app_curl /_lila/ping | grep -q '"ok"'; then
+    if app_curl /_lila/ping | grep '"ok"' >/dev/null; then
       if [ -z "$HEALTH_PATH" ]; then return 0; fi
       code="$(app_curl "$HEALTH_PATH" -o /dev/null -w '%{http_code}' | tail -c 3)"
       case "$code" in

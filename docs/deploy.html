@@ -37,33 +37,78 @@
 php cli.php deploy
 </textarea></div>
         <p>La primera vez pregunta el <strong>dominio</strong> y el <strong>SSH</strong>, detecta el resto (distro, PHP,
-          RAM, base de datos, puertos), muestra un resumen, prepara el VPS y publica. Las siguientes veces solo sube la
-          release nueva.</p>
+          RAM, base de datos, puertos), muestra un resumen, prepara el VPS y publica en <code>/var/www/&lt;proyecto&gt;</code>.
+          Las siguientes veces solo sube la release nueva.</p>
+        <table>
+          <tr><th>Querés</th><th>Comando</th></tr>
+          <tr><td>Publicar por SSH desde tu PC</td><td><code>php cli.php deploy</code></td></tr>
+          <tr><td>Publicar sin SSH (panel, SFTP, scp)</td><td><code>php cli.php deploy --no-ssh</code></td></tr>
+          <tr><td>Solo preparar un servidor nuevo</td><td><code>php cli.php server:setup</code></td></tr>
+          <tr><td>Trabajar directo en el servidor con <code>git</code></td><td><code>sudo php cli.php deploy:setup</code></td></tr>
+        </table>
 
         <h2 id="arquitectura">Arquitectura</h2>
         <div class="code" data-lang="plaintext"><textarea>
 Internet ──► Nginx :80/:443 (HTTPS, archivos estáticos de public/)
                ├── tienda.com   ──► /run/php/tienda.sock  pool PHP-FPM · usuario lila-tienda
                ├── panel.com    ──► /run/php/panel.sock   pool PHP-FPM · usuario lila-panel
-               └── otra-app.com ──► 127.0.0.1:3000        FrankenPHP, Next.js, etc.
+               ├── chat.com/ws  ──► 127.0.0.1:8001        servicio WebSocket (Workerman)
+               └── otra-app.com ──► 127.0.0.1:3000        Next.js, FrankenPHP, etc.
 </textarea></div>
         <ul>
           <li>Nginx sirve CSS, JS e imágenes directo del disco (con caché larga) y le pasa el resto a la app.</li>
           <li>Los pools son <code>pm = ondemand</code>: una app sin visitas no gasta RAM.</li>
           <li>Con un usuario por app, una app comprometida no puede leer el <code>.env</code> ni la base de otra.</li>
-          <li><strong>FrankenPHP</strong> sigue disponible con <code>--runtime=frankenphp</code>. Un proyecto que ya tiene
-            <code>deploy/config.json</code> conserva su runtime y su usuario.</li>
+          <li>La caché usa <a href="reference.html#cache">APCu</a> por defecto. Aunque la memoria de APCu se comparte entre los pools,
+            cada proyecto tiene su propio prefijo y no puede leer ni borrar lo de otro.</li>
+          <li>Un proyecto que ya tiene <code>deploy/config.json</code> conserva su carpeta, su runtime y su usuario.
+            <a href="#runtimes">FrankenPHP</a> queda como opción (<code>--runtime=frankenphp</code>).</li>
         </ul>
+
+        <h2 id="server-setup">Preparar el servidor: server:setup</h2>
+        <p>Para un VPS nuevo, o para cambiar de servidor. Mira qué hay instalado, lee tu <code>.env</code> y pregunta qué instalar. <code>deploy</code> hace lo mismo solo; este comando sirve para dejarlo listo antes o revisarlo.</p>
+        <div class="code" data-lang="bash"><textarea>
+php cli.php server:setup --ssh=root@203.0.113.10          # pregunta e instala (alias: setup)
+php cli.php server:setup --ssh=root@203.0.113.10 --check  # solo el informe, no toca nada
+</textarea></div>
+        <div class="code" data-lang="plaintext" data-title="Informe"><textarea>
+› Ubuntu 24.04.5 LTS · 2048 MB RAM · disco libre 38G · swap 0 MB
+✔ PHP-FPM: 8.3.6
+⚠ Extensiones que faltan: pdo_mysql apcu
+✔ Nginx: 1.24.0
+⚠ Certbot: no instalado
+⚠ MySQL/MariaDB: no instalado
+› PostgreSQL: no instalado
+› Redis: no instalado
+</textarea></div>
+        <table>
+          <tr><th>Qué</th><th>Qué hace</th></tr>
+          <tr><td>PHP-FPM</td><td>Instala el PHP de la distro y verifica que no sea vulnerable a PHP2Shell (acepta el parche de Ubuntu y Debian). Si lo es, ofrece actualizarlo (<code>--upgrade-php</code>)</td></tr>
+          <tr><td>Extensiones</td><td>Las que tu proyecto necesita, ver <a href="#extensiones">abajo</a></td></tr>
+          <tr><td>Nginx y Certbot</td><td>Los instala si faltan (<code>--no-nginx</code> para no tocarlos)</td></tr>
+          <tr><td>MySQL o PostgreSQL</td><td>Si tu <code>.env</code> los usa, ofrece instalarlos, crear la base y un usuario propio con contraseña aleatoria, y guarda los datos en <code>deploy/</code> para el próximo <code>deploy</code>. Escuchan solo en <code>127.0.0.1</code>. En servidores con menos de 2 GB baja el consumo de MySQL (<code>--db=mysql|pgsql|none</code>)</td></tr>
+          <tr><td>Redis</td><td>Solo si la caché o la cola lo usan (<code>--redis</code>)</td></tr>
+        </table>
+        <p>Se puede repetir sin riesgo: lo que ya está queda como está, y nunca cambia la contraseña de un usuario ni toca otras bases. Como <code>root</code> dentro del servidor funciona sin <code>--ssh</code>.</p>
+
+        <h3 id="extensiones">Extensiones de PHP</h3>
+        <p>Siempre: <code>mbstring</code>, <code>xml</code>, <code>curl</code>, <code>zip</code>, <code>opcache</code> y <code>apcu</code>. Según la base: <code>pdo_sqlite</code>, <code>pdo_mysql</code> o <code>pdo_pgsql</code>. <code>redis</code> si lo usás. Además, las que declares en <code>composer.json</code>:</p>
+        <div class="code" data-lang="json" data-title="composer.json"><textarea>
+"require": { "php": ">=8.3", "ext-gd": "*", "ext-intl": "*" }
+</textarea></div>
 
         <h2 id="deploy-remoto">Deploy remoto por SSH: deploy</h2>
         <div class="code" data-lang="plaintext" data-title="Primera vez"><textarea>
+? ¿Cómo publicar la app?
+  ● 1) Por SSH desde esta PC [recomendado]
+    2) Sin SSH: preparar un paquete para subirlo a mano (--no-ssh)
 ? Dominio (sin http://) tienda.com
 ? Destino SSH (usuario@host) root@203.0.113.10
 › Detectando el VPS (root@203.0.113.10)...
 ✔ Ubuntu 24.04 LTS · 2048 MB RAM · PHP-FPM 8.3
 
   • Dominio   tienda.com + www.tienda.com
-  • VPS       root@203.0.113.10:22 → /opt/tienda
+  • VPS       root@203.0.113.10:22 → /var/www/tienda
   • Runtime   PHP-FPM 8.3 (max_children=25, subidas 25 MB)
   • Usuario   lila-tienda
   • Base      sqlite
@@ -73,10 +118,11 @@ Internet ──► Nginx :80/:443 (HTTPS, archivos estáticos de public/)
 ? ¿Usar esta configuración? (n = personalizar) [S/n]
 </textarea></div>
         <p>Si algo del resumen no te sirve respondé <code>n</code> y lo pregunta de a una cosa (o empezá con
-          <code>--advanced</code>). El usuario SSH tiene que ser <code>root</code> o tener <code>sudo</code> sin contraseña.</p>
+          <code>--advanced</code>): ahí también se ajustan los <a href="#pool-fpm">procesos de PHP-FPM</a> de este proyecto. El usuario SSH tiene que ser <code>root</code> o tener <code>sudo</code> sin contraseña.</p>
         <table>
           <tr><th>Comando</th><th>Qué hace</th></tr>
           <tr><td><code>deploy</code></td><td>Configura si hace falta y publica</td></tr>
+          <tr><td><code>deploy --no-ssh</code></td><td>No se conecta: deja en <code>deploy/package/</code> todo lo necesario para instalar a mano</td></tr>
           <tr><td><code>deploy:init</code></td><td>Solo genera <code>deploy/</code>, sin publicar. Con <code>--force</code> regenera los archivos (guarda los anteriores en <code>.bak</code>)</td></tr>
           <tr><td><code>deploy:push --setup</code></td><td>Publica y vuelve a preparar el VPS (después de editar <code>deploy/nginx.conf</code>, el pool, etc.)</td></tr>
           <tr><td><code>deploy:rollback</code></td><td>Vuelve a la release anterior que haya funcionado</td></tr>
@@ -84,6 +130,11 @@ Internet ──► Nginx :80/:443 (HTTPS, archivos estáticos de public/)
         <table>
           <tr><th>Opción</th><th>Para qué</th></tr>
           <tr><td><code>--domain=</code> <code>--ssh=usuario@host:puerto</code> <code>--ssh-key=</code> <code>--yes</code></td><td>Primer deploy sin preguntas</td></tr>
+          <tr><td><code>--service=</code> <code>--path=</code></td><td>Nombre de la app en el servidor y su carpeta (por defecto <code>/var/www/&lt;nombre&gt;</code>)</td></tr>
+          <tr><td><code>--no-db</code></td><td>No ofrece instalar MySQL o PostgreSQL</td></tr>
+          <tr><td><code>--websocket</code> <code>--no-websocket</code></td><td>Instala o no el servicio de <a href="#websockets">WebSocket</a> (se detecta solo si el proyecto usa Workerman)</td></tr>
+          <tr><td><code>--upgrade-php</code></td><td>Actualiza el PHP del servidor si es vulnerable a PHP2Shell</td></tr>
+          <tr><td><code>--pm=</code> <code>--max-children=</code> <code>--memory-mb=</code></td><td>Procesos y memoria de PHP-FPM para esta app</td></tr>
           <tr><td><code>--runtime=frankenphp</code></td><td>Servicio FrankenPHP propio en vez de PHP-FPM</td></tr>
           <tr><td><code>--no-www</code> <code>--no-certbot</code> <code>--no-nginx</code></td><td>Sin <code>www</code>, sin HTTPS, o sin tocar Nginx</td></tr>
           <tr><td><code>--upload-mb=25</code></td><td>Tamaño máximo de subida, igual en Nginx y en PHP</td></tr>
@@ -94,18 +145,26 @@ Internet ──► Nginx :80/:443 (HTTPS, archivos estáticos de public/)
 
         <h3 id="que-pasa">Qué pasa en cada deploy</h3>
         <ol>
-          <li>Empaqueta el proyecto (sin <code>.env</code>, <code>tests/</code>, <code>desktop/</code>, <code>deploy/</code>) y lo sube a <code>releases/&lt;fecha&gt;</code>.</li>
+          <li>Empaqueta el proyecto (sin <code>.env*</code>, <code>auth.json</code>, <code>tests/</code>, <code>desktop/</code>, <code>deploy/</code>) y lo sube a <code>releases/&lt;fecha&gt;</code>.</li>
           <li>Verifica que el PHP del VPS no sea vulnerable a PHP2Shell (<code>--allow-vulnerable-php</code> para seguir igual, bajo tu responsabilidad).</li>
           <li>Hace un backup de la base en <code>shared/storage/backups/pre-deploy</code> (quedan los últimos 5).</li>
           <li>Migra y optimiza. Si algo falla, el sitio sigue en la release actual.</li>
           <li>Cambia el symlink <code>current</code> y recarga PHP-FPM sin cortar los requests en curso.</li>
           <li>Comprueba <code>/_lila/ping</code> y la página de inicio. Si no responden, o la home da error 5xx, <strong>vuelve sola</strong> a la release anterior.</li>
         </ol>
-        <div class="callout warn"><strong>Las migraciones no se revierten</strong><p>Volver atrás, automático o con <code>deploy:rollback</code>, cambia el código, no la base. Como <code>migrate</code> solo agrega tablas y columnas, el código anterior normalmente sigue funcionando; si no, tenés el backup previo. Con PostgreSQL (o MySQL sin <code>mysqldump</code>) no hay backup previo: el deploy lo avisa y sigue.</p></div>
+        <div class="callout warn"><strong>Las migraciones no se revierten</strong><p>Volver atrás, automático o con <code>deploy:rollback</code>, cambia el código, no la base. Como <code>migrate</code> solo agrega tablas y columnas, el código anterior normalmente sigue funcionando; si no, tenés el backup previo (SQLite, MySQL y PostgreSQL). Si <code>mysqldump</code> o <code>pg_dump</code> fallan, el deploy lo avisa y sigue.</p></div>
+
+        <h3 id="sin-ssh">Sin SSH: --no-ssh</h3>
+        <p>Si subís los archivos por SFTP o con el panel de tu proveedor, el comando prepara una carpeta con la release, la configuración y un instalador:</p>
+        <div class="code" data-lang="bash"><textarea>
+php cli.php deploy --no-ssh       # en tu PC: crea deploy/package/
+sudo bash package/install.sh      # en el servidor, después de subir la carpeta
+</textarea></div>
+        <p>Hace los mismos pasos que por SSH, incluida la vuelta automática. La carpeta lleva las claves de producción: borrala de los dos lados al terminar.</p>
 
         <h3 id="estructura-vps">Estructura en el VPS</h3>
         <div class="code" data-lang="plaintext"><textarea>
-/opt/tienda/
+/var/www/tienda/
 ├── releases/20260101120000/   # código de cada versión (quedan las últimas 5)
 ├── shared/.env                # secretos de producción (600, del usuario de la app)
 ├── shared/storage/            # base SQLite, sesiones, logs, subidas, backups
@@ -113,7 +172,8 @@ Internet ──► Nginx :80/:443 (HTTPS, archivos estáticos de public/)
 </textarea></div>
         <ul>
           <li>El <code>.env</code> del VPS sale de <code>deploy/.env.production</code> en el primer deploy y después <strong>no se pisa nunca</strong>: para cambiarlo, editalo en el VPS y publicá de nuevo.</li>
-          <li>Con MySQL o PostgreSQL la base tiene que existir en el VPS. El primer <code>deploy</code> genera <code>deploy/.env.production</code> y se detiene para que completes <code>DB_PASSWORD</code>.</li>
+          <li>Con MySQL o PostgreSQL en el mismo VPS, el primer <code>deploy</code> ofrece instalar el servidor y crear la base. Si usás una base externa, completá <code>DB_HOST</code> y <code>DB_PASSWORD</code> en <code>deploy/.env.production</code> y repetí el comando.</li>
+          <li>No usa una carpeta ni un nombre de servicio que ya sean de otra app: avisa y no toca nada.</li>
           <li>Si el sitio ya tiene HTTPS, <code>--setup</code> lo conserva. Si Certbot falla (por ejemplo, el DNS todavía no apunta), el sitio queda en HTTP: repetí con <code>deploy:push --setup</code>.</li>
           <li>Funciona en VPS sin IPv6. Si <code>nginx -t</code> falla, se restaura la configuración anterior.</li>
         </ul>
@@ -125,6 +185,9 @@ php cli.php deploy:init --force
 php cli.php deploy:push --setup
 </textarea></div>
         <p>Para pasar de FrankenPHP a PHP-FPM agregá <code>--runtime=php-fpm</code> al primer comando: el setup quita el servicio anterior.</p>
+
+        <h2 id="websockets">WebSocket en producción</h2>
+        <p>Si el proyecto tiene Workerman (<code>composer require workerman/workerman</code>) y <code>app/sockets/</code>, el deploy instala <code>&lt;servicio&gt;-ws.service</code> en un puerto libre de <code>127.0.0.1</code> y agrega en Nginx <code>wss://tudominio.com/ws</code>, con el mismo certificado. El puerto queda en <code>WS_PORT</code>. Se reinicia en cada release y aparece en <code>deploy:status</code>. Más en <a href="reference.html#websockets">WebSockets</a>.</p>
 
         <h2 id="deploy-setup">Asistente local: deploy:setup</h2>
         <p>Desde la raíz del proyecto en el servidor (Ubuntu/Debian, también RHEL):</p>
@@ -225,7 +288,16 @@ php cli.php doctor              # lista las que faltan
 <div class="callout tip"><strong>PHP del sistema vs PHP de FrankenPHP</strong><p>Puede pasar que el sitio funcione (FrankenPHP tiene sus extensiones) pero el <code>php</code> de la terminal no tenga <code>pdo_sqlite</code> o <code>mbstring</code>. En ese caso <code>cli.php</code> se re-ejecuta solo con <code>frankenphp php-cli</code>, así <code>migrate</code>, los backups y el worker usan el mismo PHP que el sitio. Verás el aviso "usando el PHP de FrankenPHP". Para forzar el PHP del sistema: <code>--system-php</code>.</p></div>
 
 <h3 id="pool-fpm">Ajustar el pool de PHP-FPM</h3>
-<p>Editá <code>deploy/&lt;servicio&gt;-fpm.conf</code> y publicá con <code>deploy:push --setup</code>. Los requests de más de 5 segundos quedan en <code>/var/log/&lt;servicio&gt;-slow.log</code> con su stack trace. Todos los pools comparten el proceso maestro de <code>php&lt;ver&gt;-fpm</code>: se recarga (nunca se reinicia) y espera hasta 10 segundos a que terminen los requests en curso.</p>
+<p>Cada app tiene el suyo. <code>deploy --advanced</code> y <code>deploy:setup</code> preguntan estos valores; por defecto salen de la RAM del servidor:</p>
+<table>
+  <tr><th>Valor</th><th>Opción</th><th>Cuándo cambiarlo</th></tr>
+  <tr><td><code>pm</code></td><td><code>--pm=</code></td><td><code>ondemand</code> (por defecto): sin visitas no gasta RAM, ideal en una VPS chica o con varias apps. <code>dynamic</code>: siempre hay procesos listos, para tráfico constante. <code>static</code>: cantidad fija, si el servidor es solo de esta app</td></tr>
+  <tr><td><code>pm.max_children</code></td><td><code>--max-children=</code></td><td>Requests a la vez. Regla práctica: RAM que le das a la app ÷ 40 MB</td></tr>
+  <tr><td><code>pm.process_idle_timeout</code></td><td>pregunta</td><td>Cuánto espera un proceso libre antes de cerrarse (<code>ondemand</code>)</td></tr>
+  <tr><td><code>pm.max_requests</code></td><td>pregunta</td><td>Recicla cada proceso para que una fuga de memoria no crezca</td></tr>
+  <tr><td><code>memory_limit</code></td><td><code>--memory-mb=</code></td><td>Memoria máxima por request</td></tr>
+</table>
+<p>Para cualquier otra directiva, editá <code>deploy/&lt;servicio&gt;-fpm.conf</code> y publicá con <code>deploy:push --setup</code>. Los requests de más de 5 segundos quedan en <code>/var/log/&lt;servicio&gt;-slow.log</code> con su stack trace. Todos los pools comparten el proceso maestro de <code>php&lt;ver&gt;-fpm</code>: se recarga (nunca se reinicia) y espera hasta 10 segundos a que terminen los requests en curso.</p>
 
         <h3 id="worker-mode">Worker mode</h3>
         <p>Con worker mode FrankenPHP arranca el framework una vez y lo reutiliza entre requests
@@ -248,10 +320,36 @@ request_terminate_timeout = 300s
 request_slowlog_timeout = 5s
 slowlog = /var/log/tienda-slow.log
 
-env[DATA_DIR] = /opt/tienda/shared/storage
+env[DATA_DIR] = /var/www/tienda/shared/storage
 
 php_admin_value[upload_max_filesize] = 25M
 php_admin_value[post_max_size] = 27M
+</textarea></div>
+        <div class="code" data-lang="nginx" data-title="deploy/nginx.conf (resumido, antes de Certbot)"><textarea>
+server {
+    listen 80;
+    listen [::]:80;
+    server_name tienda.com www.tienda.com;
+
+    root /var/www/tienda/current/public;
+    client_max_body_size 27m;
+
+    location / {
+        try_files $uri /index.php?$query_string;
+    }
+
+    # $realpath_root: una release nueva es otra ruta, así OPcache nunca mezcla dos releases.
+    location = /index.php {
+        include fastcgi_params;
+        fastcgi_param SCRIPT_FILENAME $realpath_root/index.php;
+        fastcgi_param DOCUMENT_ROOT $realpath_root;
+        fastcgi_pass unix:/run/php/tienda.sock;
+    }
+
+    location ~ (\.php$|/\.) {
+        return 404;
+    }
+}
 </textarea></div>
         <p>Con <code>--runtime=frankenphp</code>, en vez del pool se generan el servicio y su <code>Caddyfile</code>:</p>
         <div class="code" data-lang="ini" data-title="deploy/tienda.service"><textarea>
@@ -294,33 +392,6 @@ WantedBy=multi-user.target
 }
 </textarea></div>
 
-        <div class="code" data-lang="nginx" data-title="deploy/nginx.conf (resumido, antes de Certbot)"><textarea>
-server {
-    listen 80;
-    listen [::]:80;
-    server_name tienda.com www.tienda.com;
-
-    root /opt/tienda/current/public;
-    client_max_body_size 27m;
-
-    location / {
-        try_files $uri /index.php?$query_string;
-    }
-
-    # $realpath_root: una release nueva es otra ruta, así OPcache nunca mezcla dos releases.
-    location = /index.php {
-        include fastcgi_params;
-        fastcgi_param SCRIPT_FILENAME $realpath_root/index.php;
-        fastcgi_param DOCUMENT_ROOT $realpath_root;
-        fastcgi_pass unix:/run/php/tienda.sock;
-    }
-
-    location ~ (\.php$|/\.) {
-        return 404;
-    }
-}
-</textarea></div>
-
 <h2 id="operacion">Operación diaria</h2>
 <table>
   <tr><th>Comando</th><th>Para qué</th></tr>
@@ -333,7 +404,8 @@ server {
 
 <h2 id="checklist">Checklist de producción</h2>
 <ul>
-  <li>PHP parcheado contra PHP2Shell (8.3.36+ / 8.4.27+ / 8.5.12+ o paquete de la distro actualizado), también el de FrankenPHP: <code>php cli.php doctor</code>.</li>
+  <li>PHP parcheado contra PHP2Shell (8.3.36+ / 8.4.27+ / 8.5.12+ o paquete de la distro actualizado): <code>php cli.php doctor</code>.</li>
+  <li>APCu instalado (caché en memoria): lo muestra <code>doctor</code>.</li>
   <li><code>APP_DEBUG=false</code>, <code>APP_ENV=production</code>, <code>APP_URL</code> con https.</li>
   <li><code>APP_KEY</code> generada y <code>.env</code> con permisos 600.</li>
   <li>Tailwind compilado (<code>php cli.php css:build</code>).</li>

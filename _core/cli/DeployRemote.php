@@ -36,7 +36,8 @@ class DeployRemote extends Command
         '.agents', '.claude', '.cursor', 'AGENTS.md', 'CLAUDE.md', 'GEMINI.md', '.env_example', '.gitignore', '.gitattributes',
     ];
 
-    private const EXCLUDE_FILES = ['.DS_Store', 'Thumbs.db'];
+    /** auth.json and .npmrc hold the Composer and npm tokens of the developer. */
+    private const EXCLUDE_FILES = ['.DS_Store', 'Thumbs.db', 'auth.json', '.npmrc'];
 
     /** Exit codes of the first SSH call. */
     private const SSH_READY = 0;
@@ -44,7 +45,13 @@ class DeployRemote extends Command
     private const SSH_NO_SUDO = 11;
 
     /** Inside `deploy`: init is followed by the push. */
-    private bool $publishing = false;
+    protected bool $publishing = false;
+
+    /** `--no-ssh`: prepares deploy/package to be uploaded by hand. */
+    protected bool $manual = false;
+
+    /** Accepted (or asked with --upgrade-php): the setup updates the PHP packages of the VPS when they are vulnerable. */
+    protected bool $upgradePhp = false;
 
     /**
      * Runs `php cli.php deploy`.
@@ -82,24 +89,45 @@ class DeployRemote extends Command
      */
     private function deploy(array $args): int
     {
-        if (is_file(Config::$DIR_PROJECT . '/deploy/config.json')) {
-            return $this->push($args);
-        }
         $this->assumeYes = $this->hasFlag($args, 'yes', 'y');
+        $this->manual = $this->hasFlag($args, 'no-ssh');
+        if (is_file(Config::$DIR_PROJECT . '/deploy/config.json')) {
+            return $this->publish($args);
+        }
         $rootOnLinux = PHP_OS_FAMILY === 'Linux' && function_exists('posix_geteuid') && posix_geteuid() === 0;
-        if ($rootOnLinux && $this->option($args, 'ssh') === null) {
-            $where = $this->choice($this->t('¿Dónde publicar la app?', 'Where should the app be published?'), [
-                'local' => $this->t('En este servidor (deploy:setup)', 'On this server (deploy:setup)'),
-                'ssh' => $this->t('En un VPS remoto por SSH', 'On a remote VPS over SSH'),
-            ], 'local');
+        if ($this->option($args, 'ssh') === null) {
+            $places = $rootOnLinux ? ['local' => $this->t('En este servidor (deploy:setup)', 'On this server (deploy:setup)')] : [];
+            $places += [
+                'ssh' => $this->t('Subirla por SSH a un VPS: crea la carpeta, la configura y la publica', 'Upload it over SSH to a VPS: creates the folder, configures it and publishes'),
+                'manual' => $this->t('Sin SSH: preparar un paquete para subirlo a mano (--no-ssh)', 'Without SSH: prepare a package to upload by hand (--no-ssh)'),
+            ];
+            $where = $this->manual
+                ? ($rootOnLinux ? 'local' : 'manual')
+                : $this->choice($this->t('¿Cómo publicar la app?', 'How should the app be published?'), $places, (string) array_key_first($places));
             if ($where === 'local') {
                 return (new Deploy())->run($args);
             }
+            $this->manual = $where === 'manual';
         }
         $this->publishing = true;
         $code = $this->init($args);
         if ($code !== 0) {
             return $code;
+        }
+        $this->line();
+        return $this->publish($args);
+    }
+
+    /**
+     * Second half of `deploy`: the database, when the production one is still missing, and the release (or the package).
+     *
+     * @param array<int, string> $args
+     * @return int
+     */
+    private function publish(array $args): int
+    {
+        if (!$this->hasFlag($args, 'no-db')) {
+            $this->offerDatabase();
         }
         $env = Config::parseEnvFile(Config::$DIR_PROJECT . '/deploy/.env.production');
         if (($env['DB_TYPE'] ?? 'sqlite') !== 'sqlite' && ($env['DB_PASSWORD'] ?? '') === '') {
@@ -109,8 +137,131 @@ class DeployRemote extends Command
             ));
             return 1;
         }
+        return $this->manual ? $this->package($args) : $this->push($args);
+    }
+
+    /**
+     * MySQL/PostgreSQL project without production password: offers to install the engine on the VPS and create the
+     * database and its user, with a new random password that only goes to deploy/.env.production.
+     *
+     * @return bool True when the setup will create the database.
+     */
+    protected function offerDatabase(): bool
+    {
+        $file = Config::$DIR_PROJECT . '/deploy/.env.production';
+        $env = Config::parseEnvFile($file);
+        $type = (string) ($env['DB_TYPE'] ?? 'sqlite');
+        $host = (string) ($env['DB_HOST'] ?? '');
+        if ($type === 'sqlite' || (string) ($env['DB_PASSWORD'] ?? '') !== '' || !in_array($host, ['', '127.0.0.1', 'localhost'], true)) {
+            return false;
+        }
+        $config = $this->loadConfig(true);
+        if ($config === null) {
+            return false;
+        }
+        $engine = $type === 'mysql' ? 'MySQL/MariaDB' : 'PostgreSQL';
+        if (!$this->confirm($this->t("Tu .env usa {$engine}. ¿Instalarlo en el VPS (si falta) y crear la base y el usuario?", "Your .env uses {$engine}. Install it on the VPS (when missing) and create the database and the user?"), true)) {
+            return false;
+        }
+        $values = $this->askDatabase($type, (string) ($env['DB_NAME'] ?? ''), (string) ($env['DB_USER'] ?? ''), (string) $config['service']);
+        $this->setEnvValues($file, $values);
+        $config['db_setup'] = true;
+        $this->writeLf(Config::$DIR_PROJECT . '/deploy/config.json', json_encode($config, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n");
+        $this->success($this->t("Base {$values['DB_NAME']}, usuario {$values['DB_USER']} y contraseña nueva en deploy/.env.production", "Database {$values['DB_NAME']}, user {$values['DB_USER']} and a new password in deploy/.env.production"));
+        return true;
+    }
+
+    /**
+     * Name and user of a database that the server has to create, with a random password.
+     *
+     * @param string $type mysql or pgsql.
+     * @param string $name Suggested name.
+     * @param string $user Suggested user. `root` and `postgres` are replaced: the app must not be the administrator.
+     * @param string $service
+     * @return array<string, string> DB_* values for the .env.
+     */
+    protected function askDatabase(string $type, string $name, string $user, string $service): array
+    {
+        $safe = static fn (string $v, int $max): string => substr((string) preg_replace('/[^A-Za-z0-9_-]/', '_', $v), 0, $max);
+        $default = $safe(str_replace('-', '_', $service), 32);
+        // "lilaphp" is the example of .env_example: two projects with it would ask for the same database.
+        $name = $safe(trim($this->ask($this->t('Nombre de la base', 'Database name'), in_array($name, ['', 'lilaphp'], true) ? $default : $name)), 63);
+        $user = $safe(trim($this->ask($this->t('Usuario de la base', 'Database user'), in_array($user, ['', 'root', 'postgres'], true) ? $default : $user)), 32);
+        return [
+            'DB_TYPE' => $type,
+            'DB_HOST' => '127.0.0.1',
+            'DB_PORT' => $type === 'mysql' ? '3306' : '5432',
+            'DB_NAME' => $name,
+            'DB_USER' => $user,
+            'DB_PASSWORD' => bin2hex(random_bytes(16)),
+        ];
+    }
+
+    /**
+     * Writes values in an env file: replaces the line of each key or adds it at the end.
+     *
+     * @param string $path
+     * @param array<string, string> $values
+     * @return void
+     */
+    protected function setEnvValues(string $path, array $values): void
+    {
+        $content = str_replace("\r\n", "\n", (string) @file_get_contents($path));
+        foreach ($values as $key => $value) {
+            $line = "{$key}={$value}";
+            $content = preg_match("/^{$key}=.*$/m", $content) === 1
+                ? (string) preg_replace_callback("/^{$key}=.*$/m", static fn (): string => $line, $content)
+                : ($content === '' ? '' : rtrim($content, "\n") . "\n") . $line . "\n";
+        }
+        file_put_contents($path, $content);
+        @chmod($path, 0600);
+    }
+
+    /**
+     * `deploy --no-ssh`: everything the server needs in deploy/package. There, `sudo bash install.sh` does the same as
+     * the SSH deploy (folder, PHP, pool, Nginx, HTTPS and the release).
+     *
+     * @param array<int, string> $args
+     * @return int
+     */
+    private function package(array $args): int
+    {
+        $project = Config::$DIR_PROJECT;
+        $config = $this->loadConfig(true);
+        if ($config === null) {
+            return 1;
+        }
+        $this->upgradePhp = $this->upgradePhp || $this->hasFlag($args, 'upgrade-php');
+        $this->banner($this->t('Paquete para subir a mano → ', 'Package to upload by hand → ') . $config['domain']);
+        if (!$this->hasFlag($args, 'no-build') && !$this->buildAssets($project, $config, false)) {
+            return 1;
+        }
+        $dir = $project . '/deploy/package';
+        if (is_dir($dir)) {
+            BuildBinary::removeTree($dir);
+        }
+        @mkdir($dir, 0700, true);
+        $count = $this->createReleaseTarball($project, $dir . '/release.tar.gz');
+        if ($count < 0) {
+            $this->error($this->t('No se pudo crear el paquete de release.', 'Could not build release tarball.'));
+            return 1;
+        }
+        foreach ($this->setupFiles($config) as $file) {
+            copy($file, $dir . '/' . basename($file));
+        }
+        $here = 'STAGING="$(cd "$(dirname "$0")" && pwd)"' . "\n";
+        $this->writeLf($dir . '/install.sh', "#!/usr/bin/env bash\n# LilaPHP: installs this release on the server. Run it with: sudo bash install.sh\n"
+            . 'if [ "$(id -u)" -ne 0 ]; then exec sudo bash "$0" "$@"; fi' . "\n"
+            . $here . 'bash "$STAGING/setup.sh" || exit 1' . "\n"
+            . $this->activationScript($config, gmdate('YmdHis'), $this->hasFlag($args, 'allow-vulnerable-php'), $here));
+
+        $size = round((@filesize($dir . '/release.tar.gz') ?: 0) / 1024, 1);
+        $this->success("deploy/package ({$count} " . $this->t('archivos', 'files') . ", {$size} KB)");
         $this->line();
-        return $this->push($args);
+        $this->info($this->t('Subí la carpeta deploy/package al servidor (scp, SFTP, panel...) y ejecutá ahí:', 'Upload the deploy/package folder to the server (scp, SFTP, panel...) and run there:'));
+        $this->line('  sudo bash package/install.sh');
+        $this->warning($this->t('Tiene las claves de producción (.env.production): borrala de tu PC y del servidor cuando termines.', 'It holds the production secrets (.env.production): delete it from your PC and the server when done.'));
+        return 0;
     }
 
     // ------------------------------------------------------------------
@@ -123,7 +274,7 @@ class DeployRemote extends Command
      * @param array $args
      * @return int
      */
-    private function init(array $args): int
+    protected function init(array $args): int
     {
         $this->assumeYes = $this->hasFlag($args, 'yes', 'y');
         $force = $this->hasFlag($args, 'force');
@@ -132,7 +283,8 @@ class DeployRemote extends Command
 
         $this->banner($this->t('Asistente de deploy remoto (VPS)', 'Remote VPS deploy wizard'));
 
-        $previous = is_file($deployDir . '/config.json') ? $this->loadConfig() : null;
+        $this->manual = $this->manual || $this->hasFlag($args, 'no-ssh');
+        $previous = is_file($deployDir . '/config.json') ? $this->loadConfig(true) : null;
         if (is_file($deployDir . '/config.json') && !$force && !$this->confirm(
             $this->t('deploy/config.json ya existe. ¿Actualizarlo? (sus valores quedan por defecto)', 'deploy/config.json already exists. Update it? (its values are the defaults)'),
             false
@@ -145,20 +297,29 @@ class DeployRemote extends Command
         if ($domain === null) {
             return 1;
         }
-        [$ssh, $sshPort] = $this->parseSsh(
+        [$ssh, $sshPort] = $this->manual ? ['', 22] : $this->parseSsh(
             trim($this->ask($this->t('Destino SSH (usuario@host)', 'SSH target (user@host)'), (string) ($this->option($args, 'ssh') ?: ($previous['ssh'] ?? '')))),
             (int) ($this->option($args, 'ssh-port') ?: ($previous['ssh_port'] ?? 22))
         );
-        if ($ssh === '') {
-            $this->error($this->t('Falta el destino SSH: --ssh=usuario@host', 'Missing SSH target: --ssh=user@host'));
+        if ($ssh === '' && !$this->manual) {
+            $this->error($this->t('Falta el destino SSH: --ssh=usuario@host (o --no-ssh para preparar un paquete)', 'Missing SSH target: --ssh=user@host (or --no-ssh to prepare a package)'));
             return 1;
         }
         $sshKey = (string) ($this->option($args, 'ssh-key') ?: ($previous['ssh_key'] ?? ''));
 
-        $probe = $this->hasFlag($args, 'no-probe') ? self::NO_PROBE : $this->probeRemote($ssh, $sshPort, $sshKey);
+        $this->upgradePhp = $this->hasFlag($args, 'upgrade-php');
+        $probe = $this->manual || $this->hasFlag($args, 'no-probe') ? self::NO_PROBE : $this->probeRemote($ssh, $sshPort, $sshKey);
+        if ($probe['vulnerable'] !== [] && !$this->upgradePhp && !$this->hasFlag($args, 'allow-vulnerable-php')) {
+            $this->upgradePhp = $this->confirm($this->t('¿Actualizar los paquetes de PHP del VPS antes de publicar?', 'Update the PHP packages of the VPS before publishing?'), true);
+        }
         $config = $this->buildConfig($args, $domain, $ssh, $sshPort, $sshKey, $probe, $previous, $this->hasFlag($args, 'advanced'));
         $this->summary($config);
-        if (!$this->hasFlag($args, 'advanced') && !$this->confirm($this->t('¿Usar esta configuración? (n = personalizar)', 'Use this configuration? (n = customize)'), true)) {
+        if ($probe['ram_mb'] > 0) {
+            $this->info(in_array($config['remote_dir'], $probe['apps'], true)
+                ? $this->t("Este proyecto ya está publicado en {$config['remote_dir']}: se actualiza.", "This project is already published in {$config['remote_dir']}: it will be updated.")
+                : $this->t("Es el primer deploy de este proyecto en el VPS: se crea {$config['remote_dir']}.", "First deploy of this project on the VPS: {$config['remote_dir']} will be created."));
+        }
+        if (!$this->hasFlag($args, 'advanced') && !$this->confirm($this->t('¿Usar esta configuración? (n = configurar PHP-FPM, Nginx, HTTPS, etc.)', 'Use this configuration? (n = configure PHP-FPM, Nginx, HTTPS, etc.)'), true)) {
             $config = $this->buildConfig($args, $domain, $ssh, $sshPort, $sshKey, $probe, $previous, true);
             $this->summary($config);
         }
@@ -201,7 +362,7 @@ class DeployRemote extends Command
         $yes = fn (string $question, bool $default): bool => $advanced ? $this->confirm($question, $default) : $default;
 
         $slug = $this->slug(Config::$APP_NAME !== 'LilaPHP' ? Config::$APP_NAME : basename($project));
-        $service = $this->slug($ask($this->t('Nombre del servicio', 'Service name'), (string) $prev('service', $slug)));
+        $service = $this->slug((string) ($this->option($args, 'service') ?: $ask($this->t('Nombre del servicio', 'Service name'), (string) $prev('service', $slug))));
 
         $runtimes = [
             'php-fpm' => $this->t('PHP-FPM (pool propio, ~0 MB en reposo) [recomendado]', 'PHP-FPM (own pool, ~0 MB idle) [recommended]'),
@@ -228,6 +389,28 @@ class DeployRemote extends Command
             $phpVersion = 'auto';
         }
 
+        $pool = [
+            'pm' => (string) $prev('pm', 'ondemand'),
+            'max_children' => (int) $prev('max_children', ServerScripts::maxChildren((int) $probe['ram_mb'])),
+            'idle_timeout' => (int) $prev('idle_timeout', 10),
+            'max_requests' => (int) $prev('max_requests', 500),
+            'memory_mb' => (int) $prev('memory_mb', 128),
+        ];
+        if ($runtime === 'php-fpm') {
+            foreach (['max-children' => 'max_children', 'memory-mb' => 'memory_mb', 'pm' => 'pm'] as $flag => $key) {
+                $pool[$key] = $this->option($args, $flag) ?: $pool[$key];
+            }
+            if ($advanced) {
+                $pool = $this->askPool($pool);
+            }
+        }
+        $root = $previous === null && in_array("/opt/{$service}", $probe['apps'], true) ? "/opt/{$service}" : "/var/www/{$service}";
+        $workerman = is_dir($project . '/vendor/workerman/workerman');
+        $websocket = $yes($this->t('¿Publicar el servidor WebSocket (ws:serve) en /ws?', 'Publish the WebSocket server (ws:serve) at /ws?'), ($this->hasFlag($args, 'websocket') || (bool) $prev('websocket', $workerman)) && !$this->hasFlag($args, 'no-websocket'));
+        if ($websocket && !$workerman) {
+            $this->warning($this->t('El WebSocket necesita: composer require workerman/workerman', 'The WebSocket server needs: composer require workerman/workerman'));
+        }
+
         $isApex = substr_count($domain, '.') === 1;
         $isLocal = (bool) preg_match('/\.(test|local|localhost|internal)$/i', $domain);
         $nginx = !$this->hasFlag($args, 'no-nginx') && $yes($this->t('¿Configurar sitio Nginx?', 'Configure Nginx site?'), (bool) $prev('nginx', true));
@@ -244,7 +427,8 @@ class DeployRemote extends Command
             'ssh_key' => $advanced && $sshKey === ''
                 ? $ask($this->t('Llave privada SSH (opcional, Enter = default ~/.ssh)', 'SSH private key path (optional, Enter = default ~/.ssh)'), '')
                 : $sshKey,
-            'remote_dir' => rtrim($ask($this->t('Carpeta en el VPS', 'Remote directory on VPS'), (string) ($this->option($args, 'path') ?: $prev('remote_dir', "/opt/{$service}"))), '/'),
+            // Git Bash (MSYS) rewrites `--path=/var/www/x` into `C:/Program Files/Git/var/www/x`: undo it.
+            'remote_dir' => rtrim($ask($this->t('Carpeta en el VPS', 'Remote directory on VPS'), (string) preg_replace('#^[A-Za-z]:/.*?/Git(?=/)#', '', (string) ($this->option($args, 'path') ?: $prev('remote_dir', $root)))), '/'),
             'user' => $ask($this->t('Usuario Linux de la app', 'Linux user for the app'), (string) ($this->option($args, 'user') ?: $prev('user', ServerScripts::appUser($service)))),
             'runtime' => $runtime,
             'frankenphp_bin' => $probe['frankenphp'] ?: (string) $prev('frankenphp_bin', '/usr/local/bin/frankenphp'),
@@ -253,9 +437,17 @@ class DeployRemote extends Command
             'worker_mode' => $workerMode,
             'php_version' => $phpVersion,
             'allow_ppa' => $this->hasFlag($args, 'ppa') || (bool) $prev('allow_ppa', false),
-            'max_children' => max(1, (int) $ask($this->t('Procesos PHP-FPM máximos (según la RAM)', 'Max PHP-FPM children (from RAM)'), (string) $prev('max_children', ServerScripts::maxChildren((int) $probe['ram_mb'])))),
+            'pm' => in_array($pool['pm'], ['dynamic', 'static'], true) ? $pool['pm'] : 'ondemand',
+            'max_children' => max(1, (int) $pool['max_children']),
+            'idle_timeout' => max(1, (int) $pool['idle_timeout']),
+            'max_requests' => max(0, (int) $pool['max_requests']),
+            'memory_mb' => max(32, (int) $pool['memory_mb']),
             'upload_mb' => max(1, (int) $ask($this->t('Tamaño máximo de subida (MB)', 'Max upload size (MB)'), (string) ($this->option($args, 'upload-mb') ?: $prev('upload_mb', 25)))),
-            'db_type' => Config::$DB_TYPE,
+            'db_type' => $this->productionDbType(),
+            'redis' => $this->usesRedis(),
+            'db_setup' => (bool) $prev('db_setup', false),
+            'websocket' => $websocket,
+            'ws_port' => (int) $prev('ws_port', $probe['ws_port'] ?: 8001),
             'nginx' => $nginx,
             'certbot' => $certbot,
             'email' => $certbot ? $ask($this->t('Email para Let\'s Encrypt', 'Email for Let\'s Encrypt'), (string) ($this->option($args, 'email') ?: ($prev('email', '') ?: "admin@{$domain}"))) : '',
@@ -267,18 +459,67 @@ class DeployRemote extends Command
         ];
     }
 
+    /**
+     * Questions about the PHP-FPM pool of this app.
+     *
+     * @param array{pm: string, max_children: int|string, idle_timeout: int, max_requests: int, memory_mb: int|string} $pool Defaults.
+     * @return array<string, int|string>
+     */
+    private function askPool(array $pool): array
+    {
+        $pool['pm'] = $this->choice($this->t('Procesos PHP-FPM de esta app', 'PHP-FPM processes of this app'), [
+            'ondemand' => $this->t('ondemand: se crean con las visitas, ~0 MB en reposo (VPS chica o varias apps)', 'ondemand: created with the visits, ~0 MB while idle (small VPS or several apps)'),
+            'dynamic' => $this->t('dynamic: siempre hay algunos listos (tráfico constante)', 'dynamic: some are always ready (steady traffic)'),
+            'static' => $this->t('static: cantidad fija (servidor solo para esta app)', 'static: fixed number (server dedicated to this app)'),
+        ], (string) $pool['pm']);
+        $pool['max_children'] = (int) $this->ask($this->t('Procesos máximos, pm.max_children (según la RAM)', 'Max processes, pm.max_children (from RAM)'), (string) $pool['max_children']);
+        if ($pool['pm'] === 'ondemand') {
+            $pool['idle_timeout'] = (int) $this->ask($this->t('Segundos sin uso antes de cerrar un proceso', 'Idle seconds before closing a process'), (string) $pool['idle_timeout']);
+        }
+        $pool['max_requests'] = (int) $this->ask($this->t('Peticiones por proceso antes de reciclarlo (pm.max_requests)', 'Requests per process before recycling it (pm.max_requests)'), (string) $pool['max_requests']);
+        $pool['memory_mb'] = (int) $this->ask($this->t('Memoria máxima por petición en MB (memory_limit)', 'Max memory per request in MB (memory_limit)'), (string) $pool['memory_mb']);
+        return $pool;
+    }
+
+    /**
+     * DB_TYPE of production: deploy/.env.production, the database that server:setup created, or the one of the project.
+     *
+     * @return string
+     */
+    private function productionDbType(): string
+    {
+        foreach (['.env.production', '.env.database'] as $name) {
+            $file = Config::$DIR_PROJECT . "/deploy/{$name}";
+            $type = is_file($file) ? (string) (Config::parseEnvFile($file)['DB_TYPE'] ?? '') : '';
+            if (in_array($type, ['sqlite', 'mysql', 'pgsql'], true)) {
+                return $type;
+            }
+        }
+        return Config::$DB_TYPE;
+    }
+
+    /**
+     * The project uses Redis for the cache or the queue.
+     *
+     * @return bool
+     */
+    protected function usesRedis(): bool
+    {
+        return in_array('redis', [strtolower((string) Config::get('CACHE_DRIVER', '')), strtolower((string) Config::get('QUEUE_DRIVER', ''))], true);
+    }
+
     /** @param array<string, mixed> $c */
     private function summary(array $c): void
     {
         $on = fn (mixed $v): string => $v ? $this->t('sí', 'yes') : 'no';
         $rows = [
             $this->t('Dominio', 'Domain') => $c['domain'] . ($c['with_www'] ? " + www.{$c['domain']}" : ''),
-            'VPS' => "{$c['ssh']}:{$c['ssh_port']} → {$c['remote_dir']}",
+            'VPS' => ($c['ssh'] !== '' ? "{$c['ssh']}:{$c['ssh_port']} → " : '') . $c['remote_dir'],
             'Runtime' => $c['runtime'] === 'php-fpm'
-                ? "PHP-FPM {$c['php_version']} (max_children={$c['max_children']}, " . $this->t('subidas', 'uploads') . " {$c['upload_mb']} MB)"
+                ? "PHP-FPM {$c['php_version']} (pm={$c['pm']}, max_children={$c['max_children']}, {$c['memory_mb']} MB, " . $this->t('subidas', 'uploads') . " {$c['upload_mb']} MB)"
                 : "FrankenPHP 127.0.0.1:{$c['port']} ({$c['threads']} threads)",
             $this->t('Usuario', 'User') => $c['user'],
-            $this->t('Base', 'Database') => $c['db_type'],
+            $this->t('Base', 'Database') => $c['db_type'] . ' · ' . $this->t('Caché', 'Cache') . ' ' . ($c['redis'] ? 'Redis' : 'APCu') . ($c['websocket'] ? " · WebSocket 127.0.0.1:{$c['ws_port']}" : ''),
             'Nginx' => $on($c['nginx']) . ' · HTTPS ' . $on($c['certbot']),
             'Worker' => $on($c['worker']) . ' · Backup ' . $on($c['backup']),
         ];
@@ -300,6 +541,9 @@ class DeployRemote extends Command
         $dataDir = "{$c['remote_dir']}/shared/storage";
         $current = "{$c['remote_dir']}/current";
         $files = [];
+        if (!$c['websocket']) {
+            unset($c['ws_port']);
+        }
         if ($c['nginx']) {
             $files['nginx.conf'] = ServerScripts::nginxSite($c + ['public' => "{$current}/public"]);
         }
@@ -311,6 +555,9 @@ class DeployRemote extends Command
         }
         if ($c['worker']) {
             $files["{$c['service']}-worker.service"] = ServerScripts::workerUnit($c['service'], $c['user'], $c['user'], $current, '@PHP@', $dataDir);
+        }
+        if ($c['websocket']) {
+            $files["{$c['service']}-ws.service"] = ServerScripts::wsUnit($c['service'], $c['user'], $c['user'], $current, '@PHP@', (int) $c['ws_port'], $dataDir);
         }
         if ($c['backup']) {
             $files["{$c['service']}-backup.service"] = ServerScripts::backupService($c['service'], $c['user'], $current, '@PHP@', $dataDir);
@@ -349,12 +596,19 @@ class DeployRemote extends Command
         $content = $this->envProduction($c);
         $this->writeLf($path, $content);
         @chmod($path, 0600);
+        // Database already created by server:setup.
+        $database = dirname($path) . '/.env.database';
+        if (is_file($database)) {
+            $this->setEnvValues($path, array_map('strval', Config::parseEnvFile($database)));
+            unlink($database);
+            $content = (string) file_get_contents($path);
+        }
         $this->success('deploy/.env.production');
 
-        if ($c['db_type'] !== 'sqlite') {
+        if ($c['db_type'] !== 'sqlite' && !$this->publishing && preg_match('/^DB_PASSWORD=./m', $content) !== 1) {
             $this->warning($this->t(
-                "Completá DB_PASSWORD (y revisá DB_HOST/DB_USER) en deploy/.env.production antes de publicar: la base {$c['db_type']} tiene que existir en el VPS.",
-                "Fill in DB_PASSWORD (and check DB_HOST/DB_USER) in deploy/.env.production before publishing: the {$c['db_type']} database must exist on the VPS."
+                "Falta DB_PASSWORD en deploy/.env.production: completala si la base {$c['db_type']} ya existe, o dejala vacía y `deploy` ofrece instalarla y crearla en el VPS.",
+                "DB_PASSWORD is missing in deploy/.env.production: fill it in if the {$c['db_type']} database already exists, or leave it empty and `deploy` offers to install and create it on the VPS."
             ));
         }
         // Names only: local values are usually not the production ones.
@@ -385,6 +639,7 @@ class DeployRemote extends Command
         $this->assumeYes = $this->hasFlag($args, 'yes', 'y');
         $dryRun = $this->hasFlag($args, 'dry-run');
         $noBuild = $this->hasFlag($args, 'no-build');
+        $this->upgradePhp = $this->upgradePhp || $this->hasFlag($args, 'upgrade-php');
         $project = Config::$DIR_PROJECT;
 
         $config = $this->loadConfig();
@@ -455,8 +710,9 @@ class DeployRemote extends Command
             $this->info($withSetup
                 ? $this->t('Preparando el VPS y activando la release...', 'Provisioning the VPS and activating the release...')
                 : $this->t('Activando release en el VPS...', 'Activating release on VPS...'));
-            $script = ($withSetup ? $this->stagingVar($config) . "bash \"\$STAGING/setup.sh\"\n" : '')
-                . $this->activationScript($config, $ts, $this->hasFlag($args, 'allow-vulnerable-php'));
+            $allow = $this->hasFlag($args, 'allow-vulnerable-php');
+            $script = ($withSetup ? $this->stagingVar($config) . ($allow ? 'ALLOW_VULNERABLE=1 ' : '') . "bash \"\$STAGING/setup.sh\" || exit 1\n" : '')
+                . $this->activationScript($config, $ts, $allow);
             if ($this->ssh($config, $script, true) !== 0) {
                 $this->error($this->t('El deploy no se completó: mirá el motivo arriba.', 'The deploy did not complete: see the reason above.'));
                 return 1;
@@ -596,7 +852,19 @@ class DeployRemote extends Command
             'DB_USER' => $value(Config::$DB_USER),
             'DB_PASSWORD' => '',
         ];
-        $env += ['CACHE_DRIVER' => 'file', 'QUEUE_DRIVER' => 'database', 'LOG_ENABLED' => 'true'];
+        // auto: APCu (RAM shared by the pool) and files when it is missing.
+        $redis = static fn (string $key): bool => strtolower((string) Config::get($key, '')) === 'redis';
+        $env += [
+            'CACHE_DRIVER' => $redis('CACHE_DRIVER') ? 'redis' : 'auto',
+            'QUEUE_DRIVER' => $redis('QUEUE_DRIVER') ? 'redis' : 'database',
+            'LOG_ENABLED' => 'true',
+        ];
+        if (!empty($c['redis'])) {
+            $env += ['REDIS_HOST' => '127.0.0.1', 'REDIS_PORT' => '6379'];
+        }
+        if (!empty($c['websocket'])) {
+            $env += ['WS_PORT' => (string) $c['ws_port']];
+        }
         foreach (['UI_FRAMEWORK', 'UI_THEME', 'UI_ACCENT', 'UI_ICONS'] as $key) {
             $current = (string) Config::get($key, '');
             if ($current !== '') {
@@ -690,6 +958,8 @@ UNIT;
             'PHP_VER' => $c['php_version'],
             'ALLOW_PPA' => (bool) $c['allow_ppa'],
             'DB_TYPE' => $c['db_type'],
+            'REDIS' => (bool) $c['redis'],
+            'WS_PORT' => $c['websocket'] ? (int) $c['ws_port'] : 0,
             'NGINX' => (bool) $c['nginx'],
             'NGINX_FILE' => 'nginx.conf',
             'CERTBOT' => (bool) $c['certbot'],
@@ -744,10 +1014,30 @@ BASH;
             . 'if [ "$(id -u)" -ne 0 ]; then exec sudo bash "$0" "$@"; fi' . "\n"
             . $this->scriptHead($c)
             . 'STAGING="$(cd "$(dirname "$0")" && pwd)"' . "\n"
-            . ServerScripts::APT
+            . 'ENV_FILE="$REMOTE_DIR/shared/.env"' . "\n"
+            . ServerScripts::vars(['UPGRADE_PHP' => $this->upgradePhp])
+            . ServerScripts::phpVars(ServerScripts::extensions((string) $c['db_type'], (bool) $c['redis'], Config::$DIR_PROJECT))
+            . ServerScripts::ENV_GET . ServerScripts::APT
+            . <<<'BASH'
+# Never write over a folder or a pool that belongs to something else.
+if [ -d "$REMOTE_DIR" ] && [ ! -d "$REMOTE_DIR/releases" ] && [ -n "$(ls -A "$REMOTE_DIR")" ]; then
+  echo "✖ $REMOTE_DIR ya existe y no es un deploy de LilaPHP: no se tocó."
+  echo "   Elegí otra carpeta: php cli.php deploy:init --force --path=/var/www/otro-nombre"
+  exit 1
+fi
+for taken in /etc/php/*/fpm/pool.d/"$SERVICE.conf"; do
+  if [ -f "$taken" ] && ! grep -Fq "$REMOTE_DIR/" "$taken"; then
+    echo "✖ Ya hay otra app llamada $SERVICE en este servidor ($taken): no se tocó."
+    echo "   Elegí otro nombre de servicio con: php cli.php deploy:init --force --advanced"
+    exit 1
+  fi
+done
+
+BASH
+            . ($c['runtime'] === 'frankenphp' ? '' : ServerScripts::PHP)
             . <<<'BASH'
 command -v curl >/dev/null 2>&1 || apt_install curl
-echo "› Preparando $REMOTE_DIR..."
+if [ ! -d "$REMOTE_DIR/releases" ]; then echo "✔ Primer deploy: se crea $REMOTE_DIR"; else echo "› Preparando $REMOTE_DIR..."; fi
 mkdir -p "$REMOTE_DIR/releases"
 for d in cache database logs sessions uploads backups caddy; do mkdir -p "$DATA_DIR/$d"; done
 
@@ -764,6 +1054,12 @@ else
   echo "› $REMOTE_DIR/shared/.env ya existe (se conserva)."
 fi
 rm -f "$STAGING/.env.production"
+# Nginx, the ws unit and Ws::publish() must agree on the port.
+if [ "$WS_PORT" != 0 ] && ! grep -Eq "^WS_PORT=$WS_PORT\$" "$ENV_FILE"; then
+  sed -i '/^WS_PORT=/d' "$ENV_FILE"
+  if [ -n "$(tail -c 1 "$ENV_FILE")" ]; then echo >> "$ENV_FILE"; fi
+  echo "WS_PORT=$WS_PORT" >> "$ENV_FILE"
+fi
 chown "$APP_USER:" "$REMOTE_DIR/shared/.env"
 chmod 600 "$REMOTE_DIR/shared/.env"
 chown -R "$APP_USER:" "$DATA_DIR"
@@ -776,8 +1072,15 @@ fi
 BASH
             . ($c['runtime'] === 'frankenphp' ? self::FRANKEN_SETUP : ServerScripts::FPM)
             . <<<'BASH'
-if [ "$DB_TYPE" = "mysql" ] && [ -f "$STAGING/$SERVICE-backup.timer" ] && ! command -v mysqldump >/dev/null 2>&1; then
+
+BASH
+            . (empty($c['redis']) ? '' : "if [[ \"\$(env_get REDIS_HOST)\" =~ ^(127\\.0\\.0\\.1|localhost|)\$ ]]; then\n" . ServerScripts::REDIS . "fi\n")
+            . (empty($c['db_setup']) ? '' : "DB_NAME=\"\$(env_get DB_NAME)\"\nDB_USER=\"\$(env_get DB_USER)\"\nDB_PASSWORD=\"\$(env_get DB_PASSWORD)\"\n" . ServerScripts::DATABASE)
+            . <<<'BASH'
+if [ "$DB_TYPE" = "mysql" ] && ! command -v mysqldump >/dev/null 2>&1; then
   apt_install default-mysql-client || true
+elif [ "$DB_TYPE" = "pgsql" ] && ! command -v pg_dump >/dev/null 2>&1; then
+  apt_install postgresql-client || true
 fi
 
 BASH
@@ -807,7 +1110,7 @@ if ! "$FRANKEN_BIN" php-cli -r "echo 1;" >/dev/null 2>&1; then
   fi
   PHP_CLI="$(command -v php)"
 fi
-if ss -tlnp 2>/dev/null | grep -q ":$PORT " && ! systemctl is-active --quiet "$SERVICE.service"; then
+if ss -tlnp 2>/dev/null | grep ":$PORT " >/dev/null && ! systemctl is-active --quiet "$SERVICE.service"; then
   echo "⚠  El puerto $PORT ya está en uso en el servidor por otro programa."
 fi
 cp "$STAGING/Caddyfile" "$REMOTE_DIR/shared/Caddyfile"
@@ -858,7 +1161,10 @@ restart_app() {
   else
     systemctl reload "php$PHP_VER-fpm"
   fi
-  if [ -f "/etc/systemd/system/$SERVICE-worker.service" ]; then systemctl restart "$SERVICE-worker.service" || true; fi
+  local extra
+  for extra in "$SERVICE-worker.service" "$SERVICE-ws.service"; do
+    if [ -f "/etc/systemd/system/$extra" ]; then systemctl restart "$extra" || true; fi
+  done
 }
 # rename() is atomic; `ln -sfn` alone removes the link first and requests in between fail.
 switch_to() {
@@ -872,13 +1178,14 @@ BASH;
      * @param array<string, mixed> $c
      * @param string $ts
      * @param bool $allowVulnerable
+     * @param string $staging Shell line that sets STAGING. Default: the SSH upload folder.
      * @return string
      */
-    private function activationScript(array $c, string $ts, bool $allowVulnerable = false): string
+    private function activationScript(array $c, string $ts, bool $allowVulnerable = false, string $staging = ''): string
     {
         return $this->scriptHead($c)
             . ServerScripts::vars(['TS' => $ts, 'KEEP' => max(2, (int) $c['keep_releases']), 'ALLOW_VULNERABLE' => $allowVulnerable])
-            . $this->stagingVar($c)
+            . ($staging !== '' ? $staging : $this->stagingVar($c))
             . self::RELEASE_HELPERS
             . ServerScripts::HEALTH
             . <<<'BASH'
@@ -897,7 +1204,7 @@ on_exit() {
 trap on_exit EXIT
 
 mkdir -p "$NEW"
-tar -xzf "$STAGING/release.tar.gz" -C "$NEW" --no-same-owner --no-same-permissions
+tar --warning=no-timestamp -xzf "$STAGING/release.tar.gz" -C "$NEW" --no-same-owner --no-same-permissions
 rm -f "$STAGING/release.tar.gz"
 chmod -R u+rwX,go+rX,go-w "$NEW"
 # Removed when the release proves healthy: rollback ignores releases that still have it.
@@ -918,7 +1225,7 @@ fi
 BACKUPS="$DATA_DIR/backups/pre-deploy"
 if ! lila db:backup --keep=5 --dir="$BACKUPS" --if-exists; then
   if grep -Eq '^DB_TYPE=(mysql|pgsql)' .env; then
-    echo "⚠  Sin backup previo a la migración (mysqldump falta o falló, o la base es PostgreSQL)."
+    echo "⚠  Sin backup previo a la migración (mirá el motivo arriba)."
   else
     echo "✖ No se pudo respaldar la base antes de migrar."
     exit 1
@@ -1046,6 +1353,7 @@ BASH . "\n";
                 \RecursiveIteratorIterator::SELF_FIRST
             );
 
+            $files = [];
             foreach ($it as $item) {
                 $full = str_replace('\\', '/', $item->getPathname());
                 $rel = substr($full, $rootLen);
@@ -1055,13 +1363,13 @@ BASH . "\n";
                 if (str_starts_with($rel, 'storage/') && substr_count($rel, '/') >= 2 && $item->getFilename() !== '.gitkeep') {
                     continue;
                 }
-                if ($item->isDir()) {
-                    $phar->addEmptyDir($rel);
-                } elseif ($item->isFile()) {
-                    $phar->addFile($full, $rel);
+                if ($item->isFile()) {
+                    $files[$rel] = $full;
                     $count++;
                 }
             }
+            // All at once: addFile() rewrites the whole archive on every call (minutes with a few hundred files).
+            $phar->buildFromIterator(new \ArrayIterator($files));
 
             $phar->compress(\Phar::GZ);
             unset($phar);
@@ -1096,7 +1404,7 @@ BASH . "\n";
      * @param bool $asRoot
      * @return int
      */
-    private function ssh(array $c, string $script, bool $asRoot = false): int
+    protected function ssh(array $c, string $script, bool $asRoot = false): int
     {
         return $this->runSshScript((string) $c['ssh'], (int) $c['ssh_port'], $script, (string) $c['ssh_key'], $asRoot)[0];
     }
@@ -1112,12 +1420,14 @@ BASH . "\n";
      * @param bool $capture
      * @return array{0: int, 1: string} exit code and, with $capture, the output
      */
-    private function runSshScript(string $ssh, int $port, string $script, string $sshKey = '', bool $asRoot = false, bool $capture = false): array
+    protected function runSshScript(string $ssh, int $port, string $script, string $sshKey = '', bool $asRoot = false, bool $capture = false): array
     {
         $keyArg = $sshKey !== '' ? '-i ' . escapeshellarg($sshKey) . ' ' : '';
         // No double quotes: Windows escapeshellarg() would blank them.
         $shell = $asRoot ? 'if [ $(id -u) -eq 0 ]; then exec bash -s; else exec sudo -n bash -s; fi' : 'bash -s';
-        $cmd = 'ssh -o StrictHostKeyChecking=accept-new ' . ($capture ? '-o ConnectTimeout=8 ' : '') . '-p ' . $port . ' ' . $keyArg . escapeshellarg($ssh) . ' ' . escapeshellarg($shell);
+        // Without target: this same server.
+        $cmd = $ssh === '' ? 'bash -s'
+            : 'ssh -o StrictHostKeyChecking=accept-new ' . ($capture ? '-o ConnectTimeout=8 ' : '') . '-p ' . $port . ' ' . $keyArg . escapeshellarg($ssh) . ' ' . escapeshellarg($shell);
         $proc = proc_open($cmd, [0 => ['pipe', 'r'], 1 => $capture ? ['pipe', 'w'] : STDOUT, 2 => STDERR], $pipes);
         if (!is_resource($proc)) {
             return [1, ''];
@@ -1133,7 +1443,7 @@ BASH . "\n";
         return [proc_close($proc), $out];
     }
 
-    private const NO_PROBE = ['frankenphp' => null, 'fpm_versions' => [], 'fpm_candidate' => '', 'ram_mb' => 0];
+    private const NO_PROBE = ['frankenphp' => null, 'fpm_versions' => [], 'fpm_candidate' => '', 'ram_mb' => 0, 'vulnerable' => [], 'apps' => [], 'ws_port' => 0];
 
     /**
      * Detects PHP-FPM (installed or available in the distro), FrankenPHP and RAM.
@@ -1141,23 +1451,33 @@ BASH . "\n";
      * @param string $ssh
      * @param int $port
      * @param string $sshKey
-     * @return array{frankenphp: ?string, fpm_versions: array<int, string>, fpm_candidate: string, ram_mb: int}
+     * @return array{frankenphp: ?string, fpm_versions: array<int, string>, fpm_candidate: string, ram_mb: int, vulnerable: array<int, string>, apps: array<int, string>, ws_port: int}
      */
     private function probeRemote(string $ssh, int $port, string $sshKey = ''): array
     {
         $res = self::NO_PROBE;
         $this->info($this->t("Detectando el VPS ({$ssh})...", "Detecting the VPS ({$ssh})..."));
-        [, $out] = $this->runSshScript($ssh, $port, <<<'BASH'
+        [, $out] = $this->runSshScript($ssh, $port, ServerScripts::phpVars([]) . ServerScripts::PHP_SAFE . <<<'BASH'
 echo "OS=$(. /etc/os-release 2>/dev/null; echo "${PRETTY_NAME:-?}")"
 echo "FRANKEN=$(command -v frankenphp || true)"
 FPM=""
 CANDIDATE=""
+UNSAFE=""
 for v in 8.5 8.4 8.3; do
-  if command -v "php-fpm$v" >/dev/null 2>&1 || [ -x "/usr/sbin/php-fpm$v" ]; then FPM="$FPM$v,"; fi
-  if [ -z "$CANDIDATE" ] && apt-cache policy "php$v-fpm" 2>/dev/null | grep -Eq 'Candidate: [0-9]'; then CANDIDATE="$v"; fi
+  if command -v "php-fpm$v" >/dev/null 2>&1 || [ -x "/usr/sbin/php-fpm$v" ]; then
+    FPM="$FPM$v,"
+    if ! php_is_safe "php$v"; then UNSAFE="$UNSAFE$PHP_FULL,"; fi
+  fi
+  if [ -z "$CANDIDATE" ] && LC_ALL=C apt-cache policy "php$v-fpm" 2>/dev/null | grep -E 'Candidate: [0-9]' >/dev/null; then CANDIDATE="$v"; fi
 done
 echo "FPM=$FPM"
 echo "CANDIDATE=$CANDIDATE"
+echo "UNSAFE=$UNSAFE"
+echo "NGINX=$(command -v nginx >/dev/null 2>&1 || [ -x /usr/sbin/nginx ] && echo 1)"
+echo "APPS=$(ls -d /var/www/*/current /opt/*/current 2>/dev/null | sed 's|/current$||' | tr '\n' ',')"
+P=8001
+while [ "$P" -lt 8200 ] && { ss -tln 2>/dev/null | grep -E ":($P|$((P + 1))) " >/dev/null || grep -rqs "127.0.0.1:$P;" /etc/nginx/; }; do P=$((P + 2)); done
+echo "WSPORT=$P"
 echo "RAM=$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo 2>/dev/null)"
 BASH, $sshKey, false, true);
         preg_match_all('/^([A-Z]+)=(.*)$/m', $out, $m);
@@ -1170,10 +1490,16 @@ BASH, $sshKey, false, true);
         $res['fpm_versions'] = array_values(array_filter(explode(',', $found['FPM'] ?? '')));
         $res['fpm_candidate'] = $found['CANDIDATE'] ?? '';
         $res['ram_mb'] = (int) $found['RAM'];
+        $res['vulnerable'] = array_values(array_filter(explode(',', $found['UNSAFE'] ?? '')));
+        $res['apps'] = array_values(array_filter(explode(',', $found['APPS'] ?? '')));
+        $res['ws_port'] = (int) ($found['WSPORT'] ?? 0);
         $fpm = $res['fpm_versions'] !== []
             ? implode(', ', $res['fpm_versions'])
             : ($res['fpm_candidate'] !== '' ? $res['fpm_candidate'] . $this->t(' (se instala)', ' (will be installed)') : 'no');
-        $this->success(($found['OS'] ?? 'Linux') . " · {$res['ram_mb']} MB RAM · PHP-FPM {$fpm}" . ($res['frankenphp'] !== null ? ' · FrankenPHP' : ''));
+        $this->success(($found['OS'] ?? 'Linux') . " · {$res['ram_mb']} MB RAM · PHP-FPM {$fpm}" . (($found['NGINX'] ?? '') === '1' ? ' · Nginx' : $this->t(' · Nginx (se instala)', ' · Nginx (will be installed)')) . ($res['frankenphp'] !== null ? ' · FrankenPHP' : ''));
+        if ($res['vulnerable'] !== []) {
+            $this->warning($this->t('PHP vulnerable a PHP2Shell (CVE-2026-109618/109619) en el VPS: ', 'PHP vulnerable to PHP2Shell (CVE-2026-109618/109619) on the VPS: ') . implode(', ', $res['vulnerable']));
+        }
         if ($res['fpm_versions'] === [] && $res['fpm_candidate'] === '') {
             $this->warning($this->t(
                 'Este VPS no ofrece PHP 8.3+ en sus repositorios. Con --ppa se agrega el de Ondřej Surý.',
@@ -1190,7 +1516,7 @@ BASH, $sshKey, false, true);
      * @param int $port
      * @return array{0: string, 1: int}
      */
-    private function parseSsh(string $ssh, int $port): array
+    protected function parseSsh(string $ssh, int $port): array
     {
         if (preg_match('/^([^:\s]+):(\d+)$/', $ssh, $m) === 1) {
             return [$m[1], (int) $m[2]];
@@ -1204,13 +1530,18 @@ BASH, $sshKey, false, true);
      * @param string $path
      * @param string $content
      */
-    private function writeLf(string $path, string $content): void
+    protected function writeLf(string $path, string $content): void
     {
         file_put_contents($path, str_replace("\r\n", "\n", $content));
     }
 
-    /** @return array<string, mixed>|null */
-    private function loadConfig(): ?array
+    /**
+     * deploy/config.json with the defaults of the keys that older versions did not write.
+     *
+     * @param bool $withoutSsh Accept a configuration without SSH target (`--no-ssh`).
+     * @return array<string, mixed>|null
+     */
+    protected function loadConfig(bool $withoutSsh = false): ?array
     {
         $file = Config::$DIR_PROJECT . '/deploy/config.json';
         if (!is_file($file)) {
@@ -1218,13 +1549,18 @@ BASH, $sshKey, false, true);
             return null;
         }
         $data = json_decode((string) file_get_contents($file), true);
-        if (!is_array($data) || empty($data['domain']) || empty($data['ssh']) || empty($data['remote_dir'])) {
+        if (is_array($data) && empty($data['ssh']) && !$withoutSsh) {
+            $this->error($this->t('deploy/config.json no tiene destino SSH. Usá --no-ssh, o agregalo con: deploy:init --force --ssh=usuario@host', 'deploy/config.json has no SSH target. Use --no-ssh, or add it with: deploy:init --force --ssh=user@host'));
+            return null;
+        }
+        if (!is_array($data) || empty($data['domain']) || empty($data['remote_dir'])) {
             $this->error($this->t('deploy/config.json inválido.', 'Invalid deploy/config.json.'));
             return null;
         }
         // Keys added in 2.6: a config.json from an earlier version keeps behaving the same.
         $data += [
             'service' => $this->slug(basename(Config::$DIR_PROJECT)),
+            'ssh' => '',
             'ssh_port' => 22,
             'ssh_key' => '',
             'user' => 'www-data',
@@ -1239,7 +1575,15 @@ BASH, $sshKey, false, true);
             'email' => '',
             'keep_releases' => 5,
             'allow_ppa' => false,
+            'pm' => 'ondemand',
             'max_children' => 10,
+            'idle_timeout' => 10,
+            'max_requests' => 500,
+            'memory_mb' => 128,
+            'redis' => false,
+            'db_setup' => false,
+            'websocket' => false,
+            'ws_port' => 8001,
             'upload_mb' => 25,
             'db_type' => Config::$DB_TYPE,
             'worker' => false,
@@ -1283,17 +1627,5 @@ BASH, $sshKey, false, true);
                 return null;
             }
         }
-    }
-
-    /**
-     * Name for services: lower case letters, numbers and dashes.
-     *
-     * @param string $value
-     * @return string
-     */
-    private function slug(string $value): string
-    {
-        $slug = strtolower(trim((string) preg_replace('/[^a-z0-9]+/i', '-', $value), '-'));
-        return $slug !== '' ? $slug : 'lilaphp';
     }
 }

@@ -123,7 +123,7 @@ return [
             $sh = View::tailwind();
             assert_contains('--lila-bg:', $sh);
             assert_contains('background-color: var(--lila-accent);', $sh);
-            assert_true(!str_contains($sh, '--mdl-primary'));
+            assert_true(!str_contains($sh, '--mdl-primary:'), 'no Material palette');
             assert_contains('family=Inter', $sh);
             Config::set('UI_FONT_CDN', 'false');
             assert_true(!str_contains(View::styles(), 'fonts.googleapis.com'));
@@ -220,8 +220,14 @@ return [
             assert_contains('<svg x></svg><span>', UI::button('X', ['icon' => '<svg x></svg>']));
             assert_eq('<span class="material-icons" aria-hidden="true">alertx</span>', icon('alert"><x'));
             assert_contains('Material+Icons', View::tailwind());
+
+            Config::set('UI_ICONS', 'svg');
+            assert_contains('<svg class="lila-icon" aria-hidden="true"', icon('home'));
+            assert_contains('<svg', UI::button('Guardar', ['icon' => 'save']));
+            assert_eq('◐', icon('no_existe', '◐'), 'unknown name prints the fallback');
+            assert_true(!str_contains(View::tailwind(), 'Material+Icons'), 'nothing from the Internet');
         } finally {
-            Config::set('UI_ICONS', $prev ?? 'none');
+            Config::set('UI_ICONS', $prev ?? 'svg');
         }
     },
 
@@ -229,7 +235,7 @@ return [
         $page = (new \ReflectionMethod(\Cli\Init::class, 'loginPage'))->invoke(new \Cli\Init(), true);
         assert_contains("SELECT totp_enabled, totp_secret FROM users WHERE id = ?", $page);
         assert_true(!str_contains($page, "\$user = Auth::user() ?? [];\n    if (!empty(\$user['totp_enabled'])"), 'must not decide 2FA from the session user');
-        assert_contains('variant="flat-primary"', $page);
+        assert_contains('<x-auth-card', $page);
         $profile = (new \ReflectionMethod(\Cli\Init::class, 'profilePage'))->invoke(new \Cli\Init());
         assert_contains('<x-qr :value="$uri"', $profile);
         assert_contains(':data-copy="$setupSecret"', $profile);

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Cli;
 
-use Core\Cache;
 use Core\Config;
 use Core\Database;
 
@@ -67,7 +66,8 @@ class Doctor extends Command
         }
         $this->soft(extension_loaded('curl'), 'ext-curl', $this->t('ext-curl falta (Http/AI)', 'ext-curl missing (Http/AI)'));
         $this->soft(function_exists('opcache_get_status') || ini_get('opcache.enable'), 'OPcache', $this->t('OPcache no disponible: activalo en producción', 'OPcache unavailable: enable it in production'));
-        $this->soft(Cache::apcuEnabled(), 'APCu', $this->t('APCu no activo (opcional, CACHE_DRIVER=file funciona bien)', 'APCu inactive (optional, CACHE_DRIVER=file works fine)'));
+        // In the CLI it is off by default (apc.enable_cli); what matters is that PHP-FPM loads it.
+        $this->soft(extension_loaded('apcu'), 'APCu', $this->t('APCu no está instalado (recomendado para la caché en PHP-FPM; sin él se usan archivos)', 'APCu is not installed (recommended for the cache with PHP-FPM; files are used without it)'));
 
         $this->line();
         $this->check(is_file(Config::envFile()), '.env', $this->t('.env no existe: cp .env_example .env', '.env missing: cp .env_example .env'));
@@ -121,7 +121,9 @@ class Doctor extends Command
         }
 
         $franken = self::findFrankenPhp($this->which('frankenphp'));
-        $this->soft($franken !== null, 'FrankenPHP ' . ($franken ?? ''), $this->t('FrankenPHP no instalado (opcional): curl https://frankenphp.dev/install.sh | sh', 'FrankenPHP not installed (optional): curl https://frankenphp.dev/install.sh | sh'));
+        if ($franken !== null) {
+            $this->success("FrankenPHP {$franken}");
+        }
         if ($franken !== null) {
             $missing = self::frankenphpMissingExtensions($franken);
             if ($missing === ['__php_cli_unsupported__']) {

@@ -334,7 +334,7 @@ class View
      */
     private static function csrfPlaceholder(): string
     {
-        return '%%LILA_CSRF_' . substr(hash_hmac('sha256', 'csrf-placeholder|' . Config::$DIR_PROJECT, Config::$APP_KEY), 0, 32) . '%%';
+        return '%%LILA_CSRF_' . substr(hash_hmac('sha256', 'csrf-placeholder|' . Config::projectKey(), Config::$APP_KEY), 0, 32) . '%%';
     }
 
     /**
@@ -450,7 +450,7 @@ class View
     }
 
     /**
-     * True when `UI_ICONS=material`: icon() / <x-icon> print Material Icons ligatures.
+     * True unless `UI_ICONS=none`.
      *
      * @return bool
      *
@@ -458,7 +458,22 @@ class View
      */
     public static function iconsEnabled(): bool
     {
-        return Config::$UI_ICONS === 'material';
+        return Config::$UI_ICONS !== 'none';
+    }
+
+    /**
+     * True when icon() uses the Material Icons font: `UI_ICONS=material` and the font is within reach. Without a local
+     * copy, the desktop app (which may be offline) and `UI_FONT_CDN=false` use the SVG drawings.
+     *
+     * @return bool
+     *
+     * @link https://seip25.github.io/LilaPHP/components.html#iconos
+     */
+    public static function iconFont(): bool
+    {
+        return Config::$UI_ICONS === 'material'
+            && (is_file(Config::$DIR_PUBLIC . '/fonts/material-icons.woff2')
+                || (!Config::isDesktop() && filter_var(env('UI_FONT_CDN', true), FILTER_VALIDATE_BOOL)));
     }
 
     /**
@@ -488,11 +503,11 @@ class View
         } elseif ($family !== '' && !Config::isDesktop() && $cdn) {
             $out .= '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=' . $family . ':wght@' . $weights . '&amp;display=swap">';
         }
-        if (self::iconsEnabled()) {
+        if (self::iconFont()) {
             if (is_file(Config::$DIR_PUBLIC . '/fonts/material-icons.woff2')) {
                 $out .= '<style>@font-face{font-family:"Material Icons";font-style:normal;font-weight:400;font-display:block;'
                     . 'src:url("' . self::escape(self::asset('/fonts/material-icons.woff2')) . '") format("woff2")}</style>';
-            } elseif ($cdn) {
+            } else {
                 $out .= '<link rel="stylesheet" href="https://fonts.googleapis.com/icon?family=Material+Icons">';
             }
         }
@@ -526,9 +541,23 @@ class View
      */
     private static function colorModeScript(): string
     {
-        return '<script>(()=>{const h=document.documentElement;let t=null;try{t=localStorage.getItem("bluebird-theme")}catch(e){}'
-            . 'if(t!=="dark"&&t!=="light")t=h.dataset.theme||(h.classList.contains("dark")?"dark":"light");'
-            . 'h.classList.toggle("dark",t==="dark");h.dataset.theme=h.dataset.bsTheme=t})()</script>';
+        return '<script>' . self::COLOR_MODE . '</script>';
+    }
+
+    private const COLOR_MODE = '(()=>{const h=document.documentElement;let t=null;try{t=localStorage.getItem("bluebird-theme")}catch(e){}'
+        . 'if(t!=="dark"&&t!=="light")t=h.dataset.theme||(h.classList.contains("dark")?"dark":"light");'
+        . 'h.classList.toggle("dark",t==="dark");h.dataset.theme=h.dataset.bsTheme=t})()';
+
+    /**
+     * CSP source of the light/dark script. A hash and not a nonce, because cached pages print it as it was stored.
+     *
+     * @return string `'sha256-...'`
+     *
+     * @link https://seip25.github.io/LilaPHP/security.html#por-defecto
+     */
+    public static function colorModeHash(): string
+    {
+        return "'sha256-" . base64_encode(hash('sha256', self::COLOR_MODE, true)) . "'";
     }
 
     /** Bootstrap files: URL on the CDN, local copy used instead when it exists in public/, and integrity hash. */
@@ -566,6 +595,26 @@ class View
     }
 
     /**
+     * CSS of a Tailwind theme plus the part that every theme shares.
+     *
+     * @param string|null $theme Theme. Default: the active one.
+     * @return string
+     *
+     * @link https://seip25.github.io/LilaPHP/components.html#temas-clases
+     */
+    public static function themeCss(?string $theme = null): string
+    {
+        $file = self::themeCssPath($theme);
+        return trim(($file !== null ? (string) file_get_contents($file) : '') . "\n" . self::sharedCss());
+    }
+
+    /** Rules of <x-app-shell>, <x-auth-card> and the icons. */
+    private static function sharedCss(): string
+    {
+        return (string) file_get_contents(Config::$DIR_CORE . '/assets/themes/shared.css');
+    }
+
+    /**
      * CSS added on top of Bootstrap: material palettes, the bridge for LilaPHP classes and the few utilities it uses.
      *
      * @param string|null $theme Theme. Default: the active one.
@@ -576,7 +625,7 @@ class View
     public static function bootstrapCss(?string $theme = null): string
     {
         $dir = Config::$DIR_CORE . '/assets/themes/';
-        $css = (string) file_get_contents($dir . 'bootstrap.css') . "\n" . (string) file_get_contents($dir . 'bootstrap-utilities.css');
+        $css = (string) file_get_contents($dir . 'bootstrap.css') . "\n" . self::sharedCss() . "\n" . (string) file_get_contents($dir . 'bootstrap-utilities.css');
         if (($theme ?? self::themeName()) === 'material') {
             // Only its variables (everything before the Tailwind layers).
             $css = explode("\n@layer", (string) file_get_contents($dir . 'material.css'), 2)[0] . "\n" . $css;
@@ -670,7 +719,7 @@ class View
     }
 
     /**
-     * Same as styles(); the name used by layouts written before 2.7.
+     * Same as styles(); the name used by older layouts.
      *
      * @return string
      *
@@ -697,10 +746,8 @@ class View
         /** @var array<string, string> $inlineCache */
         static $inlineCache = [];
         if (!isset($inlineCache[$theme]) || Config::isDev()) {
-            $themeFile = self::themeCssPath($theme);
-            $themeCss = $themeFile !== null ? trim((string) file_get_contents($themeFile)) : '';
             // The browser build already includes Tailwind and scans the DOM.
-            $inlineCache[$theme] = trim($themeCss . "\n\n" . self::userCss());
+            $inlineCache[$theme] = trim(self::themeCss($theme) . "\n\n" . self::userCss());
         }
 
         $inline = $inlineCache[$theme];

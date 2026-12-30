@@ -182,20 +182,12 @@ foreach ($models as $modelClass => $meta) {
 }
 ?>
 
-<div class="mb-6 flex flex-wrap items-center justify-between gap-3">
-    <div>
-        <h1 class="page-title">Panel Administrativo</h1>
-        <p class="text-sm muted">
-            PHP <?= e($metrics['php_version']) ?> (<?= e($metrics['sapi']) ?>) · Caché: <?= e($metrics['cache_driver']) ?> · DB: <?= e($metrics['db_type']) ?>
-        </p>
-    </div>
-    <div class="flex flex-wrap gap-2">
-        <x-button action="purgeCache" variant="secondary" size="sm" confirm="¿Purgar toda la caché del sistema?">Purgar Caché</x-button>
-        <?php foreach ($actions as $key => $act): ?>
-            <x-button action="runCustom" :payload="['key' => $key]" variant="outline" size="sm"><?= e((string) ($act['label'] ?? $key)) ?></x-button>
-        <?php endforeach; ?>
-    </div>
-</div>
+<x-page-header title="Panel Administrativo" :subtitle="'PHP ' . $metrics['php_version'] . ' (' . $metrics['sapi'] . ') · Caché: ' . $metrics['cache_driver'] . ' · DB: ' . $metrics['db_type']">
+    <x-button action="purgeCache" variant="secondary" size="sm" confirm="¿Purgar toda la caché del sistema?">Purgar Caché</x-button>
+    <?php foreach ($actions as $key => $act): ?>
+        <x-button action="runCustom" :payload="['key' => $key]" variant="outline" size="sm"><?= e((string) ($act['label'] ?? $key)) ?></x-button>
+    <?php endforeach; ?>
+</x-page-header>
 
 <div class="mb-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
     <x-stat label="CPU / Carga" :value="(string) $metrics['cpu']" />
