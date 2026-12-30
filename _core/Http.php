@@ -199,6 +199,10 @@ class Http
         curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, min(5, $timeout));
         curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, $sslVerify);
         curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, $sslVerify ? 2 : 0);
+        // PHP for Windows ships without CA certificates: use the ones of Windows unless php.ini names a file.
+        if (PHP_OS_FAMILY === 'Windows' && defined('CURLSSLOPT_NATIVE_CA') && !ini_get('curl.cainfo') && !ini_get('openssl.cafile')) {
+            curl_setopt($ch, CURLOPT_SSL_OPTIONS, CURLSSLOPT_NATIVE_CA);
+        }
 
         $lines = self::headerLines($headers);
         if ($payload !== null) {

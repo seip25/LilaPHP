@@ -604,7 +604,9 @@ class AI
             return [
                 'allowed' => false,
                 'status' => 429,
-                'error' => 'You are sending AI queries too quickly. Please wait a moment before trying again.'
+                'error' => Config::$APP_LANG === 'en'
+                    ? 'You are sending AI queries too quickly. Please wait a moment before trying again.'
+                    : 'Estás enviando consultas muy rápido. Esperá un momento antes de volver a intentar.'
             ];
         }
 
@@ -612,7 +614,9 @@ class AI
             return [
                 'allowed' => false,
                 'status' => 429,
-                'error' => 'Daily AI query limit reached. Please contact support for assistance.'
+                'error' => Config::$APP_LANG === 'en'
+                    ? 'Daily AI query limit reached. Please contact support for assistance.'
+                    : 'Llegaste al límite de consultas de hoy. Contactanos si necesitás ayuda.'
             ];
         }
 

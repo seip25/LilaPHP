@@ -7,7 +7,7 @@ namespace Cli;
 use Core\Config;
 
 /**
- * `php cli.php dev [port] [--host=0.0.0.0]`
+ * `php cli.php dev [port] [--port=8000] [--host=0.0.0.0]`
  *
  * PHP built-in server with hot reload. On first run it creates `.env`, generates APP_KEY
  * and runs the migrations for SQLite, so a fresh clone works with a single command.
@@ -31,7 +31,7 @@ class Dev extends Command
      */
     public function run(array $args): int
     {
-        $port = (int) (($args[0] ?? '') !== '' && ctype_digit((string) $args[0]) ? $args[0] : Config::$PORT);
+        $port = (int) (($args[0] ?? '') !== '' && ctype_digit((string) $args[0]) ? $args[0] : ($this->option($args, 'port') ?: Config::$PORT));
         $host = (string) ($this->option($args, 'host') ?: '127.0.0.1');
 
         $this->banner('LilaPHP dev server');

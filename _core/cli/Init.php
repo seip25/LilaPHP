@@ -399,7 +399,6 @@ PHP . "\n";
         return <<<'GIT'
 vendor/
 node_modules/
-composer.lock
 .env
 .env.bak
 storage/*/*
